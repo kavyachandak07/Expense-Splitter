@@ -25,3 +25,17 @@ A full-stack web app for splitting shared expenses in IIT-R hostel life—a clea
 - Deployed web app with user accounts, groups, and equal/exact/percentage splits
 - Working Settle-Up flow that minimizes payments and records settlements
 - Clean GitHub repository with `README.md`, short project notes (tools used, what broke, what you learned), and a 2-minute demo video
++
++ ## future Improvements
++- Add user registration and login functionality.
++- Allow users to create and manage groups.
++- Add an option to edit or delete expenses.
++- Improve the accuracy of expense calculations.
++- Display individual spending summaries.
++- Add a feature to track pending payments.
++- Implement an option to split expenses equally or unequally.
++- Improve the website's responsiveness for mobile devices.
++- Add expense history and transaction details.
++- Enhance the overall design and user experience.
+
+
