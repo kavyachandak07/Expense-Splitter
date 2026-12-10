@@ -1,27 +1,54 @@
-# Expense Splitter 
+# Expense Splitter – Proposed Implementation
 
-A full-stack web app for splitting shared expenses in IIT-R hostel life—a clean, practical Splitwise made for your room, mess table, trip, or club event. Users can create groups, log expenses with equal, exact amount, or percentage splits, track live balances of who owes whom, and get a Settle-Up plan that minimizes the total number of payments needed.
+## 1. Project Overview
 
+The objective is to develop a full-stack expense-sharing web application designed for hostel rooms, trips, mess groups and other shared activities.
 
-## Tech Stack
-- **Frontend:** React (JavaScript)
-- **Backend:** Node.js, Express
-- **Database:** MySQL
-- Or any other techstack that you may be comfortable with
+The application will allow users to create groups, record shared expenses, divide costs among members and track outstanding balances. It will also provide an automated settle-up mechanism to minimise the number of transactions required to clear debts.
 
-## 4-Week Roadmap (Learn + Build)
-- **Week 1 — Web & Database Basics:** Learn the stack, design the 4 core tables (`users`, `groups`, `expenses`, `splits`), and build basic login/signup + creating a group saved to the database.
-- **Week 2 — Expense Tracking (Core MVP):** Build the "Add Expense" form supporting Equal, Exact, and Percentage splits (storing amounts in integer paise to avoid rounding errors), plus group expense history and edit/delete.
-- **Week 3 — Settle-Up Plan & UI:** Implement the Settle-Up logic that reduces group debts into the fewest possible transfers, add a "Record Settlement" button, and build a clean, mobile-friendly UI.
-- **Week 4 — Testing, Stretch & Demo:** Test with 3–4 friends on real hostel/trip bills, fix edge cases, deploy live, and record a 2-minute demo video. *(Optional stretch: UPI payment links or CSV export.)*
+## 2. Proposed Tech Stack
 
-## How to Get Started & Contribute
-1. **Fork** this repository to your own GitHub account.
-2. Open an **initial Pull Request (PR) against `main`** containing just a `README.md` (with your brief plan/proposed approach—it doesn't need to be final yet).
-3. Once your initial PR is submitted, a separate branch named after your **GitHub username** will be created in this repository, and your PR will be redirected to that branch.
-4. For all subsequent work, submit PRs targeting **your own branch** (not `main`) with small, clear commits.
+- **Frontend:** React.js, JavaScript, Tailwind CSS
+- **Backend:** Python, FastAPI
+- **Database:** SQLite (with scope for PostgreSQL)
+- **Version Control:** Git and GitHub
+- **Deployment:** Vercel and Render
 
-## Deliverables
-- Deployed web app with user accounts, groups, and equal/exact/percentage splits
-- Working Settle-Up flow that minimizes payments and records settlements
-- Clean GitHub repository with `README.md`, short project notes (tools used, what broke, what you learned), and a 2-minute demo video
+## 3. Proposed Features
+
+1. **User Authentication:** Allow users to register, log in and manage their accounts.
+2. **Group Management:** Create expense groups and add multiple members.
+3. **Expense Tracking:** Record expenses, specify who paid and select participating members.
+4. **Expense Splitting:** Support three splitting methods:
+   - Equal Split
+   - Exact Amount Split
+   - Percentage Split
+5. **Balance Tracking:** Automatically calculate individual net balances and display who owes whom.
+6. **Settle-Up System:** Implement a greedy debt-simplification algorithm to minimise the number of transactions.
+7. **Expense Management:** Allow users to view, edit and delete recorded expenses.
+
+## 4. Proposed Database Design
+
+The initial database will include the following tables:
+
+- **Users:** Stores user account information.
+- **Groups:** Stores group details.
+- **GroupMembers:** Maintains the relationship between users and groups.
+- **Expenses:** Stores expense details, including the payer and total amount.
+- **Splits:** Stores individual members' shares for each expense.
+- **Settlements:** Records completed payments between group members.
+
+All monetary values will be stored as integer paise to avoid floating-point rounding errors.
+
+## 5. Four-Week Implementation Plan
+
+### Week 1 – Frontend and Database Foundations
+- Design the application interface using Figma.
+- Learn React fundamentals and build the basic frontend.
+- Design the database schema and establish table relationships.
+- Develop the initial login, signup and group creation interfaces.
+
+### Week 2 – Backend and Expense Management
+- Develop backend APIs using FastAPI.
+- Connect the backend to the database.
+- Implement group and expense
