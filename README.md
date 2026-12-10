@@ -4,10 +4,9 @@ A full-stack web app for splitting shared expenses in IIT-R hostel life—a clea
 
 
 ## Tech Stack
-- **Frontend:** React (JavaScript)
-- **Backend:** Node.js, Express
-- **Database:** MySQL
-- Or any other techstack that you may be comfortable with
+- **Frontend:** React (or HTML/CSS/JavaScript)
+- **Backend:** Python with FastAPI
+- **Database:** SQLite (local development) / PostgreSQL (deployment)
 
 ## 4-Week Roadmap (Learn + Build)
 - **Week 1 — Web & Database Basics:** Learn the stack, design the 4 core tables (`users`, `groups`, `expenses`, `splits`), and build basic login/signup + creating a group saved to the database.
@@ -25,3 +24,8 @@ A full-stack web app for splitting shared expenses in IIT-R hostel life—a clea
 - Deployed web app with user accounts, groups, and equal/exact/percentage splits
 - Working Settle-Up flow that minimizes payments and records settlements
 - Clean GitHub repository with `README.md`, short project notes (tools used, what broke, what you learned), and a 2-minute demo video
+
+- ## Project Notes *(To be completed in Week 4)*
+- **Tools Used:** Python, FastAPI, SQLite/PostgreSQL, React, Git/GitHub
+- **What Broke:** *Coming soon*
+- **What I Learned:** *Coming soon*
