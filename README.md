@@ -4,10 +4,9 @@ A full-stack web app for splitting shared expenses in IIT-R hostel life—a clea
 
 
 ## Tech Stack
-- **Frontend:** React (JavaScript)
-- **Backend:** Node.js, Express
-- **Database:** MySQL
-- Or any other techstack that you may be comfortable with
+- **Frontend:** React and Tailwind CSS
+- **Backend:** Java with Spring Boot
+- **Database:** PostgreSQL hosted on Supabase
 
 ## 4-Week Roadmap (Learn + Build)
 - **Week 1 — Web & Database Basics:** Learn the stack, design the 4 core tables (`users`, `groups`, `expenses`, `splits`), and build basic login/signup + creating a group saved to the database.
@@ -15,11 +14,6 @@ A full-stack web app for splitting shared expenses in IIT-R hostel life—a clea
 - **Week 3 — Settle-Up Plan & UI:** Implement the Settle-Up logic that reduces group debts into the fewest possible transfers, add a "Record Settlement" button, and build a clean, mobile-friendly UI.
 - **Week 4 — Testing, Stretch & Demo:** Test with 3–4 friends on real hostel/trip bills, fix edge cases, deploy live, and record a 2-minute demo video. *(Optional stretch: UPI payment links or CSV export.)*
 
-## How to Get Started & Contribute
-1. **Fork** this repository to your own GitHub account.
-2. Open an **initial Pull Request (PR) against `main`** containing just a `README.md` (with your brief plan/proposed approach—it doesn't need to be final yet).
-3. Once your initial PR is submitted, a separate branch named after your **GitHub username** will be created in this repository, and your PR will be redirected to that branch.
-4. For all subsequent work, submit PRs targeting **your own branch** (not `main`) with small, clear commits.
 
 ## Deliverables
 - Deployed web app with user accounts, groups, and equal/exact/percentage splits
