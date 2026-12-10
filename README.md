@@ -1,27 +1,23 @@
-# Expense Splitter 
+# Expense Splitter
 
-A full-stack web app for splitting shared expenses in IIT-R hostel life—a clean, practical Splitwise made for your room, mess table, trip, or club event. Users can create groups, log expenses with equal, exact amount, or percentage splits, track live balances of who owes whom, and get a Settle-Up plan that minimizes the total number of payments needed.
+## About the Project
 
+Expense Splitter aims to help friends and roommates keep track of shared costs, such as groceries or a group dinner. The initial goal is to let someone record a purchase, choose who shared it, and see who owes money and who should be paid back.
 
-## Tech Stack
-- **Frontend:** React (JavaScript)
-- **Backend:** Node.js, Express
-- **Database:** MySQL
-- Or any other techstack that you may be comfortable with
+## Objectives
 
-## 4-Week Roadmap (Learn + Build)
-- **Week 1 — Web & Database Basics:** Learn the stack, design the 4 core tables (`users`, `groups`, `expenses`, `splits`), and build basic login/signup + creating a group saved to the database.
-- **Week 2 — Expense Tracking (Core MVP):** Build the "Add Expense" form supporting Equal, Exact, and Percentage splits (storing amounts in integer paise to avoid rounding errors), plus group expense history and edit/delete.
-- **Week 3 — Settle-Up Plan & UI:** Implement the Settle-Up logic that reduces group debts into the fewest possible transfers, add a "Record Settlement" button, and build a clean, mobile-friendly UI.
-- **Week 4 — Testing, Stretch & Demo:** Test with 3–4 friends on real hostel/trip bills, fix edge cases, deploy live, and record a 2-minute demo video. *(Optional stretch: UPI payment links or CSV export.)*
+- Record the amount of each expense, who paid, and who shared the cost.
+- Split each expense equally among its participants, keeping the shares accurate to the last paisa.
+- Show each person's balance across expenses by comparing what they paid with their total share.
+- Test the calculations with a group dinner, a bill that cannot be divided evenly, and several purchases paid for by different people.
 
-## How to Get Started & Contribute
-1. **Fork** this repository to your own GitHub account.
-2. Open an **initial Pull Request (PR) against `main`** containing just a `README.md` (with your brief plan/proposed approach—it doesn't need to be final yet).
-3. Once your initial PR is submitted, a separate branch named after your **GitHub username** will be created in this repository, and your PR will be redirected to that branch.
-4. For all subsequent work, submit PRs targeting **your own branch** (not `main`) with small, clear commits.
+## Initial Approach
 
-## Deliverables
-- Deployed web app with user accounts, groups, and equal/exact/percentage splits
-- Working Settle-Up flow that minimizes payments and records settlements
-- Clean GitHub repository with `README.md`, short project notes (tools used, what broke, what you learned), and a 2-minute demo video
+I plan to start with one shared expense. For a ₹900 dinner shared by three friends, each person's share is ₹300. If one friend pays the full bill, the app should show that the other two each owe the payer ₹300.
+
+Once that calculation works, I’ll extend it to several expenses with different payers. I’ll also test a ₹100 bill split three ways: the shares should be ₹33.34, ₹33.33, and ₹33.33 so they add up to exactly ₹100.
+
+## Contributor
+
+- Name: Gaurav Singh Shekhawat
+- GitHub: [@gauravsinghshekhawat1112006-prog](https://github.com/gauravsinghshekhawat1112006-prog)
