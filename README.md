@@ -25,3 +25,15 @@ A full-stack web app for splitting shared expenses in IIT-R hostel life—a clea
 - Deployed web app with user accounts, groups, and equal/exact/percentage splits
 - Working Settle-Up flow that minimizes payments and records settlements
 - Clean GitHub repository with `README.md`, short project notes (tools used, what broke, what you learned), and a 2-minute demo video
+
+---
+
+## My Proposed Approach
+
+I plan to use React for the frontend, Flask (Python) for the backend and SQLite for the database.
+
+I'll first work on setting up the basic application and connecting the frontend with the backend. Then I'll implement user authentication, group creation and expense management.
+
+For splitting expenses, I'll support equal, exact and percentage-based splits. I'll also work on calculating balances and implementing a greedy algorithm to simplify settlements.
+
+I'll focus on keeping the application simple, easy to use and making sure the calculations are accurate.
