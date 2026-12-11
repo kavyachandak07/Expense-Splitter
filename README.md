@@ -25,3 +25,32 @@ A full-stack web app for splitting shared expenses in IIT-R hostel life—a clea
 - Deployed web app with user accounts, groups, and equal/exact/percentage splits
 - Working Settle-Up flow that minimizes payments and records settlements
 - Clean GitHub repository with `README.md`, short project notes (tools used, what broke, what you learned), and a 2-minute demo video
+
+## MY APPROACH
+Firstly, What is an expense splitter?
+An expense splitter is a tool which divides a total sum 
+of money spent by a group to per person money spent, 
+giving us a rough idea about who owns whom how much.
+How it will work:
+You add all the members of the group.You log each expense
+with who (all) paid it.Then you are allowed to select from 
+three modes: Split expenses equally or split as 
+per spent by individual person or mixed.
+
+MODE: EQUAL SPLIT
+Will divide total expense equally and add it to the 
+"remaining to pay to XYZ" balance of every group member
+except for the one(s) who paid for the expenses.
+
+MODE: SPLIT PER PERSON 
+This mode will require additional information, namely 
+all bills and a list of which items were brought by whom,
+and then bill the necessary amount to the required person
+
+MODE:MIXED 
+In case in a group, a few members decided to share the 
+expenses for something together while others decided to
+pay for their share as per the amount they spent, this
+mode will classify group members into two separate categories 
+and split the expenses as per whether they have to pay equal
+amounts or pay an individual sum
