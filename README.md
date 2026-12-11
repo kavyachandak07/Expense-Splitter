@@ -25,3 +25,18 @@ A full-stack web app for splitting shared expenses in IIT-R hostel life—a clea
 - Deployed web app with user accounts, groups, and equal/exact/percentage splits
 - Working Settle-Up flow that minimizes payments and records settlements
 - Clean GitHub repository with `README.md`, short project notes (tools used, what broke, what you learned), and a 2-minute demo video
+
+---
+
+## Contributor Implementation Proposal — `@bps-glory910`
+
+### 1. Proposed Tech Stack & Architecture
+- **Frontend:** React (Vite + Tailwind CSS) for a clean, mobile-friendly hostel expense dashboard.
+- **Backend:** Node.js with Express REST APIs.
+- **Database:** MySQL (`users`, `groups`, `expenses`, and `splits` tables), storing all monetary values as integer paise (`INT` / `BIGINT`) to prevent floating-point rounding discrepancies.
+
+### 2. Core Implementation Plan
+- **Week 1 (Auth & Groups):** Set up MySQL schema, JWT-based user signup/login, and group creation/member invites.
+- **Week 2 (Expense Splitting):** Build expense logging supporting **Equal**, **Exact**, and **Percentage** splits with remainder-paise distribution validation and full edit/delete history.
+- **Week 3 (Settle-Up Engine):** Implement a greedy net-balance matching algorithm (pairing largest debtor with largest creditor) to minimize the total number of settlement transfers, plus a "Record Settlement" action.
+- **Week 4 (Testing & Deployment):** Validate multi-user hostel/trip scenarios, handle edge cases (zero/negative splits, member removal), deploy the app, and record the 2-minute demo video.
