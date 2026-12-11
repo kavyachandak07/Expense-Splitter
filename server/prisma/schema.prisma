@@ -1,0 +1,56 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Group {
+  id        Int       @id @default(autoincrement())
+  name      String
+  members   Member[]
+  expenses  Expense[]
+  createdAt DateTime  @default(now())
+}
+
+model Member {
+  id           Int            @id @default(autoincrement())
+  name         String
+  groupId      Int
+  group        Group          @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  paidExpenses Expense[]      @relation("PaidBy")
+  splits       ExpenseSplit[]
+  createdAt    DateTime       @default(now())
+}
+
+enum SplitType {
+  EQUAL
+  EXACT
+  PERCENTAGE
+}
+
+model Expense {
+  id          Int            @id @default(autoincrement())
+  description String
+  amount      Int            // in paise: ₹12.50 = 1250
+  splitType   SplitType      @default(EQUAL)
+  groupId     Int
+  group       Group          @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  paidById    Int
+  paidBy      Member         @relation("PaidBy", fields: [paidById], references: [id], onDelete: NoAction)
+  splits      ExpenseSplit[]
+  createdAt   DateTime       @default(now())
+}
+
+model ExpenseSplit {
+  id        Int     @id @default(autoincrement())
+  expenseId Int
+  expense   Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  memberId  Int
+  member    Member  @relation(fields: [memberId], references: [id], onDelete: NoAction)
+  amount    Int     // this member's share, in paise
+
+  @@unique([expenseId, memberId])
+}
