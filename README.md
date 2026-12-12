@@ -25,3 +25,17 @@ A full-stack web app for splitting shared expenses in IIT-R hostel life—a clea
 - Deployed web app with user accounts, groups, and equal/exact/percentage splits
 - Working Settle-Up flow that minimizes payments and records settlements
 - Clean GitHub repository with `README.md`, short project notes (tools used, what broke, what you learned), and a 2-minute demo video
+
+---
+
+## My Proposed Approach (@devansh73551-alt)
+
+I plan to build the Expense Splitter using React (with Vite) for the frontend, Python FastAPI for the backend, and SQLite during development with PostgreSQL for the deployed version.
+
+- Users will be able to sign up, log in, create groups and add members.
+- Expenses can be split equally, by exact amounts, or by percentages. All money will be stored as integer paise so that the splits always add up correctly.
+- Balances will be calculated from the saved expenses and settlements, so editing or deleting an expense keeps everything correct.
+- For the Settle-Up plan, I will use a greedy algorithm that matches the person who owes the most with the person who is owed the most, reducing the number of payments needed.
+- A "Record Settlement" option will let members mark payments as done.
+
+I will build the project step by step: backend and database first, then the frontend, followed by testing with friends and deployment. Once the main features work, I would like to add UPI payment links and CSV export.
