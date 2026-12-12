@@ -1,27 +1,53 @@
-# Expense Splitter 
+# Expense Splitter (IITR Hostel Edition)
 
-A full-stack web app for splitting shared expenses in IIT-R hostel life—a clean, practical Splitwise made for your room, mess table, trip, or club event. Users can create groups, log expenses with equal, exact amount, or percentage splits, track live balances of who owes whom, and get a Settle-Up plan that minimizes the total number of payments needed.
+In hostel life, we often share expenses for mess orders, trips, and club events. But keeping track of who paid and who owes money becomes confusing in group chats. This app makes it easy to add expenses, split bills equally, by exact amount, or by percentage, and check everyone's balance. It also provides a Settle-Up plan to clear all dues with the minimum number of payments.
 
+## Core flow: create a group, add members, log expenses, view balances, settle up.
 
-## Tech Stack
+## Proposed Tech Stack
 - **Frontend:** React (JavaScript)
-- **Backend:** Node.js, Express
-- **Database:** MySQL
-- Or any other techstack that you may be comfortable with
+- **Backend:** FastAPI (Python)
+- **Database:** PostgreSQL (Supabase)
+- **Planned Hosting:** Vercel (Frontend) + Render (Backend) + Supabase (DB)
 
-## 4-Week Roadmap (Learn + Build)
-- **Week 1 — Web & Database Basics:** Learn the stack, design the 4 core tables (`users`, `groups`, `expenses`, `splits`), and build basic login/signup + creating a group saved to the database.
-- **Week 2 — Expense Tracking (Core MVP):** Build the "Add Expense" form supporting Equal, Exact, and Percentage splits (storing amounts in integer paise to avoid rounding errors), plus group expense history and edit/delete.
-- **Week 3 — Settle-Up Plan & UI:** Implement the Settle-Up logic that reduces group debts into the fewest possible transfers, add a "Record Settlement" button, and build a clean, mobile-friendly UI.
-- **Week 4 — Testing, Stretch & Demo:** Test with 3–4 friends on real hostel/trip bills, fix edge cases, deploy live, and record a 2-minute demo video. *(Optional stretch: UPI payment links or CSV export.)*
+I am using React, FastAPI and PostgreSQL because they are easy to understand, beginner-friendly, and suitable for this project. I am using Python in the backend to handle the settle-up algorithm and PostgreSQL to store users, groups, expenses and splits properly. The frontend connects to FastAPI instead of directly connecting to PostgreSQL because database details should not be exposed to users. The backend checks every request, keeps database credentials safe, and makes sure users can only access their own group's data.
 
-## How to Get Started & Contribute
-1. **Fork** this repository to your own GitHub account.
-2. Open an **initial Pull Request (PR) against `main`** containing just a `README.md` (with your brief plan/proposed approach—it doesn't need to be final yet).
-3. Once your initial PR is submitted, a separate branch named after your **GitHub username** will be created in this repository, and your PR will be redirected to that branch.
-4. For all subsequent work, submit PRs targeting **your own branch** (not `main`) with small, clear commits.
+## Proposed Architecture & Data Model
 
-## Deliverables
-- Deployed web app with user accounts, groups, and equal/exact/percentage splits
-- Working Settle-Up flow that minimizes payments and records settlements
-- Clean GitHub repository with `README.md`, short project notes (tools used, what broke, what you learned), and a 2-minute demo video
+### Database Tables
+
+- **Users:** Stores each user's ID, name, email and hashed password.
+- **Groups:** Stores group details like group ID, group name and who created the group.
+- **Expenses:** Stores each expense's ID, group ID, who paid, total amount in paise, description and date.
+- **Splits:** Stores how much each member has to pay for a particular expense.
+- **Group Members:** Connects users with groups and keeps track of which members belong to which group.
+
+### Money Representation
+
+I will store all money values in integer paise instead of using decimal or floating-point numbers. This helps avoid calculation and rounding errors and keeps all balances accurate. It also makes sure that the total balance is always equal to zero.
+
+### Settle-Up Plan
+
+The app will use a settle-up algorithm to reduce the number of payments needed between group members. It will match the person who owes the most money with the person who needs to receive the most money and settle their amounts step by step. This helps clear all pending balances using fewer transactions.
+
+## 4-Week Roadmap (12 Dec – 10 Jan)
+
+- [ ] **Week 1 (12–18 Dec) — Setup, Database & Login:** Set up the project with React, FastAPI and PostgreSQL. Create the main database tables, implement signup and login, and add the option to create a group and save it in the database.
+
+- [ ] **Week 2 (19–25 Dec) — Expenses & Splitting:** Create the Add Expense form with Equal, Exact and Percentage split options using paise. Add expense history, edit and delete features, and show the live balance of each group member.
+
+- [ ] **Week 3 (26 Dec – 1 Jan) — Settle-Up & UI:** Implement the settle-up algorithm to reduce the number of payments. Add the Record Settlement feature and make the app responsive so it works properly on mobile and desktop.
+
+- [ ] **Week 4 (2–8 Jan) — Testing & Final Changes:** Test the app with real hostel and trip expenses with friends, fix bugs, and improve the overall UI. If time allows, add extra features like UPI payment links or CSV export. Deploy the project and record a 2-minute demo video. (9–10 Jan will be kept as buffer days.)
+
+## Setup & Run
+
+I will update this section after setting up the FastAPI backend and React frontend in Week 1. It will include the steps to install and run the project.
+
+## Live Demo & Video
+
+I will add the deployed project link and demo video here in Week 4.
+
+## Project Notes & Lessons Learned
+
+I will keep updating this section with the tools I use, problems I face, bugs I fix and things I learn while building the project.
