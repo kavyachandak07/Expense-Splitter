@@ -9,6 +9,19 @@ A full-stack web app for splitting shared expenses in IIT-R hostel life—a clea
 - **Database:** MySQL
 - Or any other techstack that you may be comfortable with
 
+## Proposed Implementation Approach
+
+All features below are planned. Development has yet to begin.
+
+- Build a responsive interface with React (JavaScript), Vite and Tailwind CSS.
+- Use Supabase Authentication and PostgreSQL with row-level security so signed-in students can create groups and only authorized members can manage membership.
+- Let members add, edit and delete shared expenses, from mess snacks to trip fares, and review expense history.
+- Split bills equally, by exact amount or by percentage. Calculate in integer paise and allocate any remainder so shares always total the bill.
+- Show live balances, greedily match the largest debtors and creditors to reduce transfers, and record settlements.
+- Develop in small, meaningful commits, run unit and integration tests, then deploy.
+
+After the core features are complete, optional additions include UPI payment links, spending analytics and CSV export.
+
 ## 4-Week Roadmap (Learn + Build)
 - **Week 1 — Web & Database Basics:** Learn the stack, design the 4 core tables (`users`, `groups`, `expenses`, `splits`), and build basic login/signup + creating a group saved to the database.
 - **Week 2 — Expense Tracking (Core MVP):** Build the "Add Expense" form supporting Equal, Exact, and Percentage splits (storing amounts in integer paise to avoid rounding errors), plus group expense history and edit/delete.
