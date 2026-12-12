@@ -1,0 +1,11 @@
+### GET request to example server
+POST http://localhost:8080/auth/login
+Content-Type: application/json
+
+{
+  "email": "sjain21012007@gmail.com",
+  "password": "shubhooo"
+}
+
+
+###
