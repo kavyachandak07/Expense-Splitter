@@ -26,7 +26,7 @@ A full-stack web app for splitting shared expenses in IIT-R hostel life—a clea
 - Working Settle-Up flow that minimizes payments and records settlements
 - Clean GitHub repository with `README.md`, short project notes (tools used, what broke, what you learned), and a 2-minute demo video
 
-- ---
+---
 
 ## My Proposed Approach (@devansh73551-alt)
 
