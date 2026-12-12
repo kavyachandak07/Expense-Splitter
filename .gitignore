@@ -155,3 +155,21 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+
+# --- Python (my project) ---
+venv/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# --- Local database ---
+*.db
+*.sqlite3
+
+# --- Editor / OS junk ---
+.vscode/
+*.code-workspace
+Thumbs.db
+Desktop.ini
