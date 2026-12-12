@@ -22,3 +22,4 @@ dist/
 .vscode/
 Thumbs.db
 Desktop.ini
+*.code-workspace
