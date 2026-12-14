@@ -1,0 +1,119 @@
+"""Database models.
+
+Money rule: every amount is an integer number of paise (₹1 = 100 paise).
+Floats are never used for money, so a group's balances always sum to exactly zero.
+"""
+
+import enum
+from datetime import UTC, datetime
+
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Integer,
+    String,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db import Base
+
+
+def utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+class SplitType(enum.StrEnum):
+    EQUAL = "equal"
+    EXACT = "exact"
+    PERCENT = "percent"
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    email: Mapped[str] = mapped_column(String(254), unique=True, index=True)
+    password_hash: Mapped[str] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    memberships: Mapped[list["GroupMember"]] = relationship(back_populates="user")
+
+
+class Group(Base):
+    __tablename__ = "groups"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100))
+    created_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    members: Mapped[list["GroupMember"]] = relationship(
+        back_populates="group", cascade="all, delete-orphan"
+    )
+    expenses: Mapped[list["Expense"]] = relationship(
+        back_populates="group", cascade="all, delete-orphan"
+    )
+
+
+class GroupMember(Base):
+    """Join table: which users belong to which groups."""
+
+    __tablename__ = "group_members"
+
+    group_id: Mapped[int] = mapped_column(
+        ForeignKey("groups.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    group: Mapped[Group] = relationship(back_populates="members")
+    user: Mapped[User] = relationship(back_populates="memberships")
+
+
+class Expense(Base):
+    __tablename__ = "expenses"
+    __table_args__ = (CheckConstraint("amount_paise > 0", name="ck_expense_amount_positive"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    group_id: Mapped[int] = mapped_column(ForeignKey("groups.id", ondelete="CASCADE"), index=True)
+    paid_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    description: Mapped[str] = mapped_column(String(200))
+    amount_paise: Mapped[int] = mapped_column(Integer)
+    split_type: Mapped[SplitType] = mapped_column(
+        Enum(SplitType, values_callable=lambda e: [m.value for m in e], name="split_type")
+    )
+    created_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+
+    group: Mapped[Group] = relationship(back_populates="expenses")
+    paid_by: Mapped[User] = relationship(foreign_keys=[paid_by_id])
+    splits: Mapped[list["ExpenseSplit"]] = relationship(
+        back_populates="expense", cascade="all, delete-orphan"
+    )
+
+
+class ExpenseSplit(Base):
+    """How much of one expense each member owes (their share), in paise."""
+
+    __tablename__ = "expense_splits"
+    __table_args__ = (
+        UniqueConstraint("expense_id", "user_id", name="uq_split_expense_user"),
+        CheckConstraint("share_paise >= 0", name="ck_split_share_non_negative"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    expense_id: Mapped[int] = mapped_column(
+        ForeignKey("expenses.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    share_paise: Mapped[int] = mapped_column(Integer)
+
+    expense: Mapped[Expense] = relationship(back_populates="splits")
+    user: Mapped[User] = relationship()

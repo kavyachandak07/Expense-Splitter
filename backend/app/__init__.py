@@ -1,0 +1,1 @@
+"""HostelSplit backend package."""

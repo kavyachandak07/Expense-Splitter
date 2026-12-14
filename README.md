@@ -1,48 +1,54 @@
-# HostelSplit — Expense Splitter Proposal
+# HostelSplit 💳
 
-**Contributor:** Vaibhav Sharma (@vaibhavs2-cyber)
+**Split shared expenses in IIT Roorkee hostel life**: your room, mess table, trips and club events.
+Log who paid, split it equally, by exact amounts or by percentage, see live balances, and get a
+**Settle-Up plan** that clears every debt in the fewest possible payments.
 
-A full-stack Splitwise-style app for IIT-R hostel life (rooms, mess tables, trips, club events):
-create groups, log expenses with **equal / exact / percentage** splits, see live balances of
-who owes whom, and get a **Settle-Up plan** that clears all debts in the fewest payments.
+> Built for Tinkering Lab IITR Winter Projects 2026. 🚧 Work in progress, see [docs/ROADMAP.md](docs/ROADMAP.md).
 
-## Proposed approach
+## Features (planned)
 
-- **Money in integer paise.** ₹123.45 is stored as `12345`, so a group's balances always sum to
-  exactly zero. Splits that don't divide evenly hand out the leftover paise deterministically.
-- **Data model:** `users`, `groups`, `group_members`, `expenses`, `expense_splits`, `settlements`,
-  with database constraints (positive amounts, non-negative shares, one split per person per
-  expense) and migrations.
-- **Split engine** as pure functions (equal / exact / percentage), unit-tested on edge cases.
-- **Balances:** net balance per member = paid − owed ± settlements.
-- **Settle-Up:** greedy debt simplification with two heaps (largest creditor ↔ largest debtor),
-  checked with property tests on random ledgers (every plan settles everything to zero).
-- **Auth:** signup/login with bcrypt password hashing and JWT access tokens; every group
-  endpoint checks membership.
-- **Stretch:** UPI payment links (`upi://pay?...`) with QR codes for each transfer, CSV export,
-  and snapping a canteen bill to pre-fill an expense.
+- Groups for rooms, trips and clubs
+- Equal / exact / percentage splits, stored in integer **paise** so balances always sum to zero
+- Live "who owes whom" balances
+- Settle-Up: greedy debt simplification (e.g. 6 messy debts → 2–3 transfers)
+- UPI payment links for each transfer
+- Snap a canteen bill → AI pre-fills the expense
+- CSV export
 
 ## Tech stack
 
-The README allows any stack, so I'm using:
+FastAPI · SQLAlchemy 2.0 · PostgreSQL · Redis · React + TypeScript + Tailwind · GitHub Actions
 
-- **Backend:** Python, FastAPI, SQLAlchemy 2.0, Alembic
-- **Database:** PostgreSQL (SQLite for tests), with Redis for caching balances
-- **Frontend:** React + TypeScript + Vite + Tailwind (mobile-first)
-- **Testing / CI:** pytest, Vitest, GitHub Actions
-- **Deployment:** Render (API), Vercel (frontend), Supabase (Postgres)
+## Run the backend locally
 
-## Plan (4 weeks)
+```bash
+cd backend
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements-dev.txt
+cp .env.example .env
+uvicorn app.main:app --reload
+```
 
-| Week | Work |
-|---|---|
-| 1 | Data model + migrations, auth, groups API, split engine, expenses API with edit/delete |
-| 2 | Balances, Settle-Up algorithm, record settlements, React app: login, groups, add expense |
-| 3 | Balances + Settle-Up UI, Redis cache, UPI links, CSV export, mobile polish, security pass |
-| 4 | Deploy, test with 3–4 hostel friends on real bills, fix edge cases, README + demo video |
+Open http://localhost:8000/docs for the interactive API docs.
 
-## Deliverables
+Run the tests:
 
-- Deployed web app with user accounts, groups, and equal/exact/percentage splits
-- Working Settle-Up flow that minimizes payments and records settlements
-- README, project notes (tools used, what broke, what I learned) and a 2-minute demo video
+```bash
+cd backend && pytest -q
+```
+
+## Project structure
+
+```
+backend/
+  app/
+    main.py      # FastAPI app, CORS, routes
+    config.py    # settings from environment variables
+    db.py        # database engine + per-request session
+    models.py    # tables: users, groups, group_members, expenses, expense_splits
+  tests/         # pytest suite (in-memory SQLite)
+docs/
+  ROADMAP.md     # day-by-day build plan
+  WALKTHROUGH.md # design notes and code walkthrough
+```
