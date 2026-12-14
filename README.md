@@ -1,158 +1,147 @@
-# Expense Splitter
+Expense Splitter README · MD
+Expense Splitter
 
-A full-stack web app for splitting shared expenses in IIT-R hostel life: a clean, practical Splitwise made for your room, mess table, trip, or club event. Users create groups, log expenses with **equal, exact-amount, or percentage** splits, track live balances of who owes whom, and get a **Settle-Up plan** that keeps the number of payments as low as possible, with a one-tap **UPI** link to pay each one.
+A simple way for hostel groups to track who paid for what, and who still owes whom.
 
-> **Status:** Project proposal (initial PR). This document describes the planned approach and will be updated as the project is built.
+Why we're building this
 
----
+Anyone who has lived in a hostel knows how it goes. Someone pays for a group food order, someone else books the cab to the station, a friend collects money for a trip. Everyone says "I'll give you later," and a few weeks on nobody can remember who owes whom.
 
-## Table of Contents
-1. [Problem Statement](#problem-statement)
-2. [Core Features](#core-features)
-3. [Our Innovations](#our-innovations)
-4. [Tech Stack and Rationale](#tech-stack-and-rationale)
-5. [Database Design](#database-design)
-6. [Key Design Decisions](#key-design-decisions)
-7. [4-Week Roadmap](#4-week-roadmap)
-8. [Testing Plan](#testing-plan)
-9. [Deliverables](#deliverables)
-10. [Project Notes](#project-notes)
+Apps like this already exist, but they aren't built around how we actually pay (UPI) or what we actually spend on (mess extras, cab shares, trip kitties). Expense Splitter keeps a clear, honest record for each group and then boils the pile of debts down to the fewest payments needed to clear them. Most of us will use it on our phones, so the UI is designed for mobile first.
 
----
+What it does
+Accounts: sign up and log in. Passwords are hashed and sessions use tokens.
+Groups: create a group, add members, and see who is in it along with their balances.
+Expenses with three ways to split:
+Equal: divided evenly among the members you pick.
+Exact: you type each person's share, and the shares must add up to the total.
+Percentage: you type each person's percentage, and they must add up to 100%.
+Expense history: every group has a list of its expenses, and you can edit or delete them.
+Live balances: who owes whom, updated after every change.
+Settle-Up plan: turns all the debts in a group into a small set of payments.
+Record settlement: log a payment so balances update.
+Extras we want to add
 
-## Problem Statement
+Beyond the basic spec, we're planning four additions and a layer of testing to keep the money maths correct.
 
-In a hostel, money moves informally: a group food order, a shared cab to the station, a trip kitty, a club event. Someone pays, everyone says "I'll give you later," and soon nobody remembers who owes whom. Existing apps solve this in general but are not built around how we actually pay (UPI) or how we actually spend (mess extras, cab shares, trips).
+1. Settle-Up with a "Why this plan?" view
 
-Expense Splitter keeps an accurate, transparent record for each group and reduces the pile of debts into the fewest payments needed to clear them.
+Showing only the final payments felt like a black box, so the Settle-Up screen will also show the original tangle of debts next to the simplified plan, with a summary like "7 payments reduced to 3." A short step-by-step explanation shows how the plan was built. It makes the algorithm easy to trust, and it shows we understand what we wrote.
 
-## Core Features
+2. UPI payment links and QR codes
 
-- **Accounts:** sign-up and login with hashed passwords and token-based sessions.
-- **Groups:** create a group, add members, and view members and balances.
-- **Expenses with three split types:**
-  - **Equal:** divided evenly among selected members.
-  - **Exact:** each member's share is entered manually and must sum to the total.
-  - **Percentage:** each member's percentage is entered and must sum to 100%.
-- **Expense history:** per-group list with edit and delete.
-- **Live balances:** who owes whom, updated after every change.
-- **Settle-Up plan:** converts all group debts into a small set of transfers.
-- **Record Settlement:** log a payment so balances update.
-- **Mobile-friendly UI** (primary use is on phones).
+Every payment in the plan gets a Pay via UPI button. It opens the user's UPI app with the payee, amount and note already filled in, using a standard upi://pay link. On desktop, the same link appears as a QR code.
 
-## Our Innovations
+No payment gateway is involved. The app never touches money or credentials, and the user confirms the payment inside their own UPI app. A few things to note:
 
-Beyond the base specification, we plan four additions, plus an engineering-quality layer.
+Users can optionally save a UPI ID on their profile. It's only visible to people who share a group with them.
+A deep link can't tell us whether a payment actually went through, so the receiver taps Mark as received to confirm. This avoids showing something as settled when it isn't.
+Prefilled links can behave differently across UPI apps. We'll test with several and write down what works and what doesn't.
+3. Hostel expense templates
 
-### 1. Smart Settle-Up with "Why this plan?" explanation
-The Settle-Up screen does not only show the final payments. It also shows a **before vs. after** view: the original web of debts next to the simplified plan, with a summary such as *"7 payments reduced to 3."* A short step-by-step explanation walks through how the plan was built. This makes the algorithm transparent to users and demonstrates understanding of the logic behind it.
+One-tap presets for the things we actually spend on: mess extras, group food order, cab share, trip kitty and club event. Each one fills in the description, category and a sensible default split, so adding an expense takes a few seconds.
 
-### 2. UPI payment links and QR codes
-Each settlement line has a **Pay via UPI** button that opens the user's UPI app with the payee, amount, and note pre-filled using a standard `upi://pay` link. On desktop, the same link is shown as a QR code. No payment gateway is involved: the app never handles money or credentials, and the user confirms the payment inside their own UPI app.
-- Users can optionally save a UPI ID on their profile (visible only to members of shared groups).
-- Because a deep link cannot confirm that a payment succeeded, settlements are confirmed manually: the receiver taps **Mark as received**. This avoids false "settled" records.
-- Behavior of prefilled links can differ between UPI apps, so we will test with several apps and document the results.
+4. Activity log
 
-### 3. Hostel-native expense templates
-One-tap presets for common campus situations, such as mess extras, group food order, cab share, trip kitty, and club event. Each template pre-fills the description, category, and a sensible default split type, so logging an expense takes seconds.
+Every add, edit and delete of an expense or settlement is saved in an append-only log, for example "Rahul changed 'Dinner' from ₹800 to ₹900." In a friend group this saves a lot of awkward questions, and it gives each group a clear history of changes.
 
-### 4. Audit trail (activity log)
-Every add, edit, and delete of an expense or settlement is recorded in an append-only log, for example *"Rahul changed 'Dinner' from ₹800 to ₹900."* This builds trust in friend groups and gives every group a clear history of changes.
+Getting the money right
+All amounts are stored as whole paise (integers), never floating-point numbers.
+Uneven splits follow one documented rule (explained below), so results are the same every time.
+Unit tests check that split amounts always add up exactly to the expense total, and that applying a Settle-Up plan brings every member's balance to exactly zero.
+Tech stack
+Layer	Choice
+Frontend	React (JavaScript)
+Backend	Node.js with Express
+Database	MySQL (via mysql2)
+Auth	JWT with bcrypt password hashing
+Extras	qrcode for UPI QR codes, Jest for testing
+Why MySQL and not MongoDB
 
-### Quality layer: correct money handling
-- All amounts are stored as **integer paise**, never floating point.
-- A documented, deterministic **remainder policy** handles splits that do not divide evenly (see below).
-- Unit tests verify that split amounts always sum exactly to the expense total, and that applying a Settle-Up plan brings every member's net balance to exactly zero.
+We're sticking with the React/Node/Express stack, but picked a relational database because this data is relational by nature:
 
-## Tech Stack and Rationale
+Relationships: users, groups, expenses and splits connect through many-to-many links and foreign keys, which SQL handles directly.
+Atomic writes: adding an expense means one expense row plus several split rows. They must all succeed or all fail, and MySQL transactions give us that.
+Balances are aggregations: "how much does each person owe?" is a natural SUM ... GROUP BY query.
+Integrity in the database itself: foreign keys and NOT NULL / CHECK constraints stop orphaned splits and invalid amounts, which matters when the data is money.
+Database design
 
-| Layer | Choice |
-|---|---|
-| Frontend | React (JavaScript) |
-| Backend | Node.js, Express |
-| Database | MySQL (via `mysql2`) |
-| Auth | JWT with bcrypt password hashing |
-| Extras | `qrcode` (UPI QR codes), Jest (testing) |
+We started with four core tables (users, groups, expenses, splits) and added a few more for the features above.
 
-### Why MySQL instead of MongoDB
-We use the React/Node/Express stack with a **relational database** because the data is inherently relational:
+Table	What it's for	Key columns
+users	Accounts	id, name, email, password_hash, upi_id (optional)
+groups	Expense groups	id, name, created_by, created_at
+group_members	Who belongs to which group	group_id, user_id
+expenses	One row per expense	id, group_id, paid_by, description, amount_paise, split_type, template, created_at
+splits	Each member's share of an expense	id, expense_id, user_id, share_paise
+settlements	Payments recorded between members	id, group_id, from_user, to_user, amount_paise, status, created_at
+activity_log	Append-only audit trail	id, group_id, user_id, action, entity_type, entity_id, before_json, after_json, created_at
 
-1. **Relationships:** users, groups, expenses, and splits are connected through many-to-many links and foreign keys, which SQL models directly.
-2. **Atomic writes:** adding an expense inserts one expense row and several split rows, which must succeed or fail together. MySQL transactions handle this by default.
-3. **Balances are aggregations:** "how much does each person owe?" is a natural `SUM ... GROUP BY` query.
-4. **Integrity at the database level:** foreign keys and `NOT NULL`/`CHECK` constraints prevent orphaned splits and invalid amounts, which matters for money data.
+This is a starting design, and we may tweak it in Week 1.
 
-## Database Design
+Key design decisions
+Paise and the remainder rule
 
-The four core tables (`users`, `groups`, `expenses`, `splits`) are extended with supporting tables needed for the features above.
+Money is stored in paise (₹1 = 100 paise) so we never run into floating-point rounding errors. Sometimes an amount doesn't divide evenly, such as ₹100.00 among 3 people. In that case the leftover paise go one at a time to participants in ascending user-ID order. The result is the same every time, and the shares always add up exactly to the total. Percentage splits work the same way: round each share down, then hand out the leftover paise.
 
-| Table | Purpose | Key columns |
-|---|---|---|
-| `users` | Accounts | `id`, `name`, `email`, `password_hash`, `upi_id` (optional) |
-| `groups` | Expense groups | `id`, `name`, `created_by`, `created_at` |
-| `group_members` | Who belongs to which group | `group_id`, `user_id` |
-| `expenses` | One row per expense | `id`, `group_id`, `paid_by`, `description`, `amount_paise`, `split_type`, `template`, `created_at` |
-| `splits` | Each member's share of an expense | `id`, `expense_id`, `user_id`, `share_paise` |
-| `settlements` | Recorded payments between members | `id`, `group_id`, `from_user`, `to_user`, `amount_paise`, `status`, `created_at` |
-| `activity_log` | Append-only audit trail | `id`, `group_id`, `user_id`, `action`, `entity_type`, `entity_id`, `before_json`, `after_json`, `created_at` |
+How Settle-Up works
+For each member, work out the net balance: total paid minus total owed, adjusted for recorded settlements.
+Split members into creditors (positive balance) and debtors (negative balance).
+Repeatedly match the biggest debtor with the biggest creditor, and move the smaller of the two amounts, until every balance is zero.
 
-*The schema is a starting design and may be refined during Week 1.*
+This greedy approach clears a group of n people in at most n − 1 payments. Finding the true minimum is a harder problem (it relates to splitting balances into the largest possible number of zero-sum subgroups), so we'll describe our plan as "minimized in practice." If time allows, a subgroup optimization is a stretch goal.
 
-## Key Design Decisions
+Transactions and integrity
 
-### Integer paise and the remainder policy
-Money is stored as integer paise (₹1 = 100 paise) to avoid floating-point rounding errors. When an amount does not divide evenly (for example ₹100.00 among 3 people), the leftover paise are assigned **one each to participants in ascending user-ID order**, so the result is deterministic and the shares always add up exactly to the total. Percentage splits use the same approach (floor each share, then distribute the leftover paise).
+Creating or editing an expense and its splits runs inside one database transaction. The server also checks that the splits add up exactly to the total before saving anything.
 
-### Settle-Up algorithm
-1. For each member, compute the **net balance** = (total paid) − (total owed) ± recorded settlements.
-2. Split members into **creditors** (positive balance) and **debtors** (negative balance).
-3. Repeatedly match the **largest debtor with the largest creditor**, transferring the smaller of the two amounts, until all balances are zero.
+4-week plan
+Week	Focus	What we'll have at the end
+1	Web and database basics	Stack learned, schema finalised, Express server connected to MySQL, signup/login and group creation working
+2	Expense tracking (core MVP)	Add Expense form with equal, exact and percentage splits in paise, expense history with edit/delete, audit logging, and unit tests for splits and the remainder rule
+3	Settle-Up and UI	Settle-Up algorithm with the "Why this plan?" view, record settlement flow, UPI links and QR codes, templates, and a clean mobile UI
+4	Testing, polish and demo	Testing with 3 to 4 friends on real bills, UPI link tests across apps, edge-case fixes, live deployment and a 2-minute demo video (stretch: CSV export, see Future ideas)
+How we'll test it
+Unit tests: split calculations (equal, exact, percentage), remainder handling, and validation that sums match.
+Settle-Up check: after applying a generated plan, every member's net balance must be exactly zero. We'll run this on many random scenarios.
+Real-world testing: 3 to 4 friends using actual bills from the hostel and a trip.
+UPI link testing: try the prefilled links in several UPI apps and record what works and what doesn't.
+Future ideas
 
-This greedy approach clears a group of *n* people in **at most n − 1 payments**. Finding the absolute minimum is a harder problem in general (it relates to partitioning balances into the largest number of zero-sum subgroups), so we describe our plan as *minimized in practice* and may add a subgroup optimization as a stretch goal.
+These are not part of the 4-week plan. If we finish early, or want to keep working on it afterwards, this is what we'd pick up first.
 
-### Transactions and integrity
-Creating or editing an expense and its splits runs inside a single database transaction. The server also validates that splits sum exactly to the total before saving.
+CSV export: download a group's expenses and settlements as a spreadsheet, handy for trips where someone has to share the final numbers.
+Subgroup optimization for Settle-Up: go beyond the greedy plan and try to find the true minimum number of payments.
+Recurring expenses: things like monthly mess extras or a shared subscription that repeat on their own, so nobody has to add them by hand each month.
+Friendly reminders: a gentle nudge for people with pending dues, so the one who paid doesn't have to keep asking.
+Spending summary: a simple chart of where a group's money goes by category (food, cabs, trips, events).
+Receipt photos: attach a photo of the bill to an expense, so there's proof when someone asks "what was this for?"
+Invite by link or QR: join a group by tapping a link instead of being added manually.
+Installable app (PWA): add it to the phone's home screen so it opens like a normal app, with basic offline support.
+Hindi language option: so the app is comfortable for everyone in the hostel.
+Deliverables
+A deployed web app with accounts, groups, and equal/exact/percentage splits
+A working Settle-Up flow with UPI links and recorded settlements
+A clean GitHub repo with this README, short project notes and a 2-minute demo video
+Project notes
 
-## 4-Week Roadmap
+We'll fill these in as we go.
 
-- **Week 1: Web and Database Basics.** Learn the stack, finalize the schema, set up the Express server and MySQL connection, and build signup/login plus group creation saved to the database.
-- **Week 2: Expense Tracking (Core MVP).** Build the Add Expense form with Equal, Exact, and Percentage splits (integer paise), group expense history with edit/delete, and the audit-trail logging. Add unit tests for split calculations and the remainder policy.
-- **Week 3: Settle-Up and UI.** Implement the Settle-Up algorithm and the "Why this plan?" before/after view, the Record Settlement flow, UPI links and QR codes, hostel expense templates, and a clean mobile-friendly UI.
-- **Week 4: Testing, Polish, and Demo.** Test with 3–4 friends on real hostel/trip bills, test UPI links across several apps, fix edge cases, deploy live, and record a 2-minute demo video. *(Stretch: CSV export.)*
+Tools used: to be added
+What broke: to be added
+What we learned: to be added
+How to run
 
-## Testing Plan
+(To be completed as the project takes shape.)
 
-- **Unit tests:** split calculations (equal/exact/percentage), remainder handling, and validation (sums must match).
-- **Settle-Up property check:** after applying the generated plan, every member's net balance is exactly zero, tested on many random scenarios.
-- **Manual/real-world testing:** 3–4 friends using real bills from the hostel and a trip.
-- **UPI link testing:** verify prefilled payment links on multiple UPI apps and record what works and what does not.
-
-## Deliverables
-
-- Deployed web app with user accounts, groups, and equal/exact/percentage splits
-- Working Settle-Up flow that minimizes payments, with UPI links and recorded settlements
-- Clean GitHub repository with this `README.md`, short project notes, and a 2-minute demo video
-
-## Project Notes
-
-*To be filled in as the project progresses:*
-- **Tools used:** _TBD_
-- **What broke:** _TBD_
-- **What we learned:** _TBD_
-
----
-
-## How to Run (to be completed)
-
-```bash
+bash
 # Backend
 cd server
 npm install
-# configure .env with DB credentials and JWT secret
+# create a .env file with your DB credentials and a JWT secret
 npm run dev
 
 # Frontend
 cd client
 npm install
 npm start
-```
