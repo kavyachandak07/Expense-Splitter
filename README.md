@@ -1,4 +1,3 @@
-Expense Splitter README · MD
 Expense Splitter
 
 A simple way for hostel groups to track who paid for what, and who still owes whom.
@@ -144,4 +143,4 @@ npm run dev
 # Frontend
 cd client
 npm install
-npm start
+npm start 
