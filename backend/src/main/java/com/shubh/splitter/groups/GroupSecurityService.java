@@ -1,7 +1,6 @@
 package com.shubh.splitter.groups;
 
 import org.springframework.http.HttpStatus;
-import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -26,7 +25,7 @@ public class GroupSecurityService {
         {
              throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Group not Found");
         }
-        return groupMemberRepository.findByGroupIdAndUserId(groupid,userid)
+        return groupMemberRepository.findByGroup_IdAndUser_Id(groupid,userid)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.FORBIDDEN, "User is not a member of this group"));
     }

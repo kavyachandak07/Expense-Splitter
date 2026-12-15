@@ -16,7 +16,8 @@ public class Groups {
 
        @Id
        @GeneratedValue(strategy = GenerationType.UUID)
-       private UUID group_id;
+       @Column(name = "id",updatable = false)
+       private UUID id;
 
        @Column(name = "name",nullable = false)
        private String name;

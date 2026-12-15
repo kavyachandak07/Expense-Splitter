@@ -49,7 +49,7 @@ public class JwtService {
     {
         try{
             Claims claim = ParseClaims(token);
-            return (claim.getExpiration()!=null || claim.getExpiration().after(new Date()));
+            return (claim.getExpiration()!=null && claim.getExpiration().after(new Date()));
         }
         catch(Exception ex)
         {
