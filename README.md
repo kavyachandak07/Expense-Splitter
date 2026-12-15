@@ -6,6 +6,10 @@ Log who paid, split it equally, by exact amounts or by percentage, see live bala
 
 > Built for Tinkering Lab IITR Winter Projects 2026. 🚧 Work in progress, see [docs/ROADMAP.md](docs/ROADMAP.md).
 
+## Working so far
+
+- Signup and login: bcrypt password hashing, JWT access tokens
+
 ## Features (planned)
 
 - Groups for rooms, trips and clubs
@@ -32,6 +36,12 @@ uvicorn app.main:app --reload
 
 Open http://localhost:8000/docs for the interactive API docs.
 
+Create an account with `POST /auth/signup`, then click **Authorize** (your email goes in the
+`username` field) to call the endpoints that need a login.
+
+In production, set `ENVIRONMENT=production` and a `JWT_SECRET`; the API refuses to start without it.
+See [`.env.example`](backend/.env.example) for every setting.
+
 Run the tests:
 
 ```bash
@@ -47,6 +57,10 @@ backend/
     config.py    # settings from environment variables
     db.py        # database engine + per-request session
     models.py    # tables: users, groups, group_members, expenses, expense_splits
+    schemas.py   # request and response shapes
+    security.py  # password hashing and login tokens
+    deps.py      # shared dependencies: DB session, logged-in user
+    routers/     # API endpoints, one file per feature (auth.py)
   tests/         # pytest suite (in-memory SQLite)
 docs/
   ROADMAP.md     # day-by-day build plan
