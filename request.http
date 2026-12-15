@@ -1,11 +1,62 @@
-### GET request to example server
+###
 POST http://localhost:8080/auth/login
 Content-Type: application/json
 
 {
-  "email": "sjain21012007@gmail.com",
-  "password": "shubhooo"
+  "email": "lemonsour@gmail.com",
+  "password": "lemonsouryellow"
+}
+> {%
+    client.global.set("jwt", response.body.token);
+%}
+
+###
+
+POST http://localhost:8080/auth/signup
+Content-Type: application/json
+
+{
+  "name": "mango",
+  "email": "mango@gmail.com",
+  "password": "lemonsouryellow",
+  "upiId": "123456789"
+}
+
+###
+
+POST http://localhost:8080/groups
+Content-Type: application/json
+Authorization: Bearer {{jwt}}
+
+{
+  "name": "split"
+}
+> {%
+    client.global.set("groupId", response.body.id);
+%}
+
+###
+GET http://localhost:8080/groups
+Authorization: Bearer {{jwt}}
+
+###
+
+GET http://localhost:8080/groups/{{groupId}}
+Authorization: Bearer {{jwt}}
+
+###
+
+POST http://localhost:8080/groups/{{groupId}}/members
+Content-Type: application/json
+Authorization: Bearer {{jwt}}
+
+{
+  "email": "mango@gmail.com"
 }
 
 
-###
+
+
+
+
+

@@ -2,6 +2,7 @@
   <dictionary name="project">
     <words>
       <w>expirationtime</w>
+      <w>getgroupby</w>
     </words>
   </dictionary>
 </component>

@@ -7,13 +7,13 @@ import java.util.UUID;
 
 public interface GroupMemberRepository extends JpaRepository<GroupMember, UUID> {
 
-    boolean existsByGroupIdAndUserId(UUID groupId, UUID userId);
+    boolean existsByGroup_IdAndUser_Id(UUID groupId, UUID userId);
 
-    Optional<GroupMember> findByGroupIdAndUserId(UUID groupId, UUID userId);
+    Optional<GroupMember> findByGroup_IdAndUser_Id(UUID groupId, UUID userId);
 
-    List<GroupMember> findByUserId(UUID userId);
+    List<GroupMember> findByUser_Id(UUID userId);
 
-    List<GroupMember> findByGroupId(UUID groupId);
+    List<GroupMember> findByGroup_Id(UUID groupId);
 }
 // spring automatically understands what query we want to do by reading the function names
 // like findByGroupId  will find by group id
