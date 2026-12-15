@@ -3,6 +3,7 @@
 import os
 
 os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
+os.environ.setdefault("BCRYPT_ROUNDS", "4")  # the cheapest setting, so tests stay fast
 
 import pytest
 from fastapi.testclient import TestClient
