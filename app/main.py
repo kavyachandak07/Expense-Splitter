@@ -101,3 +101,57 @@ def login(body: LoginIn):
 
     return {"token": token, "name": user["name"]}
 
+
+def current_user(authorization: Optional[str] = Header(None)):
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Please log in")
+
+    token = authorization[7:]
+
+    conn = db.connect()
+    try:
+        user = conn.execute(
+            """
+            SELECT u.id, u.name, u.email
+            FROM sessions s
+            JOIN users u ON u.id = s.user_id
+            WHERE s.token = ?
+            AND s.created_at > datetime('now', '-30 days')
+            """,
+            (token,),
+        ).fetchone()
+    finally:
+        conn.close()
+
+    if not user:
+        raise HTTPException(
+            status_code=401,
+            detail="Session expired, please log in again",
+        )
+
+    return dict(user)
+
+
+@app.get("/api/me")
+def me(user=Depends(current_user)):
+    return user
+
+
+@app.post("/api/logout")
+def logout(authorization: Optional[str] = Header(None)):
+    if authorization and authorization.startswith("Bearer "):
+        token = authorization[7:]
+
+        conn = db.connect()
+        try:
+            conn.execute(
+                "DELETE FROM sessions WHERE token = ?",
+                (token,),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+    return {"ok": True}
+
+
