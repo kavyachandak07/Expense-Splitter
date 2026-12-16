@@ -1,20 +1,32 @@
 const express = require('express');
 const cors = require('cors');
+const path = require('path');
+const dotenv = require('dotenv');
+
+// Load environment variables
+dotenv.config({
+    path: path.resolve(__dirname, '.env')
+});
+
+// Validate required environment variables
+if (!process.env.JWT_SECRET) {
+    console.error('Error: JWT_SECRET is not configured in .env');
+    process.exit(1);
+}
 
 const app = express();
 
 const PORT = 5000;
 
-// Middleware
 app.use(cors());
 app.use(express.json());
 
-// Routes
 const healthRoutes = require('./routes/healthRoutes');
+const authRoutes = require('./routes/authRoutes');
 
 app.use('/api/health', healthRoutes);
+app.use('/api/auth', authRoutes);
 
-// Start server
 app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
 });
