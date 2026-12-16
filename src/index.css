@@ -1,0 +1,36 @@
+@import "tailwindcss";
+
+.auth-input {
+  @apply mt-1 block w-full rounded-xl border border-slate-300 px-3 py-2.5 focus:outline-2 focus:outline-emerald-700;
+}
+
+body {
+  background: #f5f8f7;
+  color: #163531;
+  font-family: "Segoe UI", system-ui, sans-serif;
+}
+
+.wrap {
+  width: min(1100px, 92%);
+  margin-inline: auto;
+}
+
+nav a {
+  @apply flex flex-col items-center gap-1 border-b-2 border-transparent py-3 text-xs font-semibold text-slate-600 md:flex-row md:gap-2 md:py-6 md:text-sm;
+}
+
+nav a.active, nav a:hover {
+  @apply border-emerald-700 text-emerald-800;
+}
+
+.tile {
+  @apply rounded-xl bg-emerald-50 p-2.5 text-emerald-800;
+}
+
+li:nth-child(2) .tile {
+  @apply bg-orange-50 text-orange-800;
+}
+
+li:nth-child(3) .tile {
+  @apply bg-indigo-50 text-indigo-800;
+}
