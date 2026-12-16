@@ -15,6 +15,66 @@ I plan to develop this project as a full-stack expense-sharing application for I
 - Implement user registration and login.
 - Implement group creation and member management.
 
+### Authentication API
+
+The backend provides user registration and login using password hashing and JSON Web Tokens (JWT).
+
+**Base URL:** `http://localhost:5000/api/auth`
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/register` | Register a new user |
+| POST | `/login` | Authenticate an existing user |
+
+#### 1. User Registration
+
+**Request body:**
+
+```json
+{
+    "name": "Test User",
+    "email": "test@example.com",
+    "password": "Test@12345"
+}
+```
+
+**Successful response (`201 Created`):**
+
+```json
+{
+    "success": true,
+    "message": "User registered successfully",
+    "user": {
+        "id": 1,
+        "name": "Test User",
+        "email": "test@example.com"
+    }
+}
+```
+
+#### 2. User Login
+
+**Request body:**
+
+```json
+{
+    "email": "test@example.com",
+    "password": "Test@12345"
+}
+```
+
+**Successful response (`200 OK`):**
+
+Returns a JWT token along with the authenticated user's details.
+
+#### Security
+
+- Passwords are hashed using bcrypt before being stored.
+- JWT tokens are generated upon successful login.
+- Tokens expire after 24 hours.
+- Protected routes use authentication middleware to verify JWT tokens.
+- Environment variables are stored in `.env` and excluded from version control.
+
 **Phase 2 – Expense Management**
 - Develop functionality to add, edit, and delete expenses.
 - Support equal, exact amount, and percentage-based expense splitting.
