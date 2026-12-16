@@ -24,10 +24,12 @@ app.use(express.json());
 const healthRoutes = require('./routes/healthRoutes');
 const authRoutes = require('./routes/authRoutes');
 const groupRoutes = require('./routes/groupRoutes');
+const expenseRoutes = require('./routes/expenseRoutes');
 
 app.use('/api/health', healthRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/groups', groupRoutes);
+app.use('/api/groups', expenseRoutes);
 
 app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
