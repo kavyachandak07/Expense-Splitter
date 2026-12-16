@@ -1,6 +1,24 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+
+
+def _normalize_email(value: EmailStr | str) -> str:
+    return str(value).strip().lower()
+
+
+def _clean_optional_text(value: str | None) -> str | None:
+    if value is None:
+        return None
+    cleaned = value.strip()
+    return cleaned or None
+
+
+def _require_non_blank(value: str, field_name: str) -> str:
+    cleaned = value.strip()
+    if not cleaned:
+        raise ValueError(f"{field_name} cannot be blank")
+    return cleaned
 
 
 class HealthResponse(BaseModel):
@@ -12,6 +30,48 @@ class UserCreate(BaseModel):
     email: EmailStr
     password: str = Field(..., min_length=6, max_length=128)
     upi_id: str | None = Field(default=None, max_length=100)
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, v: str) -> str:
+        return _require_non_blank(v, "Name")
+
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, v: EmailStr) -> str:
+        return _normalize_email(v)
+
+    @field_validator("upi_id")
+    @classmethod
+    def validate_upi_id(cls, v: str | None) -> str | None:
+        return _clean_optional_text(v)
+
+
+class UserLogin(BaseModel):
+    email: EmailStr
+    password: str = Field(..., min_length=1)
+
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, v: EmailStr) -> str:
+        return _normalize_email(v)
+
+
+class UserUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    upi_id: str | None = Field(default=None, max_length=100)
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        return _require_non_blank(v, "Name")
+
+    @field_validator("upi_id")
+    @classmethod
+    def validate_upi_id(cls, v: str | None) -> str | None:
+        return _clean_optional_text(v)
 
 
 class UserOut(BaseModel):
@@ -25,9 +85,54 @@ class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class AuthResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: UserOut
+
+
 class GroupCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
     description: str | None = Field(default=None, max_length=255)
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, v: str) -> str:
+        return _require_non_blank(v, "Group name")
+
+    @field_validator("description")
+    @classmethod
+    def validate_description(cls, v: str | None) -> str | None:
+        return _clean_optional_text(v)
+
+
+class JoinGroupRequest(BaseModel):
+    invite_code: str = Field(..., max_length=20)
+
+    @field_validator("invite_code")
+    @classmethod
+    def normalize_invite_code(cls, v: str) -> str:
+        cleaned = v.strip().upper()
+        if len(cleaned) != 6:
+            raise ValueError("Invite code must be 6 characters")
+        return cleaned
+
+
+class AddMemberRequest(BaseModel):
+    email: EmailStr
+
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, v: EmailStr) -> str:
+        return _normalize_email(v)
+
+
+class GroupMemberOut(BaseModel):
+    id: int
+    name: str
+    email: str
+    upi_id: str | None
+    joined_at: datetime
 
 
 class GroupOut(BaseModel):
@@ -39,6 +144,14 @@ class GroupOut(BaseModel):
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class GroupSummaryOut(GroupOut):
+    member_count: int
+
+
+class GroupDetailOut(GroupOut):
+    members: list[GroupMemberOut]
 
 
 class ExpenseSplitOut(BaseModel):
