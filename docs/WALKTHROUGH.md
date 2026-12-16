@@ -181,3 +181,120 @@ Run `uvicorn app.main:app --reload`, open http://localhost:8000/docs, call `/aut
 5. **What is the difference between 401, 409 and 422 here?**
    `401`: we don't know who you are (bad login or token). `409`: the request is valid but clashes
    with existing data (email taken). `422`: the input itself is invalid (e.g. password too short).
+
+---
+
+## Day 3 — Groups and "are you allowed in?"
+
+### What was built
+
+| Endpoint | Input | Output |
+|---|---|---|
+| `POST /groups` | JSON: `name` | `201` and the group. You are its first member |
+| `GET /groups` | nothing | the groups you belong to, newest first, each with a member count |
+| `GET /groups/{id}` | the id in the URL | the group and its members |
+| `POST /groups/{id}/members` | JSON: `email` of someone with an account | `201` and the group with the new member |
+
+Day 2 answered "who are you?" (**authentication**). Day 3 answers "may you touch this?"
+(**authorization**). Being logged in is not enough: you must be a member of that group.
+
+```
+GET /groups/5
+   │
+   ├─ get_current_user       token ──▶ User            no  ──▶ 401
+   ├─ get_group_for_member   in group 5? ──▶ Group     no  ──▶ 404
+   └─ read_group             runs only if both checks passed
+```
+
+### Files
+
+| File | What it does |
+|---|---|
+| `app/routers/groups.py` | The four endpoints, plus `build_group_detail`, which the three endpoints that return a full group share. |
+| `app/deps.py` | New `get_group_for_member`: takes the id from the URL, returns the `Group`, or stops with `404`. Its shortcut is `MemberGroup`. |
+| `app/schemas.py` | New shapes: `GroupCreate`, `MemberAdd`, `GroupSummary` (a row in the list), `GroupDetail` (an opened group). Also `Name`, the rules every typed name follows. |
+| `app/models.py` | An index on `group_members.user_id`. |
+| `tests/conftest.py` | New `sign_up("Aman")` fixture: makes an account and returns the headers that log it in, so tests about groups don't repeat signup code. |
+| `tests/test_groups.py` | The endpoints from the outside, including every way an outsider might try to get in. |
+
+**How an endpoint checks membership.** Writing `group: MemberGroup` as a parameter is enough, the
+same trick as `CurrentUser`. FastAPI runs the login check, then the membership check, then the
+endpoint. The expense and balance endpoints will reuse it, so the rule lives in one place and can't
+be half-forgotten.
+
+### Reading the "my groups" query
+
+```sql
+SELECT groups.id, groups.name, count(group_members.user_id) AS member_count
+FROM groups JOIN group_members ON group_members.group_id = groups.id
+WHERE groups.id IN (SELECT group_id FROM group_members WHERE user_id = :me)
+GROUP BY groups.id
+ORDER BY groups.id DESC
+```
+
+1. The inner `SELECT` finds the ids of my groups.
+2. The `JOIN` pairs each of those groups with *all* its members, not only me.
+3. `GROUP BY` folds those pairs back into one row per group, and `count` says how many there were.
+
+Why not simply write `WHERE group_members.user_id = :me` on the join? That keeps only *my* row of
+each group, so every count would be 1.
+
+### Why it was designed this way
+
+**404 for outsiders, not 403.** `403 Forbidden` would mean "this group exists, but not for you".
+Someone could try ids 1, 2, 3… and learn which are real. So a missing group and someone else's group
+give the same answer, and a test compares the two replies.
+
+**One commit for the group and its first member.** If they were saved separately and the server died
+in between, there would be a group with no members, which nobody could open. One commit means one
+**transaction**: both rows are saved, or neither.
+
+**The primary key decides who is a duplicate.** The same idea as emails on Day 2: insert, and turn
+the database's refusal into `409`. Checked on a real PostgreSQL: adding one person eight times at
+once gave one `201` and seven `409`.
+
+**One query for the list, not one per group.** Loading the groups and then counting members in a loop
+costs 1 + N queries for N groups, the **N+1 problem**. It looks fine with 2 groups and crawls with
+200. `JOIN` and `GROUP BY` do it in one.
+
+**Why `user_id` needs its own index.** The primary key `(group_id, user_id)` is sorted by group
+first, like a phone book sorted by surname. That is quick for "who is in group 5?" but useless for
+"which groups is user 7 in?", which is what `GET /groups` asks.
+
+**Two group shapes.** The list screen needs a name and a count; the group screen needs every member.
+Sending all the members of all the groups to the list would be wasted data.
+
+**Two things SQLite hides.** Trying the API on a real PostgreSQL showed that an id above
+2,147,483,647 doesn't fit its `INTEGER` column, and that its text can't contain the invisible
+character `\x00`. SQLite is happy with both. They are now refused with `422`.
+
+### Known limits (be honest about these if asked)
+
+- Any member can add anyone who has an account, and that person isn't asked first. An
+  invite-and-accept step would fix it.
+- The "no account with this email" message reveals who is registered, as signup's `409` already does.
+- You can't leave a group or remove someone yet. That has to wait for balances: a person who still
+  owes money shouldn't be able to vanish.
+- A `\x00` in the *login* email still gives a `500` on PostgreSQL. It is harmless (nothing is leaked
+  or saved) and is on the list for Day 19.
+
+### Try it
+
+Sign up two accounts on `/docs`, **Authorize** as the first, create a group, and add the second by
+email. Then Authorize as the second and call `GET /groups`.
+
+### Interview questions for Day 3
+1. **What is the difference between authentication and authorization? Where is each in the code?**
+   Authentication is who you are: `get_current_user`, failing with `401`. Authorization is what you
+   may do: `get_group_for_member`, failing with `404` here.
+2. **Why return 404 instead of 403 to someone outside the group?**
+   `403` would confirm that the group exists, so ids could be probed one by one.
+3. **What is the N+1 query problem, and how does `GET /groups` avoid it?**
+   One query for a list, then one more for each item in it. Here a `JOIN` with `GROUP BY` gets all
+   the groups and their counts in a single query.
+4. **The primary key already covers `(group_id, user_id)`. Why add an index on `user_id`?**
+   An index on two columns helps only when you search by the first one. "Groups of user 7" searches
+   by the second.
+5. **Two people add Riya to the same group at the same moment. What happens?**
+   Both requests try to insert the same primary key. The database accepts one, and the other gets an
+   `IntegrityError`, which the API turns into `409`. Riya is in the group once.

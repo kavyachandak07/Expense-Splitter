@@ -9,10 +9,10 @@ Log who paid, split it equally, by exact amounts or by percentage, see live bala
 ## Working so far
 
 - Signup and login: bcrypt password hashing, JWT access tokens
+- Groups: create one, list yours, add members by email; only members can see a group
 
 ## Features (planned)
 
-- Groups for rooms, trips and clubs
 - Equal / exact / percentage splits, stored in integer **paise** so balances always sum to zero
 - Live "who owes whom" balances
 - Settle-Up: greedy debt simplification (e.g. 6 messy debts → 2–3 transfers)
@@ -59,8 +59,8 @@ backend/
     models.py    # tables: users, groups, group_members, expenses, expense_splits
     schemas.py   # request and response shapes
     security.py  # password hashing and login tokens
-    deps.py      # shared dependencies: DB session, logged-in user
-    routers/     # API endpoints, one file per feature (auth.py)
+    deps.py      # shared dependencies: DB session, logged-in user, group membership check
+    routers/     # API endpoints, one file per feature (auth.py, groups.py)
   tests/         # pytest suite (in-memory SQLite)
 docs/
   ROADMAP.md     # day-by-day build plan
