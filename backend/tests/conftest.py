@@ -13,6 +13,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.db import Base, get_db
 from app.main import app
+from app.security import create_access_token
 
 
 @pytest.fixture()
@@ -58,3 +59,21 @@ def client(engine):
     with TestClient(app) as c:
         yield c
     app.dependency_overrides.clear()
+
+
+@pytest.fixture()
+def sign_up(client):
+    """Make an account through the API; returns the headers that log that person in.
+
+    sign_up("Aman") creates aman@iitr.ac.in.
+    """
+
+    def _sign_up(name: str) -> dict[str, str]:
+        response = client.post(
+            "/auth/signup",
+            json={"name": name, "email": f"{name.lower()}@iitr.ac.in", "password": "mess-food-42"},
+        )
+        assert response.status_code == 201
+        return {"Authorization": f"Bearer {create_access_token(response.json()['id'])}"}
+
+    return _sign_up

@@ -27,8 +27,24 @@ def normalise_email(email: str) -> str:
 Email = Annotated[EmailStr, AfterValidator(normalise_email)]
 
 
+def reject_null_character(text: str) -> str:
+    """PostgreSQL cannot store the invisible character \\x00 in text, so refuse it up front."""
+    if "\x00" in text:
+        raise ValueError("Text must not contain null characters")
+    return text
+
+
+# What every typed-in name goes through: trimmed, not empty, storable. Each field adds its own
+# maximum length, matching its database column.
+Name = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1),
+    AfterValidator(reject_null_character),
+]
+
+
 class UserCreate(BaseModel):
-    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+    name: Name = Field(max_length=80)
     email: Email
     password: str = Field(min_length=8)
 
@@ -52,3 +68,28 @@ class UserOut(BaseModel):
 class Token(BaseModel):
     access_token: str
     token_type: str = "bearer"
+
+
+class GroupCreate(BaseModel):
+    name: Name = Field(max_length=100)
+
+
+class MemberAdd(BaseModel):
+    email: Email
+
+
+class GroupSummary(BaseModel):
+    """One row in the "my groups" list."""
+
+    id: int
+    name: str
+    member_count: int
+
+
+class GroupDetail(BaseModel):
+    """One opened group, with its members."""
+
+    id: int
+    name: str
+    created_by_id: int
+    members: list[UserOut]

@@ -50,6 +50,7 @@ def test_duplicate_email_is_a_conflict_even_in_different_case(client, db):
     [
         {"name": "   "},
         {"name": "x" * 81},
+        {"name": "Am\x00an"},
         {"email": "not-an-email"},
         {"password": "short"},
         {"password": "a" * 73},
