@@ -1,11 +1,14 @@
 
 import sqlite3
+import secrets
+import hmac
+from typing import Optional
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from . import db
-from .auth import hash_password
+from .auth import hash_password, verify_password
 
 app = FastAPI(title="SplitUp")
 
@@ -63,3 +66,38 @@ def signup(body: SignupIn):
         conn.close()
 
     return {"message": "Account created"}
+
+class LoginIn(BaseModel):
+    email: str
+    password: str
+
+
+@app.post("/api/login")
+def login(body: LoginIn):
+    email = body.email.strip().lower()
+
+    conn = db.connect()
+    try:
+        user = conn.execute(
+            "SELECT * FROM users WHERE email = ?", (email,)
+        ).fetchone()
+
+        if not user or not verify_password(
+            body.password, user["pw_hash"]
+        ):
+            raise HTTPException(
+                status_code=401,
+                detail="Wrong email or password"
+            )
+
+        token = secrets.token_hex(24)
+        conn.execute(
+            "INSERT INTO sessions (token, user_id) VALUES (?, ?)",
+            (token, user["id"])
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    return {"token": token, "name": user["name"]}
+
