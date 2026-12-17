@@ -298,3 +298,128 @@ email. Then Authorize as the second and call `GET /groups`.
 5. **Two people add Riya to the same group at the same moment. What happens?**
    Both requests try to insert the same primary key. The database accepts one, and the other gets an
    `IntegrityError`, which the API turns into `409`. Riya is in the group once.
+
+---
+
+## Day 4 — The split engine
+
+### What was built
+
+Three functions that turn one expense into each person's share. There is no new endpoint yet: the
+expenses API on Day 5 will call these and save what they return in `expense_splits`.
+
+| Function | You give it | Example for ₹100 (10000 paise) |
+|---|---|---|
+| `split_equally` | the amount and a list of people | 3 people → 3334, 3333, 3333 |
+| `split_exactly` | the amount and each person's share | 6000 + 4000 → the same, after checking the total |
+| `split_by_percent` | the amount and each person's percentage | 25% and 75% → 2500, 7500 |
+
+All three return the same thing, `{user_id: share_paise}`, and keep the same promise: **the shares
+add up to exactly the expense amount**. If that ever broke, a group's balances would stop summing to
+zero and the settle-up plan on Day 8 couldn't clear every debt.
+
+### Files
+
+| File | What it does |
+|---|---|
+| `app/splits.py` | The three functions above, plus `_check_input` (the rules they share), `_share_out` (the rounding) and two small helpers that write amounts in error messages. A leading `_` means "only used inside this file". |
+| `tests/test_splits.py` | Hand-worked examples, every bad input, and thousands of generated splits checked against the promise. |
+
+These are **pure functions**: the answer depends only on the inputs, and nothing outside is read or
+changed. No database, no HTTP, no clock. That is why their tests need no setup and all run in well
+under a second.
+
+### How the rounding works
+
+₹100 between three people is 33.333… each, and nobody can pay a third of a paisa. `_share_out` uses
+the **largest remainder method**. Here is ₹10.01 (1001 paise) split 50% / 30% / 20%:
+
+| | Aman 50% | Riya 30% | Karan 20% | Total |
+|---|---|---|---|---|
+| True share | 500.5 | 300.3 | 200.2 | 1001 |
+| 1. Round everyone down | 500 | 300 | 200 | 1000, so 1 paisa is left over |
+| What rounding took away | **0.5** | 0.3 | 0.2 | |
+| 2. Give it to whoever lost most | **501** | 300 | 200 | 1001 ✓ |
+
+In the code, `divmod(a, b)` does step 1. It returns two whole numbers: the result rounded down, and
+the remainder. Comparing remainders is the same as comparing the fractions, without any floats.
+
+The leftover is always smaller than the number of people, because rounding down takes less than one
+paisa from each. So giving out one each, once round the list, is always enough.
+
+### Why it was designed this way
+
+**Why not just `round()` each share?** Split 101 paise 50/50. Each true share is 50.5. Round both up
+and you collect 102; round both down and you collect 100. Rounding people separately can't keep the
+total right, because nobody is watching the total.
+
+**Why not let the last person absorb the difference?** It keeps the total right, but the error piles
+up on one person and they can end up several paise off. With largest remainder, nobody is ever a
+full paisa away from their true share, and equal shares differ by at most one.
+
+**Percentages are whole numbers too.** They are counted in **basis points**: 1% = 100, so 33.33% is
+3333 and the whole is 10000. With floats, `0.29 * 100` gives `28.999999999999996`, and checking that
+percentages "equal 100" becomes guesswork. With integers, `==` means what it says.
+
+**An equal split is a percentage split in disguise.** Both divide an amount in proportion to some
+weights; for an equal split every weight is 1. So the rounding is written once, in `_share_out`.
+
+**Ties go to the lower user id.** In an equal split everyone's remainder is the same, so something
+must decide who pays the extra paisa. Using the id means the same expense always splits the same way,
+whatever order the app sends the people in. A random choice would be fairer over time, but then
+editing just the description of an expense could change what people owe.
+
+**`SplitError` instead of an HTTP error.** The engine doesn't know the web exists. It raises its own
+error with a message a person can read, such as *"The shares add up to ₹199.99, but the expense is
+₹200.00"*, and the API will turn that into a `422`. It inherits from `ValueError`, Python's usual
+error for "right type, wrong value".
+
+**Zero is allowed, negative is not.** Someone can be listed with a ₹0 share ("came along, ate
+nothing"). A negative share is refused even when the total is right, because +150 and −50 also add up
+to 100.
+
+### How the tests build confidence
+
+- **Every small case:** all amounts from 1 to 300 paise between 1 to 12 people, 3600 splits. Each must
+  add up and be fair to within one paisa.
+- **Random percentages:** 2000 splits with a fixed random seed, so a failure can be repeated.
+- **Breaking it on purpose:** seven lines were changed one at a time (skip the leftover, drop the
+  negative check, and so on) and at least one test failed each time. Tests that can't fail prove
+  nothing.
+
+### Known limits (be honest about these if asked)
+
+- The person with the lowest id pays the extra paisa in every equal split that has one. Over 1000
+  expenses that is at most ₹10.
+- 33.33% three times is 99.99%, so it is refused. One person has to take 33.34%. The form on Day 12
+  should show how much is left to assign.
+- The engine trusts its caller to send whole numbers and people who are really in the group. Checking
+  those, and the largest amount the database can hold, is the expenses API's job on Day 5.
+
+### Try it
+
+From `backend/`, run `python`, then:
+
+```python
+from app.splits import split_equally, split_by_percent, split_exactly
+split_equally(10000, [1, 2, 3])                       # {1: 3334, 2: 3333, 3: 3333}
+split_by_percent(1001, {1: 5000, 2: 3000, 3: 2000})   # {1: 501, 2: 300, 3: 200}
+split_exactly(20000, {1: 10000, 2: 9999})             # SplitError with a readable message
+```
+
+### Interview questions for Day 4
+1. **Split ₹100 between three people. Who pays what, and why?**
+   3334, 3333 and 3333 paise. Rounding down leaves one paisa over. All three lost the same amount to
+   rounding, so the tie goes to the lowest user id.
+2. **Why not use `round()` on each share?**
+   Each share is rounded without looking at the others, so the total can drift. 101 paise split 50/50
+   becomes 100 or 102.
+3. **How does the largest remainder method work, and can it run out of people?**
+   Round everyone down, then give the leftover paise one each to those with the largest remainders.
+   It can't run out: each person lost less than one paisa, so there are fewer leftovers than people.
+4. **What is a pure function, and why make the split engine pure?**
+   Its output depends only on its inputs and it changes nothing else. It can be tested with plain
+   numbers, and used by the API, the seed script or the bill scan without changes.
+5. **What is the time complexity of `_share_out`?**
+   O(n log n) for n people, because of the sort. The rest is a few passes over the list, O(n). A
+   group has maybe ten people, so clear code matters more here than speed.

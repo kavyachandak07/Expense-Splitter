@@ -10,6 +10,7 @@ Log who paid, split it equally, by exact amounts or by percentage, see live bala
 
 - Signup and login: bcrypt password hashing, JWT access tokens
 - Groups: create one, list yours, add members by email; only members can see a group
+- Split engine (not in the API yet): equal, exact and percentage splits that always add up to the paisa
 
 ## Features (planned)
 
@@ -59,6 +60,7 @@ backend/
     models.py    # tables: users, groups, group_members, expenses, expense_splits
     schemas.py   # request and response shapes
     security.py  # password hashing and login tokens
+    splits.py    # split engine: equal, exact and percentage shares
     deps.py      # shared dependencies: DB session, logged-in user, group membership check
     routers/     # API endpoints, one file per feature (auth.py, groups.py)
   tests/         # pytest suite (in-memory SQLite)

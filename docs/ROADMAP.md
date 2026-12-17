@@ -28,7 +28,7 @@ Status legend: `[x]` done · `[ ]` pending
 - [x] **Day 1 (14 Dec):** Repo setup, FastAPI skeleton, config, database models (Users, Groups, Members, Expenses, Splits), health endpoint, model tests, CI
 - [x] **Day 2 (15 Dec):** Auth — signup/login, bcrypt hashing, JWT, `get_current_user` dependency, tests
 - [x] **Day 3 (16 Dec):** Groups API — create group, list my groups, add member by email, membership checks, tests
-- [ ] **Day 4 (17 Dec):** Split engine (pure functions): equal / exact / percentage splits with paise rounding rules, thorough unit tests
+- [x] **Day 4 (17 Dec):** Split engine (pure functions): equal / exact / percentage splits with paise rounding rules, thorough unit tests
 - [ ] **Day 5 (18 Dec):** Expenses API — add / list / edit / delete expense using the split engine, tests
 - [ ] **Day 6 (19 Dec):** Balances — per-group net balance per member, "who owes whom" endpoint, tests
 - [ ] **Day 7 (20 Dec):** Alembic migrations + PostgreSQL config; seed script with demo hostel data
