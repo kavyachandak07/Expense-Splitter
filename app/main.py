@@ -1,11 +1,14 @@
 
 import sqlite3
+import secrets
+import hmac
+from typing import Optional
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from . import db
-from .auth import hash_password
+from .auth import hash_password, verify_password
 
 app = FastAPI(title="SplitUp")
 
@@ -63,3 +66,92 @@ def signup(body: SignupIn):
         conn.close()
 
     return {"message": "Account created"}
+
+class LoginIn(BaseModel):
+    email: str
+    password: str
+
+
+@app.post("/api/login")
+def login(body: LoginIn):
+    email = body.email.strip().lower()
+
+    conn = db.connect()
+    try:
+        user = conn.execute(
+            "SELECT * FROM users WHERE email = ?", (email,)
+        ).fetchone()
+
+        if not user or not verify_password(
+            body.password, user["pw_hash"]
+        ):
+            raise HTTPException(
+                status_code=401,
+                detail="Wrong email or password"
+            )
+
+        token = secrets.token_hex(24)
+        conn.execute(
+            "INSERT INTO sessions (token, user_id) VALUES (?, ?)",
+            (token, user["id"])
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    return {"token": token, "name": user["name"]}
+
+
+def current_user(authorization: Optional[str] = Header(None)):
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Please log in")
+
+    token = authorization[7:]
+
+    conn = db.connect()
+    try:
+        user = conn.execute(
+            """
+            SELECT u.id, u.name, u.email
+            FROM sessions s
+            JOIN users u ON u.id = s.user_id
+            WHERE s.token = ?
+            AND s.created_at > datetime('now', '-30 days')
+            """,
+            (token,),
+        ).fetchone()
+    finally:
+        conn.close()
+
+    if not user:
+        raise HTTPException(
+            status_code=401,
+            detail="Session expired, please log in again",
+        )
+
+    return dict(user)
+
+
+@app.get("/api/me")
+def me(user=Depends(current_user)):
+    return user
+
+
+@app.post("/api/logout")
+def logout(authorization: Optional[str] = Header(None)):
+    if authorization and authorization.startswith("Bearer "):
+        token = authorization[7:]
+
+        conn = db.connect()
+        try:
+            conn.execute(
+                "DELETE FROM sessions WHERE token = ?",
+                (token,),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+    return {"ok": True}
+
+
