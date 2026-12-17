@@ -44,6 +44,7 @@ public class Expense {
     private long total_amount;
 
     @Column(name = "split_type",nullable = false)
+    @Enumerated(EnumType.STRING)
     private Splittype splittype;
 
     @Column(name = "is_settlement", nullable = false)
