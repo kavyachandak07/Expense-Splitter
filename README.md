@@ -8,7 +8,7 @@ A full-stack web app for splitting shared expenses in IIT-R hostel life: a clean
 - **Frontend:** React (JavaScript), Vite, Tailwind CSS
 - **Backend:** Python, FastAPI, SQLAlchemy
 - **Database:** SQLite for local development, PostgreSQL (Supabase) for deployment
-- **Auth:** email + password (PBKDF2 hashing) with JWT sessions
+- **Auth:** email verification with Gmail SMTP, email + password (PBKDF2 hashing), and 30-day JWT sessions
 - **Testing:** pytest (API integration tests and debt-simplifier unit tests)
 - **Deployment:** Render (backend), Vercel (frontend), Supabase (database)
 
@@ -35,6 +35,8 @@ I picked FastAPI over Node/Express because I'm already comfortable with Python, 
 
 ## Features
 - **Accounts & Groups:** Create groups (`Room`, `Mess / Canteen`, `Trip`, `Club / Fest`) and share a 6-character invite code.
+- **Verified accounts:** Only `@iitr.ac.in` addresses (including department subdomains) can register, and new accounts must verify mailbox access with a one-time code before signing in. Codes expire after 10 minutes, allow five attempts, and can be resent once per minute.
+- **Forgot password:** Request a one-time reset code by email, set a new password, and invalidate sessions created with the old password.
 - **1-on-1 Friend Ledgers:** Add a registered friend by email, or add someone who hasn't signed up as a guest by name only. Guests can claim their profile and past bills later.
 - **Guest Roommates:** Add a roommate to a group before they sign up; they can claim the profile and past splits when they join.
 - **Split Modes:** Equal (with per-member checkboxes), Exact amounts, Percentage, Shares/ratios, and an itemized receipt helper that assigns items to specific people.
@@ -92,12 +94,15 @@ cd backend
 Render's free disk is ephemeral, so production uses PostgreSQL (a free Supabase project) instead of SQLite.
 
 1. **Database (Supabase):** create a project and copy the Postgres connection string (Project Settings → Database).
-2. **Backend (Render):** create a Web Service from this repo with root directory `backend`, build command `pip install -r requirements.txt`, and start command `uvicorn main:app --host 0.0.0.0 --port $PORT` (or use the included `render.yaml`). Set:
+2. **Email sender (Gmail):** enable 2-Step Verification on the sender Google account and create an App Password. Use the Gmail address and App Password in Render; never use your regular Google password. Managed Google accounts may not permit App Passwords.
+3. **Backend (Render):** create a Web Service from this repo with root directory `backend`, build command `pip install -r requirements.txt`, and start command `uvicorn main:app --host 0.0.0.0 --port $PORT` (or use the included `render.yaml`). Set:
    - `JWT_SECRET`: a long random string
    - `DATABASE_URL`: the Supabase connection string
    - `FRONTEND_ORIGIN`: your Vercel URL, with no trailing slash
-3. **Frontend (Vercel):** import the repo with root directory `frontend`, build command `npm run build`, output directory `dist`, and environment variable `VITE_API_URL` set to your Render URL.
-4. Redeploy the backend once the Vercel URL is known so CORS picks up `FRONTEND_ORIGIN`.
+   - `GMAIL_ADDRESS`: the Gmail account used to send email
+   - `GMAIL_APP_PASSWORD`: that account's 16-character Google App Password
+4. **Frontend (Vercel):** import the repo with root directory `frontend`, build command `npm run build`, output directory `dist`, and environment variable `VITE_API_URL` set to your Render URL.
+5. Redeploy the backend once the Vercel URL is known so CORS picks up `FRONTEND_ORIGIN`.
 
 Render's free tier sleeps when idle, so the first request after a while can take about a minute.
 
