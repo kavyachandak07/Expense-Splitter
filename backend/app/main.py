@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app import models  # noqa: F401  (registers the models on Base.metadata)
 from app.config import get_settings
 from app.db import Base, engine
-from app.routers import auth, groups
+from app.routers import auth, expenses, groups
 
 
 @asynccontextmanager
@@ -35,6 +35,7 @@ app.add_middleware(
 
 app.include_router(auth.router)
 app.include_router(groups.router)
+app.include_router(expenses.router)
 
 
 @app.get("/health", tags=["meta"])

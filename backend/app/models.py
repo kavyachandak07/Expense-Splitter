@@ -96,7 +96,9 @@ class Expense(Base):
     group: Mapped[Group] = relationship(back_populates="expenses")
     paid_by: Mapped[User] = relationship(foreign_keys=[paid_by_id])
     splits: Mapped[list["ExpenseSplit"]] = relationship(
-        back_populates="expense", cascade="all, delete-orphan"
+        back_populates="expense",
+        cascade="all, delete-orphan",
+        order_by="ExpenseSplit.user_id",
     )
 
 
@@ -107,6 +109,7 @@ class ExpenseSplit(Base):
     __table_args__ = (
         UniqueConstraint("expense_id", "user_id", name="uq_split_expense_user"),
         CheckConstraint("share_paise >= 0", name="ck_split_share_non_negative"),
+        CheckConstraint("percent_bp BETWEEN 0 AND 10000", name="ck_split_percent_range"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -115,6 +118,9 @@ class ExpenseSplit(Base):
     )
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     share_paise: Mapped[int] = mapped_column(Integer)
+    # The percentage as it was typed, in basis points (25% = 2500), so the edit form can show it
+    # again. Only percentage splits have one, and balances never use it: share_paise is the truth.
+    percent_bp: Mapped[int | None] = mapped_column(Integer)
 
     expense: Mapped[Expense] = relationship(back_populates="splits")
     user: Mapped[User] = relationship()

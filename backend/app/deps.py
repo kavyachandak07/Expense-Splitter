@@ -41,11 +41,10 @@ CurrentUser = Annotated[User, Depends(get_current_user)]
 # PostgreSQL's INTEGER column stops here. A bigger number in the URL gets a 422 instead of
 # reaching the database and crashing the query.
 MAX_ID = 2**31 - 1
+IdInUrl = Annotated[int, Path(ge=1, le=MAX_ID)]
 
 
-def get_group_for_member(
-    group_id: Annotated[int, Path(ge=1, le=MAX_ID)], current_user: CurrentUser, db: DbSession
-) -> Group:
+def get_group_for_member(group_id: IdInUrl, current_user: CurrentUser, db: DbSession) -> Group:
     """Load the group named in the URL, but only if the logged-in user belongs to it."""
     group = db.scalar(
         select(Group)

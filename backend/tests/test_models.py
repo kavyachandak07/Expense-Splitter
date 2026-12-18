@@ -80,6 +80,24 @@ def test_user_cannot_have_two_splits_on_same_expense(db):
         db.commit()
 
 
+def test_split_percentage_must_be_between_0_and_100(db):
+    aman = make_user(db, "Aman")
+    group = make_group_with(db, aman)
+    db.add(
+        Expense(
+            group_id=group.id,
+            paid_by_id=aman.id,
+            created_by_id=aman.id,
+            description="Chai",
+            amount_paise=2000,
+            split_type=SplitType.PERCENT,
+            splits=[ExpenseSplit(user_id=aman.id, share_paise=2000, percent_bp=10001)],
+        )
+    )
+    with pytest.raises(IntegrityError):
+        db.commit()
+
+
 def test_email_is_unique(db):
     make_user(db, "Aman")
     db.add(User(name="Aman 2", email="aman@iitr.ac.in", password_hash="y"))
