@@ -1,23 +1,24 @@
 import { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { ArrowRight, Plus, Users } from "lucide-react";
 import { apiRequest } from "../api/client";
-import GroupCard from "../components/GroupCard";
-import { useAuth } from "../context/AuthContext";
+import CreateGroupModal from "../components/CreateGroupModal";
+import Navbar from "../components/Navbar";
 
 export default function DashboardPage() {
-  const { user, logout } = useAuth();
+  const navigate = useNavigate();
   const [groups, setGroups] = useState([]);
   const [loadingGroups, setLoadingGroups] = useState(true);
   const [fetchError, setFetchError] = useState("");
+  const [createOpen, setCreateOpen] = useState(false);
 
-  // Create group form state
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [creating, setCreating] = useState(false);
-  const [createError, setCreateError] = useState("");
+  const [inviteCode, setInviteCode] = useState("");
+  const [joining, setJoining] = useState(false);
+  const [joinError, setJoinError] = useState("");
 
   useEffect(() => {
     let cancelled = false;
-    apiRequest("/api/groups")
+    apiRequest("/groups")
       .then((data) => {
         if (!cancelled) {
           setGroups(data);
@@ -39,154 +40,178 @@ export default function DashboardPage() {
     };
   }, []);
 
-  async function handleCreateGroup(event) {
-    event.preventDefault();
-    setCreateError("");
-    setCreating(true);
-
-    try {
-      const newGroup = await apiRequest("/api/groups", {
-        method: "POST",
-        body: JSON.stringify({
-          name,
-          description: description || null,
-        }),
-      });
-      // Prepend so the newly created group appears immediately at the top.
-      setGroups((prev) => [newGroup, ...prev]);
-      setName("");
-      setDescription("");
-    } catch (err) {
-      setCreateError(err.message);
-    } finally {
-      setCreating(false);
-    }
+  function handleGroupCreated(createdGroup) {
+    const summary = {
+      id: createdGroup.id,
+      name: createdGroup.name,
+      description: createdGroup.description,
+      invite_code: createdGroup.invite_code,
+      created_by: createdGroup.created_by,
+      created_at: createdGroup.created_at,
+      member_count: createdGroup.members?.length || 1,
+    };
+    setGroups((prev) => [summary, ...prev]);
   }
 
-  function handleGroupUpdated(updatedGroup) {
-    setGroups((prev) =>
-      prev.map((group) => (group.id === updatedGroup.id ? updatedGroup : group))
-    );
+  async function handleJoinByCode(event) {
+    event.preventDefault();
+    setJoinError("");
+
+    const normalized = inviteCode.trim().toUpperCase();
+    if (normalized.length !== 6) {
+      setJoinError("Enter a 6-character invite code.");
+      return;
+    }
+
+    setJoining(true);
+    try {
+      const joined = await apiRequest("/groups/join", {
+        method: "POST",
+        body: JSON.stringify({ invite_code: normalized }),
+      });
+      setInviteCode("");
+      navigate(`/groups/${joined.id}`);
+    } catch (err) {
+      setJoinError(err.message);
+    } finally {
+      setJoining(false);
+    }
   }
 
   return (
     <div className="min-h-screen bg-slate-50">
-      {/* Top navigation bar */}
-      <header className="sticky top-0 z-10 bg-white/90 backdrop-blur border-b border-slate-200">
-        <div className="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white font-bold flex items-center justify-center shadow-sm">
-              ₹
-            </div>
-            <div>
-              <h1 className="text-base font-bold text-slate-900 leading-tight">
-                Hostel Splitwise
-              </h1>
-              <p className="text-xs text-slate-500">{user.email}</p>
-            </div>
-          </div>
+      <Navbar />
 
-          <div className="flex items-center gap-3">
-            <span className="hidden sm:inline text-sm font-medium text-slate-700">
-              Hi, {user.name}
-            </span>
+      <main className="max-w-5xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+        {/* Action bar: Create Group + Join with Code */}
+        <section className="bg-white rounded-xl border border-slate-200 p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
             <button
               type="button"
-              onClick={logout}
-              className="rounded-xl border border-slate-300 bg-white hover:bg-slate-100 px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-700 transition cursor-pointer"
+              onClick={() => setCreateOpen(true)}
+              className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-medium px-4 py-2.5 text-sm transition cursor-pointer"
             >
-              Log Out
+              <Plus className="w-4 h-4" />
+              <span>Create Group</span>
             </button>
+            <p className="text-sm text-slate-500">
+              Start a room, mess table, trip, or club ledger.
+            </p>
           </div>
-        </div>
-      </header>
-
-      <main className="max-w-4xl mx-auto px-4 py-6 space-y-6">
-        {/* Create Group Form */}
-        <section className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-          <h2 className="text-base font-semibold text-slate-900">
-            Create a New Group
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5 mb-4">
-            Start a ledger for your room, mess table, trip, or club event.
-          </p>
-
-          {createError && (
-            <div className="mb-3 rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-xs text-rose-700">
-              {createError}
-            </div>
-          )}
 
           <form
-            onSubmit={handleCreateGroup}
-            className="grid grid-cols-1 sm:grid-cols-12 gap-3"
+            onSubmit={handleJoinByCode}
+            className="flex flex-col sm:flex-row sm:items-center gap-2"
           >
-            <input
-              type="text"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder='Group name (e.g., "Bhawan Mess")'
-              className="sm:col-span-5 rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
-            />
-            <input
-              type="text"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Description (optional, e.g., Rishikesh Trip)"
-              className="sm:col-span-5 rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
-            />
-            <button
-              type="submit"
-              disabled={creating}
-              className="sm:col-span-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-semibold px-4 py-2.5 text-sm transition shadow-sm cursor-pointer"
-            >
-              {creating ? "Saving..." : "Create"}
-            </button>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                maxLength={10}
+                value={inviteCode}
+                onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
+                placeholder="6-char code"
+                aria-label="Invite code"
+                className="w-36 rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono uppercase tracking-wider text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600"
+              />
+              <button
+                type="submit"
+                disabled={joining}
+                className="rounded-lg border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-60 px-4 py-2 text-sm font-medium text-slate-800 transition cursor-pointer"
+              >
+                {joining ? "Joining..." : "Join with Code"}
+              </button>
+            </div>
+            {joinError && (
+              <p className="text-xs text-rose-600 sm:ml-2">{joinError}</p>
+            )}
           </form>
         </section>
 
-        {/* User's Groups */}
+        {/* Groups grid */}
         <section>
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-base font-semibold text-slate-900">
+          <div className="flex items-center justify-between mb-4">
+            <h1 className="text-lg font-semibold text-slate-900">
               Your Groups
-            </h2>
-            <span className="text-xs text-slate-500">
+            </h1>
+            <span className="text-sm text-slate-500 tabular-nums">
               {groups.length} {groups.length === 1 ? "group" : "groups"}
             </span>
           </div>
 
           {loadingGroups ? (
-            <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">
-              Loading your groups...
+            <div className="bg-white rounded-xl border border-slate-200 p-10 text-center text-sm text-slate-500">
+              Loading groups...
             </div>
           ) : fetchError ? (
-            <div className="rounded-2xl bg-rose-50 border border-rose-200 p-4 text-sm text-rose-700">
+            <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
               {fetchError}
             </div>
           ) : groups.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center">
-              <p className="text-sm font-medium text-slate-700">
-                No groups yet!
+            <div className="bg-white rounded-xl border border-dashed border-slate-300 p-10 text-center">
+              <Users className="w-8 h-8 text-slate-400 mx-auto mb-3" />
+              <h2 className="text-base font-semibold text-slate-900">
+                No groups yet
+              </h2>
+              <p className="text-sm text-slate-500 mt-1 max-w-md mx-auto">
+                Create a group like &ldquo;Bhawan Mess&rdquo; or &ldquo;Rishikesh
+                Trip&rdquo;, or enter a 6-character invite code from a friend.
               </p>
-              <p className="text-xs text-slate-500 mt-1">
-                Create one above (like &ldquo;Bhawan Mess&rdquo; or &ldquo;Rishikesh Trip&rdquo;) and add your friends by email.
-              </p>
+              <button
+                type="button"
+                onClick={() => setCreateOpen(true)}
+                className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-medium px-4 py-2 text-sm transition cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Create your first group</span>
+              </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {groups.map((group) => (
-                <GroupCard
+                <Link
                   key={group.id}
-                  group={group}
-                  onGroupUpdated={handleGroupUpdated}
-                />
+                  to={`/groups/${group.id}`}
+                  className="group bg-white rounded-xl border border-slate-200 hover:border-emerald-500 p-5 flex flex-col justify-between gap-4 transition"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <h2 className="text-base font-semibold text-slate-900 group-hover:text-emerald-700 transition">
+                        {group.name}
+                      </h2>
+                      <span className="shrink-0 rounded-md bg-slate-100 border border-slate-200 px-2 py-0.5 text-xs font-mono font-medium text-slate-700">
+                        {group.invite_code}
+                      </span>
+                    </div>
+                    {group.description && (
+                      <p className="text-sm text-slate-500 mt-1.5 line-clamp-2">
+                        {group.description}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                    <span className="inline-flex items-center gap-1.5 tabular-nums font-medium text-slate-600">
+                      <Users className="w-3.5 h-3.5 text-slate-400" />
+                      {group.member_count}{" "}
+                      {group.member_count === 1 ? "member" : "members"}
+                    </span>
+                    <span className="inline-flex items-center gap-1 font-medium text-emerald-600 group-hover:translate-x-0.5 transition">
+                      Open <ArrowRight className="w-3.5 h-3.5" />
+                    </span>
+                  </div>
+                </Link>
               ))}
             </div>
           )}
         </section>
       </main>
+
+      {createOpen && (
+        <CreateGroupModal
+          onClose={() => setCreateOpen(false)}
+          onCreated={handleGroupCreated}
+        />
+      )}
     </div>
   );
 }

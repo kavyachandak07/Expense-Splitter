@@ -1,6 +1,6 @@
-// Centralizing the base URL makes it easy to swap localhost for a deployed
-// Render/Railway URL in Week 4 using Vite's VITE_API_URL env variable.
-const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
+const API_BASE_URL = (
+  import.meta.env.VITE_API_URL || "http://127.0.0.1:8000"
+).replace(/\/$/, "");
 
 const TOKEN_STORAGE_KEY = "iitr_splitwise_token";
 
@@ -16,10 +16,18 @@ export function clearStoredToken() {
   localStorage.removeItem(TOKEN_STORAGE_KEY);
 }
 
-/**
- * Unified fetch wrapper that attaches the JWT Bearer header and converts
- * FastAPI error payloads into readable Error messages for the UI.
- */
+function extractErrorMessage(data, fallbackStatus) {
+  if (data && typeof data.detail === "string") {
+    return data.detail;
+  }
+  if (data && Array.isArray(data.detail) && data.detail.length > 0) {
+    return data.detail
+      .map((item) => item?.msg || "Invalid input")
+      .join(", ");
+  }
+  return `Request failed with status ${fallbackStatus}`;
+}
+
 export async function apiRequest(path, options = {}) {
   const token = getStoredToken();
   const headers = {
@@ -36,20 +44,30 @@ export async function apiRequest(path, options = {}) {
     headers,
   });
 
-  // Parse JSON safely even on empty responses (e.g., 204 No Content).
   const text = await response.text();
-  const data = text ? JSON.parse(text) : null;
+  let data = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = null;
+    }
+  }
+
+  if (response.status === 401 && path !== "/auth/login") {
+    // Clear expired or tampered tokens globally and send the user back to /login.
+    clearStoredToken();
+    window.dispatchEvent(new Event("auth:unauthorized"));
+    if (
+      window.location.pathname !== "/login" &&
+      window.location.pathname !== "/signup"
+    ) {
+      window.location.assign("/login");
+    }
+  }
 
   if (!response.ok) {
-    // FastAPI validation errors return detail as an array of { msg } objects;
-    // custom HTTPExceptions return detail as a plain string.
-    let message = "Something went wrong. Please try again.";
-    if (data && typeof data.detail === "string") {
-      message = data.detail;
-    } else if (data && Array.isArray(data.detail) && data.detail.length > 0) {
-      message = data.detail.map((err) => err.msg).join(", ");
-    }
-    const error = new Error(message);
+    const error = new Error(extractErrorMessage(data, response.status));
     error.status = response.status;
     throw error;
   }
