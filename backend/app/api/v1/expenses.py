@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from datetime import UTC, date, datetime
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, File, Header, Query, Response, UploadFile, status
@@ -21,12 +21,14 @@ from app.core.errors import ApiError
 from app.core.media import validate_and_read_image_upload
 from app.core.rate_limit import rate_limit_dependency
 from app.db.models import (
+    ActivityLog,
     Comment,
     Expense,
     ExpensePayer,
     ExpenseSplit,
     Group,
     GroupMember,
+    Notification,
     Profile,
 )
 from app.db.session import get_db
@@ -488,6 +490,51 @@ async def _build_expense_detail(
     )
 
 
+async def _record_expense_activity_and_notifications(
+    db: AsyncSession,
+    *,
+    expense: Expense,
+    group: Group | None,
+    actor: Profile,
+    action: str,
+    participant_ids: set[UUID],
+    title: str,
+    body: str,
+    extra_metadata: dict[str, Any] | None = None,
+) -> None:
+    metadata: dict[str, Any] = {
+        "expense_id": str(expense.id),
+        "description": expense.description,
+        "amount_paise": int(expense.amount_paise),
+        "category": expense.category,
+        "group_name": group.name if group is not None else None,
+        "participant_ids": sorted(str(uid) for uid in participant_ids),
+    }
+    if extra_metadata:
+        metadata.update(extra_metadata)
+
+    activity = ActivityLog(
+        group_id=expense.group_id,
+        actor_id=actor.id,
+        action=action,
+        entity_type="expense",
+        entity_id=expense.id,
+        metadata_json=metadata,
+    )
+    db.add(activity)
+    await db.flush()
+
+    for recipient_id in participant_ids - {actor.id}:
+        db.add(
+            Notification(
+                user_id=recipient_id,
+                activity_id=activity.id,
+                title=title,
+                body=body,
+            )
+        )
+
+
 @router.get("", response_model=ExpenseListOut)
 async def list_expenses(
     current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
@@ -651,8 +698,10 @@ async def create_validated_expense(
     payers: list[PayerIn],
     splits: list[SplitIn],
     effective_key: str | None = None,
+    activity_action: str = "expense_created",
+    extra_metadata: dict[str, Any] | None = None,
 ) -> tuple[Expense, bool]:
-    """Validate payers/splits/scope and persist expense records."""
+    """Validate payers/splits/scope and persist expense, activity, and notifications."""
     resolved_payers = resolve_payers(
         amount_paise,
         [(item.user_id, item.amount_paise) for item in payers],
@@ -713,6 +762,24 @@ async def create_validated_expense(
                 shares=split.shares,
             )
         )
+
+    await _record_expense_activity_and_notifications(
+        db,
+        expense=expense,
+        group=group,
+        actor=creator_profile,
+        action=activity_action,
+        participant_ids=participant_ids | {creator_profile.id},
+        title=(
+            "Mess bill split added"
+            if activity_action == "mess_bill_finalized"
+            else "Recurring expense logged"
+            if activity_action == "recurring_triggered"
+            else "New expense added"
+        ),
+        body=f"{creator_profile.full_name} added “{expense.description}”.",
+        extra_metadata=extra_metadata,
+    )
 
     await db.flush()
     await db.refresh(expense)
@@ -936,6 +1003,17 @@ async def update_expense(
         db, expense_id=expense.id, splits=resolved_splits, now=now
     )
 
+    await _record_expense_activity_and_notifications(
+        db,
+        expense=expense,
+        group=group,
+        actor=current_user.profile,
+        action="expense_updated",
+        participant_ids=participant_ids | {current_user.id},
+        title="Expense updated",
+        body=f"{current_user.profile.full_name} updated “{expense.description}”.",
+    )
+
     await db.flush()
     await db.refresh(expense)
     return await _build_expense_detail(
@@ -959,14 +1037,40 @@ async def soft_delete_expense(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> ExpenseDetailOut:
     """Soft-delete an active expense, returning it so UI can offer immediate Undo."""
-    expense, _group, is_admin = await _load_authorized_expense(
+    expense, group, is_admin = await _load_authorized_expense(
         db,
         expense_id=expense_id,
         caller_id=current_user.id,
         require_unarchived_group=True,
     )
 
+    payers = (
+        await db.scalars(
+            select(ExpensePayer.user_id).where(
+                ExpensePayer.expense_id == expense.id, ExpensePayer.deleted_at.is_(None)
+            )
+        )
+    ).all()
+    splits = (
+        await db.scalars(
+            select(ExpenseSplit.user_id).where(
+                ExpenseSplit.expense_id == expense.id, ExpenseSplit.deleted_at.is_(None)
+            )
+        )
+    ).all()
+    participant_ids = set(payers) | set(splits) | {expense.created_by, current_user.id}
+
     expense.deleted_at = datetime.now(UTC)
+    await _record_expense_activity_and_notifications(
+        db,
+        expense=expense,
+        group=group,
+        actor=current_user.profile,
+        action="expense_deleted",
+        participant_ids=participant_ids,
+        title="Expense deleted",
+        body=f"{current_user.profile.full_name} deleted “{expense.description}”.",
+    )
     await db.flush()
     await db.refresh(expense)
 
@@ -991,7 +1095,7 @@ async def restore_expense(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> ExpenseDetailOut:
     """Restore a previously soft-deleted expense (Undo support)."""
-    expense, _group, is_admin = await _load_authorized_expense(
+    expense, group, is_admin = await _load_authorized_expense(
         db,
         expense_id=expense_id,
         caller_id=current_user.id,
@@ -1036,6 +1140,16 @@ async def restore_expense(
     )
 
     expense.deleted_at = None
+    await _record_expense_activity_and_notifications(
+        db,
+        expense=expense,
+        group=group,
+        actor=current_user.profile,
+        action="expense_restored",
+        participant_ids=participant_ids | {current_user.id},
+        title="Expense restored",
+        body=f"{current_user.profile.full_name} restored “{expense.description}”.",
+    )
     await db.flush()
     await db.refresh(expense)
 
@@ -1062,7 +1176,7 @@ async def upload_expense_receipt(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> ExpenseDetailOut:
     """Attach or replace a verified JPEG/PNG/WebP receipt image (<= 5 MB)."""
-    expense, _group, is_admin = await _load_authorized_expense(
+    expense, group, is_admin = await _load_authorized_expense(
         db,
         expense_id=expense_id,
         caller_id=current_user.id,
@@ -1080,6 +1194,41 @@ async def upload_expense_receipt(
         content_type=expected_mime,
     )
     expense.receipt_path = stored_path
+
+    payer_uids = set(
+        (
+            await db.scalars(
+                select(ExpensePayer.user_id).where(
+                    ExpensePayer.expense_id == expense.id,
+                    ExpensePayer.deleted_at.is_(None),
+                )
+            )
+        ).all()
+    )
+    split_uids = set(
+        (
+            await db.scalars(
+                select(ExpenseSplit.user_id).where(
+                    ExpenseSplit.expense_id == expense.id,
+                    ExpenseSplit.deleted_at.is_(None),
+                )
+            )
+        ).all()
+    )
+
+    await _record_expense_activity_and_notifications(
+        db,
+        expense=expense,
+        group=group,
+        actor=current_user.profile,
+        action="receipt_updated",
+        participant_ids=payer_uids | split_uids | {current_user.id},
+        title="Receipt attached",
+        body=(
+            f"{current_user.profile.full_name} attached a receipt to "
+            f"“{expense.description}”."
+        ),
+    )
 
     await db.flush()
     await db.refresh(expense)
@@ -1193,7 +1342,7 @@ async def add_expense_comment(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> CommentOut:
     """Add a comment on an active expense and log activity."""
-    expense, _group, _is_admin = await _load_authorized_expense(
+    expense, group, _is_admin = await _load_authorized_expense(
         db,
         expense_id=expense_id,
         caller_id=current_user.id,
@@ -1207,6 +1356,38 @@ async def add_expense_comment(
     db.add(comment)
     await db.flush()
     await db.refresh(comment)
+
+    payer_uids = set(
+        (
+            await db.scalars(
+                select(ExpensePayer.user_id).where(
+                    ExpensePayer.expense_id == expense.id,
+                    ExpensePayer.deleted_at.is_(None),
+                )
+            )
+        ).all()
+    )
+    split_uids = set(
+        (
+            await db.scalars(
+                select(ExpenseSplit.user_id).where(
+                    ExpenseSplit.expense_id == expense.id,
+                    ExpenseSplit.deleted_at.is_(None),
+                )
+            )
+        ).all()
+    )
+    await _record_expense_activity_and_notifications(
+        db,
+        expense=expense,
+        group=group,
+        actor=current_user.profile,
+        action="comment_added",
+        participant_ids=payer_uids | split_uids | {expense.created_by, current_user.id},
+        title=f"Comment on “{expense.description}”",
+        body=f"{current_user.profile.full_name}: {payload.body[:80]}",
+        extra_metadata={"comment_preview": payload.body[:120]},
+    )
 
     return CommentOut(
         id=comment.id,

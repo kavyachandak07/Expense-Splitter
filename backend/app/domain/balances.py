@@ -12,14 +12,14 @@ from uuid import UUID
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Expense, ExpensePayer, ExpenseSplit
+from app.db.models import Expense, ExpensePayer, ExpenseSplit, Settlement
 
 
 async def compute_group_balances_map(
     db: AsyncSession,
     group_ids: Sequence[UUID],
 ) -> dict[UUID, dict[UUID, int]]:
-    """Return {group_id: {user_id: net_paise}} for all groups."""
+    """Return {group_id: {user_id: net_paise}} for all groups in 4 batch queries."""
     unique_ids = list(dict.fromkeys(group_ids))
     if not unique_ids:
         return {}
@@ -63,6 +63,42 @@ async def compute_group_balances_map(
         )
     ).all()
     for gid, uid, total in owed_rows:
+        if gid is not None:
+            result[gid][uid] -= int(total)
+
+    settled_out_rows = (
+        await db.execute(
+            select(
+                Settlement.group_id,
+                Settlement.from_user_id,
+                func.coalesce(func.sum(Settlement.amount_paise), 0),
+            )
+            .where(
+                Settlement.group_id.in_(unique_ids),
+                Settlement.deleted_at.is_(None),
+            )
+            .group_by(Settlement.group_id, Settlement.from_user_id)
+        )
+    ).all()
+    for gid, uid, total in settled_out_rows:
+        if gid is not None:
+            result[gid][uid] += int(total)
+
+    settled_in_rows = (
+        await db.execute(
+            select(
+                Settlement.group_id,
+                Settlement.to_user_id,
+                func.coalesce(func.sum(Settlement.amount_paise), 0),
+            )
+            .where(
+                Settlement.group_id.in_(unique_ids),
+                Settlement.deleted_at.is_(None),
+            )
+            .group_by(Settlement.group_id, Settlement.to_user_id)
+        )
+    ).all()
+    for gid, uid, total in settled_in_rows:
         if gid is not None:
             result[gid][uid] -= int(total)
 
@@ -180,5 +216,41 @@ async def compute_direct_friend_balances(
                 peer_id = next(iter(others))
                 if peer_id in balances:
                     balances[peer_id] += exp_user_paid[eid] - exp_user_owed[eid]
+
+    out_rows = (
+        await db.execute(
+            select(
+                Settlement.to_user_id,
+                func.coalesce(func.sum(Settlement.amount_paise), 0),
+            )
+            .where(
+                Settlement.group_id.is_(None),
+                Settlement.deleted_at.is_(None),
+                Settlement.from_user_id == user_id,
+                Settlement.to_user_id.in_(unique_friends),
+            )
+            .group_by(Settlement.to_user_id)
+        )
+    ).all()
+    for peer_id, total in out_rows:
+        balances[peer_id] += int(total)
+
+    in_rows = (
+        await db.execute(
+            select(
+                Settlement.from_user_id,
+                func.coalesce(func.sum(Settlement.amount_paise), 0),
+            )
+            .where(
+                Settlement.group_id.is_(None),
+                Settlement.deleted_at.is_(None),
+                Settlement.to_user_id == user_id,
+                Settlement.from_user_id.in_(unique_friends),
+            )
+            .group_by(Settlement.from_user_id)
+        )
+    ).all()
+    for peer_id, total in in_rows:
+        balances[peer_id] -= int(total)
 
     return balances

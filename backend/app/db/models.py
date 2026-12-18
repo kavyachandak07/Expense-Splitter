@@ -1,7 +1,9 @@
 from datetime import datetime
+from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
+    JSON,
     BigInteger,
     Boolean,
     CheckConstraint,
@@ -14,6 +16,7 @@ from sqlalchemy import (
     UniqueConstraint,
     Uuid,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, TimestampSoftDeleteMixin
@@ -209,6 +212,38 @@ class ExpenseSplit(Base, TimestampSoftDeleteMixin):
     shares: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
+class Settlement(Base, TimestampSoftDeleteMixin):
+    """Separate payment record settling debts via cash or UPI."""
+
+    __tablename__ = "settlements"
+    __table_args__ = (
+        CheckConstraint("amount_paise > 0", name="ck_settlements_positive"),
+        CheckConstraint("method IN ('upi', 'cash')", name="ck_settlements_method"),
+        CheckConstraint("from_user_id <> to_user_id", name="ck_settlements_distinct"),
+        Index("idx_settlements_group_date", "group_id", "settled_at"),
+        Index("idx_settlements_from_user_id", "from_user_id"),
+        Index("idx_settlements_to_user_id", "to_user_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    group_id: Mapped[UUID | None] = mapped_column(
+        Uuid, ForeignKey("groups.id", ondelete="CASCADE"), nullable=True
+    )
+    from_user_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("profiles.id", ondelete="RESTRICT"), nullable=False
+    )
+    to_user_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("profiles.id", ondelete="RESTRICT"), nullable=False
+    )
+    amount_paise: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    method: Mapped[str] = mapped_column(String(16), nullable=False)
+    note: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    settled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    idempotency_key: Mapped[str | None] = mapped_column(
+        String(128), unique=True, nullable=True
+    )
+
+
 class Comment(Base, TimestampSoftDeleteMixin):
     """Discussion comment attached to an expense."""
 
@@ -226,3 +261,87 @@ class Comment(Base, TimestampSoftDeleteMixin):
         Uuid, ForeignKey("profiles.id", ondelete="RESTRICT"), nullable=False
     )
     body: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class ActivityLog(Base, TimestampSoftDeleteMixin):
+    """Audit trail of expense, settlement, group, and comment events."""
+
+    __tablename__ = "activity_log"
+    __table_args__ = (
+        Index("idx_activity_log_group_id", "group_id", "created_at"),
+        Index("idx_activity_log_actor_id", "actor_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    group_id: Mapped[UUID | None] = mapped_column(
+        Uuid, ForeignKey("groups.id", ondelete="CASCADE"), nullable=True
+    )
+    actor_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("profiles.id", ondelete="RESTRICT"), nullable=False
+    )
+    action: Mapped[str] = mapped_column(String(64), nullable=False)
+    entity_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    entity_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(
+        "metadata",
+        JSON().with_variant(JSONB(), "postgresql"),
+        nullable=False,
+        default=dict,
+    )
+
+
+class Notification(Base, TimestampSoftDeleteMixin):
+    """In-app notification entry per recipient user."""
+
+    __tablename__ = "notifications"
+    __table_args__ = (
+        Index("idx_notifications_user_id", "user_id", "created_at"),
+        Index("idx_notifications_activity_id", "activity_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False
+    )
+    activity_id: Mapped[UUID | None] = mapped_column(
+        Uuid, ForeignKey("activity_log.id", ondelete="SET NULL"), nullable=True
+    )
+    title: Mapped[str] = mapped_column(String(160), nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    read_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+
+class PaymentReminder(Base, TimestampSoftDeleteMixin):
+    """Cooldown-enforced in-app & optional email payment reminder record."""
+
+    __tablename__ = "payment_reminders"
+    __table_args__ = (
+        CheckConstraint("amount_paise > 0", name="ck_payment_reminders_positive"),
+        CheckConstraint("channel IN ('in_app', 'email')", name="ck_reminders_channel"),
+        CheckConstraint(
+            "delivery_status IN ('sent', 'in_app_only', 'failed')",
+            name="ck_reminders_status",
+        ),
+        CheckConstraint("sender_id <> recipient_id", name="ck_reminders_distinct"),
+        Index("idx_payment_reminders_cooldown", "sender_id", "recipient_id", "group_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    group_id: Mapped[UUID | None] = mapped_column(
+        Uuid, ForeignKey("groups.id", ondelete="CASCADE"), nullable=True
+    )
+    sender_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False
+    )
+    recipient_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False
+    )
+    amount_paise: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    channel: Mapped[str] = mapped_column(String(20), nullable=False)
+    delivery_status: Mapped[str] = mapped_column(String(20), nullable=False)
+    message: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    cooldown_until: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )

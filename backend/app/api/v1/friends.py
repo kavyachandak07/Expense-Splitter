@@ -12,7 +12,7 @@ from app.core.auth import AuthenticatedUser, get_current_user
 from app.core.errors import ApiError
 from app.core.rate_limit import rate_limit_dependency
 from app.core.validators import CleanEmail
-from app.db.models import Friendship, Group, GroupMember, Profile
+from app.db.models import Friendship, Group, GroupMember, Notification, Profile
 from app.db.session import get_db
 from app.domain.balances import compute_direct_friend_balances
 
@@ -283,7 +283,17 @@ async def send_friend_request(
                 409, "already_friends", "You are already friends with this user."
             )
         if active_row.requester_id == target.id:
+            # Reciprocal request pending from target -> accept immediately
             active_row.status = "accepted"
+            db.add(
+                Notification(
+                    user_id=target.id,
+                    title="Friend request accepted",
+                    body=(
+                        f"{current_user.profile.full_name} accepted your friend request."
+                    ),
+                )
+            )
             await db.flush()
         return await _to_peer_out(db, active_row, uid)
 
@@ -309,6 +319,14 @@ async def send_friend_request(
         )
         db.add(friendship)
 
+    await db.flush()
+    db.add(
+        Notification(
+            user_id=target.id,
+            title="New friend request",
+            body=f"{current_user.profile.full_name} wants to connect 1:1 on SplitIt.",
+        )
+    )
     await db.flush()
     await db.refresh(friendship)
     return await _to_peer_out(db, friendship, uid)
@@ -353,6 +371,13 @@ async def accept_friend_request(
                 "Only the recipient can accept a pending friend request.",
             )
         row.status = "accepted"
+        db.add(
+            Notification(
+                user_id=row.requester_id,
+                title="Friend request accepted",
+                body=f"{current_user.profile.full_name} accepted your friend request.",
+            )
+        )
         await db.flush()
         await db.refresh(row)
     return await _to_peer_out(db, row, current_user.id)

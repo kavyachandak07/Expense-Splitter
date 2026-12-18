@@ -9,6 +9,9 @@ import { ThemeProvider } from './context/ThemeContext';
 import { LegalPage } from './pages/LegalPage';
 import { WelcomePage } from './pages/WelcomePage';
 
+const ActivityPage = lazy(() =>
+  import('./pages/ActivityPage').then((m) => ({ default: m.ActivityPage }))
+);
 const AuthCallbackPage = lazy(() =>
   import('./pages/AuthCallbackPage').then((m) => ({ default: m.AuthCallbackPage }))
 );
@@ -38,6 +41,9 @@ const JoinInvitePage = lazy(() =>
 );
 const LoginPage = lazy(() =>
   import('./pages/LoginPage').then((m) => ({ default: m.LoginPage }))
+);
+const NotificationsPage = lazy(() =>
+  import('./pages/NotificationsPage').then((m) => ({ default: m.NotificationsPage }))
 );
 const ResetPasswordPage = lazy(() =>
   import('./pages/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage }))
@@ -170,10 +176,26 @@ export function AppRoutes() {
           }
         />
         <Route
+          path="/activity"
+          element={
+            <ProtectedRoute>
+              <ActivityPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
           path="/expenses/:expenseId"
           element={
             <ProtectedRoute>
               <ExpenseDetailPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/notifications"
+          element={
+            <ProtectedRoute>
+              <NotificationsPage />
             </ProtectedRoute>
           }
         />

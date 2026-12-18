@@ -317,10 +317,16 @@ function ExpenseFormBody({
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['expenses'] }),
         queryClient.invalidateQueries({ queryKey: ['activity'] }),
+        queryClient.invalidateQueries({ queryKey: ['balances'] }),
         queryClient.invalidateQueries({ queryKey: ['groups'] }),
         queryClient.invalidateQueries({ queryKey: ['friends'] }),
         ...(saved.group_id
-          ? [queryClient.invalidateQueries({ queryKey: ['group', saved.group_id] })]
+          ? [
+              queryClient.invalidateQueries({ queryKey: ['group', saved.group_id] }),
+              queryClient.invalidateQueries({
+                queryKey: ['settle-plan', saved.group_id],
+              }),
+            ]
           : []),
         ...(expense
           ? [queryClient.invalidateQueries({ queryKey: ['expense', expense.id] })]

@@ -4,12 +4,18 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.v1.activity import router as activity_router
+from app.api.v1.balances import group_plan_router
+from app.api.v1.balances import router as balances_router
 from app.api.v1.expenses import router as expenses_router
 from app.api.v1.friends import router as friends_router
 from app.api.v1.groups import invites_router
 from app.api.v1.groups import router as groups_router
 from app.api.v1.health import router as health_router
 from app.api.v1.me import router as me_router
+from app.api.v1.notifications import router as notifications_router
+from app.api.v1.reminders import router as reminders_router
+from app.api.v1.settlements import router as settlements_router
 from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
 from app.core.security import SecurityHeadersMiddleware
@@ -51,6 +57,12 @@ def create_app() -> FastAPI:
     application.include_router(invites_router, prefix="/api/v1")
     application.include_router(friends_router, prefix="/api/v1")
     application.include_router(expenses_router, prefix="/api/v1")
+    application.include_router(balances_router, prefix="/api/v1")
+    application.include_router(group_plan_router, prefix="/api/v1")
+    application.include_router(settlements_router, prefix="/api/v1")
+    application.include_router(activity_router, prefix="/api/v1")
+    application.include_router(notifications_router, prefix="/api/v1")
+    application.include_router(reminders_router, prefix="/api/v1")
 
     return application
 

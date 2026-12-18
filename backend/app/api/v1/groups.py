@@ -2,7 +2,7 @@ import re
 import secrets
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, status
@@ -14,7 +14,7 @@ from app.core.auth import AuthenticatedUser, get_current_user
 from app.core.errors import ApiError
 from app.core.rate_limit import rate_limit_dependency
 from app.core.validators import CleanEmail
-from app.db.models import Group, GroupMember, Invite, Profile
+from app.db.models import ActivityLog, Group, GroupMember, Invite, Profile
 from app.db.session import get_db
 from app.domain.balances import compute_group_balances_map, compute_group_spend_map
 
@@ -227,6 +227,28 @@ def _generate_invite_code() -> str:
     return f"SPL-{part1}-{part2}"
 
 
+async def _record_activity(
+    db: AsyncSession,
+    *,
+    group_id: UUID,
+    actor_id: UUID,
+    action: str,
+    entity_type: str,
+    entity_id: UUID,
+    metadata: dict[str, Any] | None = None,
+) -> None:
+    db.add(
+        ActivityLog(
+            group_id=group_id,
+            actor_id=actor_id,
+            action=action,
+            entity_type=entity_type,
+            entity_id=entity_id,
+            metadata_json=metadata or {},
+        )
+    )
+
+
 async def _require_group_membership(
     db: AsyncSession,
     group_id: UUID,
@@ -366,7 +388,7 @@ async def list_my_groups(
     db: Annotated[AsyncSession, Depends(get_db)],
     include_archived: Annotated[bool, Query()] = False,
 ) -> GroupsOverviewOut:
-    """List groups for the authenticated user with member previews."""
+    """List groups for the authenticated user with batch-loaded balances and previews."""
     rows = (
         await db.execute(
             select(Group, GroupMember)
@@ -487,6 +509,15 @@ async def create_group(
         role="admin",
     )
     db.add(membership)
+    await _record_activity(
+        db,
+        group_id=group.id,
+        actor_id=current_user.id,
+        action="group.created",
+        entity_type="group",
+        entity_id=group.id,
+        metadata={"name": group.name, "group_type": group.group_type},
+    )
     await db.flush()
     await db.refresh(group)
     await db.refresh(membership)
@@ -499,7 +530,7 @@ async def get_group_detail(
     current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> GroupDetailOut:
-    """Return detailed metadata, members, and invites for a group member."""
+    """Return detailed metadata, members, net balances, and invites for a group member."""
     group, membership = await _require_group_membership(db, group_id, current_user.id)
     return await _build_group_detail(db, group, membership)
 
@@ -529,7 +560,17 @@ async def update_group(
         )
 
     if "name" in fields and payload.name is not None and payload.name != group.name:
+        old_name = group.name
         group.name = payload.name
+        await _record_activity(
+            db,
+            group_id=group.id,
+            actor_id=current_user.id,
+            action="group.renamed",
+            entity_type="group",
+            entity_id=group.id,
+            metadata={"from": old_name, "to": group.name},
+        )
     if "group_type" in fields and payload.group_type is not None:
         group.group_type = payload.group_type
     if "simplify_debts" in fields and payload.simplify_debts is not None:
@@ -537,8 +578,24 @@ async def update_group(
     if "archived" in fields and payload.archived is not None:
         if payload.archived and group.archived_at is None:
             group.archived_at = datetime.now(UTC)
+            await _record_activity(
+                db,
+                group_id=group.id,
+                actor_id=current_user.id,
+                action="group.archived",
+                entity_type="group",
+                entity_id=group.id,
+            )
         elif not payload.archived and group.archived_at is not None:
             group.archived_at = None
+            await _record_activity(
+                db,
+                group_id=group.id,
+                actor_id=current_user.id,
+                action="group.unarchived",
+                entity_type="group",
+                entity_id=group.id,
+            )
 
     await db.flush()
     await db.refresh(group)
@@ -561,6 +618,14 @@ async def archive_group(
     )
     if group.archived_at is None:
         group.archived_at = datetime.now(UTC)
+        await _record_activity(
+            db,
+            group_id=group.id,
+            actor_id=current_user.id,
+            action="group.archived",
+            entity_type="group",
+            entity_id=group.id,
+        )
         await db.flush()
         await db.refresh(group)
     return await _build_group_detail(db, group, membership)
@@ -582,6 +647,14 @@ async def unarchive_group(
     )
     if group.archived_at is not None:
         group.archived_at = None
+        await _record_activity(
+            db,
+            group_id=group.id,
+            actor_id=current_user.id,
+            action="group.unarchived",
+            entity_type="group",
+            entity_id=group.id,
+        )
         await db.flush()
         await db.refresh(group)
     return await _build_group_detail(db, group, membership)
@@ -615,6 +688,14 @@ async def leave_group(
         )
 
     membership.deleted_at = datetime.now(UTC)
+    await _record_activity(
+        db,
+        group_id=group.id,
+        actor_id=current_user.id,
+        action="member.left",
+        entity_type="group_member",
+        entity_id=membership.id,
+    )
     await db.flush()
     return LeaveGroupOut(left=True, group_id=group.id)
 
@@ -660,14 +741,25 @@ async def add_group_member(
     if existing is not None:
         existing.deleted_at = None
         existing.role = payload.role
+        member_row = existing
     else:
-        db.add(
-            GroupMember(
-                group_id=group.id,
-                user_id=target_profile.id,
-                role=payload.role,
-            )
+        member_row = GroupMember(
+            group_id=group.id,
+            user_id=target_profile.id,
+            role=payload.role,
         )
+        db.add(member_row)
+    await db.flush()
+
+    await _record_activity(
+        db,
+        group_id=group.id,
+        actor_id=current_user.id,
+        action="member.added",
+        entity_type="group_member",
+        entity_id=member_row.id,
+        metadata={"user_id": str(target_profile.id), "role": payload.role},
+    )
     await db.flush()
     return await _build_group_detail(db, group, caller_membership)
 
@@ -704,7 +796,21 @@ async def update_group_member_role(
         )
 
     if target.role != payload.role:
+        old_role = target.role
         target.role = payload.role
+        await _record_activity(
+            db,
+            group_id=group.id,
+            actor_id=current_user.id,
+            action="member.role_changed",
+            entity_type="group_member",
+            entity_id=target.id,
+            metadata={
+                "user_id": str(member_user_id),
+                "from": old_role,
+                "to": payload.role,
+            },
+        )
         await db.flush()
         await db.refresh(caller_membership)
 
@@ -722,7 +828,7 @@ async def remove_group_member(
     current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> GroupDetailOut:
-    """Admin-only removal of a member while preserving at least one admin."""
+    """Admin-only removal of a member whose net balance is strictly zero."""
     group, caller_membership = await _require_group_membership(
         db, group_id, current_user.id, require_admin=True, require_unarchived=True
     )
@@ -759,6 +865,15 @@ async def remove_group_member(
         )
 
     target.deleted_at = datetime.now(UTC)
+    await _record_activity(
+        db,
+        group_id=group.id,
+        actor_id=current_user.id,
+        action="member.removed",
+        entity_type="group_member",
+        entity_id=target.id,
+        metadata={"user_id": str(member_user_id)},
+    )
     await db.flush()
     return await _build_group_detail(db, group, caller_membership)
 
@@ -797,6 +912,17 @@ async def create_group_invite(
     )
     db.add(invite)
     await db.flush()
+
+    await _record_activity(
+        db,
+        group_id=group.id,
+        actor_id=current_user.id,
+        action="invite.created",
+        entity_type="invite",
+        entity_id=invite.id,
+        metadata={"expires_in_hours": payload.expires_in_hours},
+    )
+    await db.flush()
     await db.refresh(invite)
     return _to_invite_out(invite, group)
 
@@ -828,6 +954,14 @@ async def revoke_group_invite(
 
     if invite.revoked_at is None:
         invite.revoked_at = datetime.now(UTC)
+        await _record_activity(
+            db,
+            group_id=group.id,
+            actor_id=current_user.id,
+            action="invite.revoked",
+            entity_type="invite",
+            entity_id=invite.id,
+        )
         await db.flush()
         await db.refresh(invite)
 
@@ -956,6 +1090,17 @@ async def join_via_invite(
             role="member",
         )
         db.add(membership)
+    await db.flush()
+
+    await _record_activity(
+        db,
+        group_id=group.id,
+        actor_id=current_user.id,
+        action="member.joined",
+        entity_type="group_member",
+        entity_id=membership.id,
+        metadata={"invite_id": str(invite.id)},
+    )
     await db.flush()
     await db.refresh(membership)
     return await _build_group_detail(db, group, membership)

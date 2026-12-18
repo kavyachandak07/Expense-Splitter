@@ -1,13 +1,26 @@
 import type { ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { motion, useReducedMotion } from 'framer-motion';
-import { Home, ReceiptIndianRupee, Settings, UserPlus, Users } from 'lucide-react';
+import {
+  Activity,
+  Bell,
+  Home,
+  ReceiptIndianRupee,
+  Settings,
+  UserPlus,
+  Users,
+  WifiOff,
+} from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useOnlineStatus } from '../../hooks/useOfflineAndPwa';
+import { fetchNotifications } from '../../lib/api';
 import { Avatar, ThemeSwitch } from '../ui';
 
 const NAV_ITEMS = [
   { to: '/dashboard', label: 'Dashboard', shortLabel: 'Home', Icon: Home },
   { to: '/groups', label: 'Groups', shortLabel: 'Groups', Icon: Users },
+  { to: '/activity', label: 'Activity', shortLabel: 'Activity', Icon: Activity },
   { to: '/friends', label: 'Friends', shortLabel: 'Friends', Icon: UserPlus },
   {
     to: '/settings',
@@ -21,16 +34,30 @@ function isNavActive(pathname: string, target: string): boolean {
   if (target === '/groups') {
     return pathname === '/groups' || pathname.startsWith('/groups/');
   }
-  if (target === '/friends') {
-    return pathname === '/friends' || pathname.startsWith('/expenses/');
+  if (target === '/activity') {
+    return pathname === '/activity' || pathname.startsWith('/expenses/');
   }
   return pathname === target;
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { profile, session } = useAuth();
+  const { profile, session, accessToken } = useAuth();
   const location = useLocation();
   const reduced = useReducedMotion();
+  const isOnline = useOnlineStatus();
+
+  const notifBadgeQuery = useQuery({
+    queryKey: ['notifications', 'badge'],
+    queryFn: () => {
+      if (!accessToken) throw new Error('Not authenticated');
+      return fetchNotifications(accessToken, { limit: 1 });
+    },
+    enabled: Boolean(accessToken),
+    staleTime: 20_000,
+  });
+
+  const unreadCount = notifBadgeQuery.data?.unread_count ?? 0;
+  const unreadLabel = unreadCount > 9 ? '9+' : String(unreadCount);
 
   const displayName =
     profile?.full_name ??
@@ -89,6 +116,26 @@ export function AppShell({ children }: { children: ReactNode }) {
                   </Link>
                 );
               })}
+
+              <Link
+                to="/notifications"
+                aria-current={location.pathname === '/notifications' ? 'page' : undefined}
+                className={`theme-focus flex min-h-[44px] items-center justify-between gap-3 rounded-[var(--radius-control)] border px-3.5 py-2.5 text-sm transition-colors ${
+                  location.pathname === '/notifications'
+                    ? 'border-[var(--border-strong)] bg-[var(--bg-raised)] font-semibold text-[var(--text-primary)]'
+                    : 'border-transparent font-medium text-[var(--text-muted)] hover:bg-[var(--bg-raised)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <span className="flex items-center gap-3">
+                  <Bell className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Notifications</span>
+                </span>
+                {unreadCount > 0 && (
+                  <span className="rounded-full bg-[var(--accent-bg)] px-2 py-0.5 text-[11px] font-bold text-[var(--accent-fg)]">
+                    {unreadLabel}
+                  </span>
+                )}
+              </Link>
             </nav>
           </div>
 
@@ -130,6 +177,22 @@ export function AppShell({ children }: { children: ReactNode }) {
               </Link>
 
               <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+                <Link
+                  to="/notifications"
+                  aria-label={
+                    unreadCount > 0
+                      ? `Notifications (${unreadCount} unread)`
+                      : 'Notifications'
+                  }
+                  className="theme-focus relative inline-flex h-11 w-11 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-raised)] text-[var(--text-primary)]"
+                >
+                  <Bell className="h-4 w-4" aria-hidden="true" />
+                  {unreadCount > 0 && (
+                    <span className="absolute -top-1 -right-1 inline-flex min-h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[var(--accent-bg)] px-1 text-[10px] font-bold text-[var(--accent-fg)]">
+                      {unreadLabel}
+                    </span>
+                  )}
+                </Link>
                 <ThemeSwitch compact />
                 <Link
                   to="/settings"
@@ -150,7 +213,20 @@ export function AppShell({ children }: { children: ReactNode }) {
             transition={{ duration: reduced ? 0 : 0.18, ease: [0.16, 1, 0.3, 1] }}
             className="flex-1 px-3 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-8"
           >
-            <div className="mx-auto w-full max-w-5xl space-y-4">{children}</div>
+            <div className="mx-auto w-full max-w-5xl space-y-4">
+              {!isOnline && (
+                <div
+                  role="status"
+                  className="flex flex-wrap items-center gap-2 rounded-[var(--radius-control)] border border-[var(--amber-soft-fg)]/40 bg-[var(--amber-soft-bg)] px-3.5 py-2.5 text-xs font-semibold text-[var(--amber-soft-fg)]"
+                >
+                  <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    You&apos;re offline — showing cached data. Connect to record changes.
+                  </span>
+                </div>
+              )}
+              {children}
+            </div>
           </motion.main>
         </div>
       </div>
@@ -161,7 +237,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         className="fixed inset-x-0 bottom-0 z-20 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 px-2 py-1.5 backdrop-blur-sm lg:hidden"
         style={{ paddingBottom: 'max(0.375rem, env(safe-area-inset-bottom))' }}
       >
-        <div className="mx-auto grid max-w-lg grid-cols-4 gap-1">
+        <div className="mx-auto grid max-w-lg grid-cols-5 gap-1">
           {NAV_ITEMS.map(({ to, shortLabel, Icon }) => {
             const active = isNavActive(location.pathname, to);
             return (

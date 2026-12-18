@@ -9,7 +9,12 @@ import { CreateGroupSheet } from '../components/groups/CreateGroupSheet';
 import { AppShell } from '../components/layout/AppShell';
 import { Avatar, AvatarStack, Button, Card, SkeletonCard } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
-import { fetchExpenses, fetchFriends, fetchGroups } from '../lib/api';
+import {
+  fetchExpenses,
+  fetchFriends,
+  fetchGroups,
+  fetchOverallBalances,
+} from '../lib/api';
 import { formatINR } from '../lib/format';
 import { getGroupTypeMeta } from '../lib/groupTypes';
 
@@ -47,15 +52,25 @@ export function DashboardPage() {
     enabled: Boolean(accessToken),
   });
 
-  const groupsNet = groupsQuery.data?.total_net_paise ?? 0;
-  const friendsNet = friendsQuery.data?.direct_net_paise ?? 0;
-  const overallNetPaise = groupsNet + friendsNet;
-  const youAreOwedPaise =
-    (groupsQuery.data?.you_are_owed_paise ?? 0) +
-    (friendsQuery.data?.direct_owed_to_you_paise ?? 0);
-  const youOwePaise =
-    (groupsQuery.data?.you_owe_paise ?? 0) +
-    (friendsQuery.data?.direct_you_owe_paise ?? 0);
+  const overallBalancesQuery = useQuery({
+    queryKey: ['balances'],
+    queryFn: () => {
+      if (!accessToken) throw new Error('Not authenticated');
+      return fetchOverallBalances(accessToken);
+    },
+    enabled: Boolean(accessToken),
+  });
+
+  const groupsNet =
+    overallBalancesQuery.data?.groups_net_paise ?? groupsQuery.data?.total_net_paise ?? 0;
+  const friendsNet =
+    overallBalancesQuery.data?.direct_net_paise ??
+    friendsQuery.data?.direct_net_paise ??
+    0;
+  const overallNetPaise =
+    overallBalancesQuery.data?.total_net_paise ?? groupsNet + friendsNet;
+  const youAreOwedPaise = overallBalancesQuery.data?.you_are_owed_paise ?? 0;
+  const youOwePaise = overallBalancesQuery.data?.you_owe_paise ?? 0;
   const activeGroups = groupsQuery.data?.groups ?? [];
   const acceptedFriends = friendsQuery.data?.friends ?? [];
   const canQuickAddExpense = activeGroups.length > 0 || acceptedFriends.length > 0;
@@ -314,6 +329,13 @@ export function DashboardPage() {
                     >
                       Recent expenses
                     </h2>
+                    <Link
+                      to="/activity"
+                      className="theme-focus inline-flex min-h-[44px] items-center gap-1 text-xs font-bold text-[var(--positive-fg)] hover:underline"
+                    >
+                      <span>View activity</span>
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Link>
                   </div>
                   <div className="space-y-3">
                     {recentExpensesQuery.data?.expenses.map((item) => (

@@ -20,6 +20,7 @@ from app.core.errors import ApiError
 from app.core.media import validate_and_read_image_upload
 from app.core.rate_limit import rate_limit_dependency
 from app.db.models import (
+    ActivityLog,
     Comment,
     Expense,
     ExpensePayer,
@@ -28,7 +29,9 @@ from app.db.models import (
     Group,
     GroupMember,
     Invite,
+    Notification,
     Profile,
+    Settlement,
 )
 from app.db.session import get_db
 from app.domain.balances import (
@@ -98,7 +101,7 @@ class ProfileUpdateIn(BaseModel):
 
 
 class DataExportOut(BaseModel):
-    """User account and membership snapshot exported as JSON."""
+    """User account and financial record snapshot exported as JSON."""
 
     exported_at: datetime
     currency: str
@@ -219,7 +222,7 @@ async def export_my_data(
     current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> DataExportOut:
-    """Return a structured JSON export of the user's profile and memberships."""
+    """Return a structured JSON export of the user's profile and SplitIt activity."""
     uid = current_user.id
 
     memberships = (
@@ -234,6 +237,14 @@ async def export_my_data(
             select(Expense).where(Expense.created_by == uid, Expense.deleted_at.is_(None))
         )
     ).all()
+    settlements = (
+        await db.scalars(
+            select(Settlement).where(
+                or_(Settlement.from_user_id == uid, Settlement.to_user_id == uid),
+                Settlement.deleted_at.is_(None),
+            )
+        )
+    ).all()
 
     return DataExportOut(
         exported_at=datetime.now(UTC),
@@ -242,7 +253,7 @@ async def export_my_data(
         summary={
             "groups_count": len(memberships),
             "expenses_created_count": len(expenses),
-            "settlements_count": 0,
+            "settlements_count": len(settlements),
         },
         memberships=[
             {
@@ -262,7 +273,15 @@ async def export_my_data(
             }
             for item in expenses
         ],
-        settlements=[],
+        settlements=[
+            {
+                "id": str(item.id),
+                "amount_paise": item.amount_paise,
+                "method": item.method,
+                "settled_at": item.settled_at.isoformat(),
+            }
+            for item in settlements
+        ],
     )
 
 
@@ -277,7 +296,13 @@ async def _user_has_ledger_references(db: AsyncSession, user_id: UUID) -> bool:
         select(func.count())
         .select_from(ExpenseSplit)
         .where(ExpenseSplit.user_id == user_id),
+        select(func.count())
+        .select_from(Settlement)
+        .where(or_(Settlement.from_user_id == user_id, Settlement.to_user_id == user_id)),
         select(func.count()).select_from(Comment).where(Comment.author_id == user_id),
+        select(func.count())
+        .select_from(ActivityLog)
+        .where(ActivityLog.actor_id == user_id),
     )
     for stmt in checks:
         count = await db.scalar(stmt)
@@ -301,6 +326,7 @@ async def delete_my_account(
     uid = current_user.id
     profile = current_user.profile
 
+    # Ensure zero net group balance and zero direct 1:1 balance before account deletion
     active_group_ids = (
         await db.scalars(
             select(GroupMember.group_id).where(
@@ -352,9 +378,11 @@ async def delete_my_account(
         profile.upi_id = None
         profile.avatar_url = None
         profile.deleted_at = datetime.now(UTC)
+        await db.execute(delete(Notification).where(Notification.user_id == uid))
         await db.flush()
         return DeleteAccountOut(deleted=True, anonymized_ledger_history=True)
 
+    await db.execute(delete(Notification).where(Notification.user_id == uid))
     await db.execute(
         delete(Friendship).where(
             or_(Friendship.requester_id == uid, Friendship.addressee_id == uid)

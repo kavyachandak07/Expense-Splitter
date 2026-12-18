@@ -46,7 +46,11 @@ async def test_alembic_creates_tables_and_enforces_constraints(
             "expenses",
             "expense_payers",
             "expense_splits",
+            "settlements",
             "comments",
+            "activity_log",
+            "notifications",
+            "payment_reminders",
         }
         assert expected.issubset(table_names)
 

@@ -607,6 +607,27 @@ export interface ExpenseListFilters {
   limit?: number;
 }
 
+export interface ActivityItemDto {
+  id: string;
+  group_id: string | null;
+  group_name: string | null;
+  actor_id: string;
+  actor_name: string;
+  actor_avatar_url: string | null;
+  action: string;
+  entity_type: string;
+  entity_id: string;
+  expense_id: string | null;
+  summary: string;
+  metadata: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface ActivityFeedDto {
+  items: ActivityItemDto[];
+  next_cursor: string | null;
+}
+
 export function fetchExpenses(
   accessToken: string,
   filters: ExpenseListFilters = {}
@@ -757,4 +778,320 @@ export async function deleteExpenseComment(
       'Unable to delete comment.'
     );
   }
+}
+
+export function fetchActivityFeed(
+  accessToken: string,
+  options: { groupId?: string; cursor?: string | null; limit?: number } = {}
+): Promise<ActivityFeedDto> {
+  const params = new URLSearchParams();
+  if (options.groupId) params.set('group_id', options.groupId);
+  if (options.cursor) params.set('cursor', options.cursor);
+  if (options.limit) params.set('limit', String(options.limit));
+  const qs = params.toString();
+  return requestJson<ActivityFeedDto>(qs ? `/activity?${qs}` : '/activity', {
+    headers: authHeaders(accessToken),
+  });
+}
+
+export interface UserRefDto {
+  user_id: string;
+  full_name: string;
+  upi_id: string | null;
+  avatar_url: string | null;
+}
+
+export interface GroupBalanceSummaryDto {
+  group_id: string;
+  group_name: string;
+  group_type: GroupTypeDto;
+  simplify_debts: boolean;
+  archived_at: string | null;
+  net_paise: number;
+  total_spend_paise: number;
+  member_count: number;
+}
+
+export interface FriendBalanceSummaryDto {
+  friendship_id: string;
+  user_id: string;
+  full_name: string;
+  email: string;
+  upi_id: string | null;
+  avatar_url: string | null;
+  net_paise: number;
+  upi_link: string | null;
+}
+
+export interface OverallBalancesDto {
+  total_net_paise: number;
+  you_are_owed_paise: number;
+  you_owe_paise: number;
+  groups_net_paise: number;
+  direct_net_paise: number;
+  groups: GroupBalanceSummaryDto[];
+  friends: FriendBalanceSummaryDto[];
+}
+
+export interface MemberBalanceDto {
+  user_id: string;
+  email: string;
+  full_name: string;
+  upi_id: string | null;
+  avatar_url: string | null;
+  role: MemberRoleDto;
+  net_paise: number;
+}
+
+export interface SuggestedTransferDto {
+  from_user: UserRefDto;
+  to_user: UserRefDto;
+  amount_paise: number;
+  upi_link: string | null;
+}
+
+export interface CategoryTotalDto {
+  category: ExpenseCategoryDto;
+  amount_paise: number;
+  expense_count: number;
+}
+
+export interface GroupSettleUpPlanDto {
+  group_id: string;
+  group_name: string;
+  group_type: GroupTypeDto;
+  group_archived: boolean;
+  group_simplify_debts: boolean;
+  effective_simplify: boolean;
+  my_role: MemberRoleDto;
+  my_net_paise: number;
+  total_spend_paise: number;
+  total_settled_paise: number;
+  expense_count: number;
+  settlement_count: number;
+  member_balances: MemberBalanceDto[];
+  suggested_payments: SuggestedTransferDto[];
+  simplified_payments: SuggestedTransferDto[];
+  pairwise_payments: SuggestedTransferDto[];
+  category_totals: CategoryTotalDto[];
+}
+
+export type SettlementMethodDto = 'upi' | 'cash';
+
+export interface SettlementDto {
+  id: string;
+  group_id: string | null;
+  group_name: string | null;
+  group_archived: boolean;
+  from_user: UserRefDto;
+  to_user: UserRefDto;
+  amount_paise: number;
+  method: SettlementMethodDto;
+  note: string;
+  settled_at: string;
+  upi_link: string | null;
+  can_delete: boolean;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+}
+
+export interface SettlementListDto {
+  settlements: SettlementDto[];
+  next_cursor: string | null;
+}
+
+export interface SettlementCreatePayload {
+  group_id?: string | null;
+  from_user_id: string;
+  to_user_id: string;
+  amount_paise: number;
+  method: SettlementMethodDto;
+  note?: string;
+  settled_at?: string;
+  idempotency_key?: string | null;
+}
+
+export interface NotificationDto {
+  id: string;
+  title: string;
+  body: string;
+  read_at: string | null;
+  created_at: string;
+  group_id: string | null;
+  entity_type: string | null;
+  entity_id: string | null;
+  expense_id: string | null;
+}
+
+export interface NotificationsListDto {
+  notifications: NotificationDto[];
+  unread_count: number;
+  next_cursor: string | null;
+}
+
+export function fetchOverallBalances(accessToken: string): Promise<OverallBalancesDto> {
+  return requestJson<OverallBalancesDto>('/balances', {
+    headers: authHeaders(accessToken),
+  });
+}
+
+export function fetchGroupSettleUpPlan(
+  accessToken: string,
+  groupId: string,
+  simplifyOverride?: boolean
+): Promise<GroupSettleUpPlanDto> {
+  const qs =
+    typeof simplifyOverride === 'boolean' ? `?simplify=${String(simplifyOverride)}` : '';
+  return requestJson<GroupSettleUpPlanDto>(
+    `/groups/${encodeURIComponent(groupId)}/settle-up-plan${qs}`,
+    {
+      headers: authHeaders(accessToken),
+    }
+  );
+}
+
+export function fetchSettlements(
+  accessToken: string,
+  options: {
+    groupId?: string;
+    friendId?: string;
+    cursor?: string | null;
+    limit?: number;
+  } = {}
+): Promise<SettlementListDto> {
+  const params = new URLSearchParams();
+  if (options.groupId) params.set('group_id', options.groupId);
+  if (options.friendId) params.set('friend_id', options.friendId);
+  if (options.cursor) params.set('cursor', options.cursor);
+  if (options.limit) params.set('limit', String(options.limit));
+  const qs = params.toString();
+  return requestJson<SettlementListDto>(qs ? `/settlements?${qs}` : '/settlements', {
+    headers: authHeaders(accessToken),
+  });
+}
+
+export function createSettlement(
+  accessToken: string,
+  payload: SettlementCreatePayload,
+  idempotencyKey?: string
+): Promise<SettlementDto> {
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${accessToken}`,
+  };
+  if (idempotencyKey) {
+    headers['Idempotency-Key'] = idempotencyKey;
+  }
+  return requestJson<SettlementDto>('/settlements', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteSettlement(
+  accessToken: string,
+  settlementId: string
+): Promise<SettlementDto> {
+  return requestJson<SettlementDto>(`/settlements/${encodeURIComponent(settlementId)}`, {
+    method: 'DELETE',
+    headers: authHeaders(accessToken),
+  });
+}
+
+export function restoreSettlement(
+  accessToken: string,
+  settlementId: string
+): Promise<SettlementDto> {
+  return requestJson<SettlementDto>(
+    `/settlements/${encodeURIComponent(settlementId)}/restore`,
+    {
+      method: 'POST',
+      headers: authHeaders(accessToken),
+    }
+  );
+}
+
+export function fetchNotifications(
+  accessToken: string,
+  options: { unreadOnly?: boolean; cursor?: string | null; limit?: number } = {}
+): Promise<NotificationsListDto> {
+  const params = new URLSearchParams();
+  if (options.unreadOnly) params.set('unread_only', 'true');
+  if (options.cursor) params.set('cursor', options.cursor);
+  if (options.limit) params.set('limit', String(options.limit));
+  const qs = params.toString();
+  return requestJson<NotificationsListDto>(
+    qs ? `/notifications?${qs}` : '/notifications',
+    {
+      headers: authHeaders(accessToken),
+    }
+  );
+}
+
+export function markNotificationRead(
+  accessToken: string,
+  notificationId: string
+): Promise<NotificationDto> {
+  return requestJson<NotificationDto>(
+    `/notifications/${encodeURIComponent(notificationId)}/read`,
+    {
+      method: 'POST',
+      headers: authHeaders(accessToken),
+    }
+  );
+}
+
+export function markAllNotificationsRead(
+  accessToken: string
+): Promise<{ marked_read: number; unread_count: number }> {
+  return requestJson<{ marked_read: number; unread_count: number }>(
+    '/notifications/read-all',
+    {
+      method: 'POST',
+      headers: authHeaders(accessToken),
+    }
+  );
+}
+
+export interface ReminderDto {
+  id: string;
+  group_id: string | null;
+  sender_id: string;
+  recipient_id: string;
+  recipient_name: string;
+  recipient_email: string;
+  amount_paise: number;
+  channel: 'in_app' | 'email';
+  delivery_status: 'sent' | 'in_app_only' | 'failed';
+  message: string;
+  cooldown_until: string;
+  mailto_link: string;
+  created_at: string;
+}
+
+export function sendPaymentReminder(
+  accessToken: string,
+  payload: {
+    group_id?: string | null;
+    recipient_id: string;
+    channel?: 'in_app' | 'email';
+    message?: string;
+  }
+): Promise<ReminderDto> {
+  return requestJson<ReminderDto>('/reminders', {
+    method: 'POST',
+    headers: authHeaders(accessToken),
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fetchReminders(
+  accessToken: string,
+  groupId?: string
+): Promise<ReminderDto[]> {
+  const qs = groupId ? `?group_id=${encodeURIComponent(groupId)}` : '';
+  return requestJson<ReminderDto[]>(`/reminders${qs}`, {
+    headers: authHeaders(accessToken),
+  });
 }
