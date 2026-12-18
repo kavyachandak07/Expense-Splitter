@@ -25,11 +25,15 @@ const healthRoutes = require('./routes/healthRoutes');
 const authRoutes = require('./routes/authRoutes');
 const groupRoutes = require('./routes/groupRoutes');
 const expenseRoutes = require('./routes/expenseRoutes');
+const balanceRoutes = require('./routes/balanceRoutes');
+const settlementRoutes = require('./routes/settlementRoutes');
 
 app.use('/api/health', healthRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/groups', groupRoutes);
 app.use('/api/groups', expenseRoutes);
+app.use('/api/groups', balanceRoutes);
+app.use('/api/groups', settlementRoutes);
 
 app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
