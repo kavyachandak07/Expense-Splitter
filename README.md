@@ -10,7 +10,8 @@ Log who paid, split it equally, by exact amounts or by percentage, see live bala
 
 - Signup and login: bcrypt password hashing, JWT access tokens
 - Groups: create one, list yours, add members by email; only members can see a group
-- Split engine (not in the API yet): equal, exact and percentage splits that always add up to the paisa
+- Expenses: add, list, edit and delete, split equally, by exact amounts or by percentage. Shares always add
+  up to the paisa, and only the person who added an expense or paid for it can change it
 
 ## Features (planned)
 
@@ -43,6 +44,9 @@ Create an account with `POST /auth/signup`, then click **Authorize** (your email
 In production, set `ENVIRONMENT=production` and a `JWT_SECRET`; the API refuses to start without it.
 See [`.env.example`](backend/.env.example) for every setting.
 
+Tables are created on startup but never altered. If you pull a change to `models.py`, delete
+`backend/hostelsplit.db` to start fresh (proper migrations arrive on Day 7).
+
 Run the tests:
 
 ```bash
@@ -62,7 +66,7 @@ backend/
     security.py  # password hashing and login tokens
     splits.py    # split engine: equal, exact and percentage shares
     deps.py      # shared dependencies: DB session, logged-in user, group membership check
-    routers/     # API endpoints, one file per feature (auth.py, groups.py)
+    routers/     # API endpoints, one file per feature (auth.py, groups.py, expenses.py)
   tests/         # pytest suite (in-memory SQLite)
 docs/
   ROADMAP.md     # day-by-day build plan

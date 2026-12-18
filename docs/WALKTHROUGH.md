@@ -423,3 +423,150 @@ split_exactly(20000, {1: 10000, 2: 9999})             # SplitError with a readab
 5. **What is the time complexity of `_share_out`?**
    O(n log n) for n people, because of the sort. The rest is a few passes over the list, O(n). A
    group has maybe ten people, so clear code matters more here than speed.
+
+---
+
+## Day 5 — The expenses API
+
+### What was built
+
+| Endpoint | Input | Output |
+|---|---|---|
+| `POST /groups/{id}/expenses` | JSON: the Add Expense form | `201` and the saved expense with everyone's share |
+| `GET /groups/{id}/expenses` | nothing | every expense in the group, newest first |
+| `PUT /groups/{id}/expenses/{expense_id}` | JSON: the whole form again | `200` and the expense with new shares |
+| `DELETE /groups/{id}/expenses/{expense_id}` | nothing | `204`, which means "done, nothing to send back" |
+
+Any member can add and see expenses. Only the person who **added** an expense or the person who
+**paid** for it can edit or delete it.
+
+The form has one part that changes shape, `split`:
+
+```jsonc
+{
+  "description": "Canteen dinner",
+  "amount_paise": 30000,
+  "paid_by_id": 1,
+  "split": {"type": "equal", "user_ids": [1, 2, 3]}
+  // or    {"type": "exact",   "shares": [{"user_id": 1, "share_paise": 12000}, ...]}
+  // or    {"type": "percent", "shares": [{"user_id": 1, "percent_bp": 2500}, ...]}
+}
+```
+
+This is the day the earlier days meet. Adding an expense goes through all of them:
+
+```
+POST /groups/5/expenses
+   │
+   ├─ get_current_user       logged in?                        no ──▶ 401   (Day 2)
+   ├─ get_group_for_member   in group 5?                       no ──▶ 404   (Day 3)
+   ├─ ExpenseInput           is the form the right shape?      no ──▶ 422
+   └─ build_splits           do the numbers add up?            no ──▶ 422   (Day 4)
+                             is everyone named in the group?   no ──▶ 422
+        │
+        └──▶ one commit: the expense and all its splits
+```
+
+### Files
+
+| File | What it does |
+|---|---|
+| `app/routers/expenses.py` | The four endpoints. `build_splits` calls the split engine and checks that everyone is in the group; add and edit share it. `get_expense_to_change` finds the expense and checks permission; edit and delete share it. |
+| `app/schemas.py` | `ExpenseInput` (the form), the three split shapes, and `ExpenseOut` (the reply). |
+| `app/models.py` | New column `expense_splits.percent_bp`, and splits now always load in user id order. |
+| `app/deps.py` | `IdInUrl`, the "is this id possible?" rule from Day 3, given a name so that expense ids can use it too. |
+| `tests/test_expenses.py` | The endpoints from the outside: good forms, 21 bad ones, and everyone who shouldn't get in. |
+
+**Choosing between the three split shapes.** `Field(discriminator="type")` tells Pydantic to read
+`type` first and then check the data against only that shape. So `{"type": "exact", "user_ids": [1]}`
+gets one clear error ("shares is missing") and not a list of complaints from all three shapes.
+
+### Why it was designed this way
+
+**The server works out the shares, never the browser.** The frontend sends what was typed, and the API
+calculates. Anyone can send any request with a tool like `curl`, so a total that only the browser
+checked isn't checked at all.
+
+**Edit is `PUT` (send everything), not `PATCH` (send what changed).** Changing only the amount of an
+exact split would leave shares that no longer add up. With the whole form there is always enough to
+check, and the code for adding and editing is nearly the same.
+
+**`403` here, though Day 3 used `404`.** On Day 3 the answer had to hide whether a group exists.
+Here the person is a member and can already see the expense in the list, so there is nothing to hide
+and a clear reason is more useful. People outside the group still get `404`.
+
+**Why not let every member edit?** Then someone who owes money could delete the expense that says so.
+The payer is allowed as well as the adder because it is their money, even if a friend typed it in.
+
+**The order of SQL in an edit.** An edit throws away the old splits and saves new ones. SQLAlchemy
+normally sends `INSERT`s before `DELETE`s, so the new row for Aman would clash with his old one
+(`uq_split_expense_user` allows one per expense). `db.flush()` sends the `DELETE`s first. A flush is
+not a commit: it sends the SQL, but everything can still be undone. So if the server dies half-way,
+the old splits are still there.
+
+**Two people editing at once.** Aman and Riya press Save on the same expense together. Without
+protection, each request deletes the splits it can see and adds its own, and the expense can end up
+with one person's amount and both people's shares. `.with_for_update()` adds `FOR UPDATE` to the SQL,
+which **locks the row**: the second request waits until the first commits, then replaces it cleanly.
+Tested on a real PostgreSQL with six edits at once, 40 times over:
+
+| | Shares didn't add up to the amount | Requests that crashed |
+|---|---|---|
+| Without the lock | 37 of 40 expenses | 123 of 240 |
+| With the lock | 0 of 40 | 0 of 240 |
+
+**Why store the percentage too?** ₹10 split 33.33% / 66.67% is saved as 333 and 667 paise. Working
+backwards from those gives 33.3% and 66.7%, not what was typed, and the edit form would show the wrong
+numbers. Balances never read this column; `share_paise` alone decides who owes what.
+
+**Strict numbers.** Pydantic is normally helpful and turns `"100"`, `100.0` and even `true` into a
+whole number. For money we want to hear about it, so `strict=True` refuses all three. The largest
+amount is ₹1 crore, because PostgreSQL's `INTEGER` stops at about ₹2.1 crore and would crash.
+
+**The list takes the same number of queries at any length.** Loading the splits of each expense
+separately would be the N+1 problem from Day 3. `selectinload` fetches them all with one extra query:
+`... WHERE expense_id IN (1, 2, 3, ...)`. A test counts the queries with 1 expense and with 6.
+
+**Ids in the reply, not names.** The group screen already has its members from `GET /groups/{id}`, so
+repeating names in every split would be wasted data.
+
+**Times always carry their time zone.** SQLite forgets that our times are UTC. A browser would then
+read them as Indian time and be 5½ hours out. `as_utc` puts the label back.
+
+### How the tests build confidence
+
+Twelve lines were broken one at a time, as on Day 4. Eleven were caught. The twelfth, the check for
+the same person listed twice, was not: the test's numbers were wrong for another reason too, so it
+passed without that check. The test was fixed. Finding tests like that is what this exercise is for.
+
+### Known limits (be honest about these if asked)
+
+- **The lock isn't covered by the automatic tests.** They use SQLite, which ignores `FOR UPDATE`. It
+  was checked by hand on PostgreSQL, with the results above.
+- When two people edit at once, the last one to save wins, and the first isn't told. Sending
+  `updated_at` back with the form and refusing an old one would fix it.
+- There is no history: a deleted expense is gone. The activity feed is planned for Day 17.
+- The list sends every expense at once. That is fine for hundreds; thousands would need pages.
+
+### Try it
+
+This day adds a column to a table. If you have run the app before, delete `backend/hostelsplit.db`
+first, or adding an expense will fail, because the old table has no `percent_bp` column. (Day 7 adds
+migrations, which solve this properly.) Then on `/docs`: sign up, **Authorize**, create a group, and `POST` the form above with
+your own user id. Change one share of an exact split so that the total is wrong, and read the error.
+
+### Interview questions for Day 5
+1. **Why does editing lock the row, and what could go wrong without it?**
+   Two simultaneous edits could each delete the old splits and add their own, leaving shares that
+   don't add up to the amount. `SELECT ... FOR UPDATE` makes the second wait for the first.
+2. **What is the difference between `flush()` and `commit()`?**
+   `flush` sends the pending SQL but keeps the transaction open, so it can still be undone. `commit`
+   makes it permanent and visible to others. Edit flushes so the old splits go before the new arrive.
+3. **Why does changing someone else's expense give 403, but opening someone else's group give 404?**
+   A member can already see the expense, so `403` reveals nothing new. `403` on a group would tell an
+   outsider that it exists.
+4. **Why `PUT` and not `PATCH` for editing?**
+   The amount and the shares must agree, so they have to be checked together. `PUT` always sends both.
+5. **The frontend will check that shares add up. Why check again on the server?**
+   Requests don't have to come from our frontend. Checks in the browser are for convenience; checks on
+   the server are what actually protect the data.
