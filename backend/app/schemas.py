@@ -181,3 +181,23 @@ class ExpenseOut(BaseModel):
     created_by_id: int
     created_at: UtcDatetime
     updated_at: UtcDatetime
+
+
+class MemberBalance(BaseModel):
+    user_id: int
+    net_paise: int  # positive: gets money back. Negative: owes money.
+
+
+class DebtOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    from_user_id: int
+    to_user_id: int
+    amount_paise: int
+
+
+class BalancesOut(BaseModel):
+    """The balances screen: one net number per member, and the debts behind those numbers."""
+
+    members: list[MemberBalance]
+    debts: list[DebtOut]

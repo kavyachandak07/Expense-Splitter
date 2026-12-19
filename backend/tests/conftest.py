@@ -77,3 +77,13 @@ def sign_up(client):
         return {"Authorization": f"Bearer {create_access_token(response.json()['id'])}"}
 
     return _sign_up
+
+
+@pytest.fixture()
+def people(client, sign_up):
+    """Aman, Riya and Karan share group 1. Dev has an account but is not in the group."""
+    headers = {name: sign_up(name) for name in ("Aman", "Riya", "Karan", "Dev")}
+    client.post("/groups", json={"name": "Room 214"}, headers=headers["Aman"])
+    for email in ("riya@iitr.ac.in", "karan@iitr.ac.in"):
+        client.post("/groups/1/members", json={"email": email}, headers=headers["Aman"])
+    return headers

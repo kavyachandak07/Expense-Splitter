@@ -5,58 +5,23 @@ from sqlalchemy import event, func, select
 
 from app.models import Expense, ExpenseSplit
 from app.schemas import MAX_AMOUNT_PAISE
-
-# Accounts are created in this order, so these are their ids.
-AMAN, RIYA, KARAN = 1, 2, 3
-OUTSIDER = 4
-
-EVERYONE = {"type": "equal", "user_ids": [AMAN, RIYA, KARAN]}
-
-
-@pytest.fixture()
-def people(client, sign_up):
-    """Aman, Riya and Karan share group 1. Dev has an account but is not in the group."""
-    headers = {name: sign_up(name) for name in ("Aman", "Riya", "Karan", "Dev")}
-    client.post("/groups", json={"name": "Room 214"}, headers=headers["Aman"])
-    for email in ("riya@iitr.ac.in", "karan@iitr.ac.in"):
-        client.post("/groups/1/members", json={"email": email}, headers=headers["Aman"])
-    return headers
-
-
-def expense_form(**changes):
-    """A valid form: Aman paid ₹300 for dinner, split equally. Change any field by name."""
-    form = {
-        "description": "Canteen dinner",
-        "amount_paise": 30000,
-        "paid_by_id": AMAN,
-        "split": EVERYONE,
-    }
-    return form | changes
-
-
-def exact(**shares):
-    return {"type": "exact", "shares": [share(n, share_paise=v) for n, v in shares.items()]}
-
-
-def percent(**shares):
-    return {"type": "percent", "shares": [share(n, percent_bp=v) for n, v in shares.items()]}
-
-
-def share(name, **value):
-    return {"user_id": {"aman": AMAN, "riya": RIYA, "karan": KARAN}[name], **value}
-
-
-def add(client, headers, **changes):
-    return client.post("/groups/1/expenses", json=expense_form(**changes), headers=headers)
+from tests.expense_helpers import (
+    AMAN,
+    KARAN,
+    OUTSIDER,
+    RIYA,
+    add,
+    exact,
+    expense_form,
+    percent,
+    share,
+    shares_in,
+)
 
 
 def edit(client, headers, expense_id=1, **changes):
     url = f"/groups/1/expenses/{expense_id}"
     return client.put(url, json=expense_form(**changes), headers=headers)
-
-
-def shares_in(expense):
-    return {split["user_id"]: split["share_paise"] for split in expense["splits"]}
 
 
 def count_rows(db, model):
