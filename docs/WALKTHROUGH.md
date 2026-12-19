@@ -541,8 +541,8 @@ passed without that check. The test was fixed. Finding tests like that is what t
 
 ### Known limits (be honest about these if asked)
 
-- **The lock isn't covered by the automatic tests.** They use SQLite, which ignores `FOR UPDATE`. It
-  was checked by hand on PostgreSQL, with the results above.
+- SQLite ignores `FOR UPDATE`, so the test for the lock only runs on PostgreSQL. Since Day 7, GitHub
+  Actions does that on every push.
 - When two people edit at once, the last one to save wins, and the first isn't told. Sending
   `updated_at` back with the form and refusing an old one would fix it.
 - There is no history: a deleted expense is gone. The activity feed is planned for Day 17.
@@ -550,9 +550,7 @@ passed without that check. The test was fixed. Finding tests like that is what t
 
 ### Try it
 
-This day adds a column to a table. If you have run the app before, delete `backend/hostelsplit.db`
-first, or adding an expense will fail, because the old table has no `percent_bp` column. (Day 7 adds
-migrations, which solve this properly.) Then on `/docs`: sign up, **Authorize**, create a group, and `POST` the form above with
+On `/docs`: sign up, **Authorize**, create a group, and `POST` the form above with
 your own user id. Change one share of an exact split so that the total is wrong, and read the error.
 
 ### Interview questions for Day 5
@@ -693,3 +691,144 @@ so a mistake in either shows up.
 5. **What is the time complexity of `who_owes_whom`?**
    With p entries in `paid_for`, O(p log p): one pass, with a dictionary lookup each, then a sort. For
    n people p is at most n².
+
+---
+
+## Day 7 — Migrations, PostgreSQL and demo data
+
+### What was built
+
+| Command (from `backend/`) | What it does |
+|---|---|
+| `alembic upgrade head` | Creates the tables, or brings an existing database up to date |
+| `python -m app.seed` | Adds four demo people, two groups and seven expenses |
+| `TEST_DATABASE_URL=... pytest` | Runs the same tests on a real PostgreSQL |
+
+### The problem migrations solve
+
+Until today the app called `create_all()` at startup. That creates tables that are *missing*, and never
+touches one that exists. So on Day 5, when `expense_splits` got a new column, the only way forward was
+to delete the database. On a laptop that is fine. With real expenses in it, it is not.
+
+A **migration** is a small file that says how to get from one version of the tables to the next. They
+run in order, each one once:
+
+```
+empty database ──0001──▶ the tables of today ──0002──▶ with settlements (Day 9) ──▶ ...
+```
+
+Alembic keeps one tiny table of its own, `alembic_version`, holding the id of the last migration that
+ran. `upgrade head` reads it and runs only what comes after.
+
+### Files
+
+| File | What it does |
+|---|---|
+| `alembic.ini` | Tells Alembic where the migrations are. |
+| `migrations/env.py` | Runs on every `alembic` command. Connects to the database and says which models to compare with. |
+| `migrations/versions/0001_create_tables.py` | The first migration. `upgrade()` creates the five tables and `downgrade()` removes them. |
+| `migrations/script.py.mako` | The template that new migration files are made from. |
+| `app/seed.py` | The demo data. |
+| `app/db.py` | Names for all constraints, and the PostgreSQL connection settings. |
+| `app/config.py` | Accepts a PostgreSQL URL in any of the usual spellings. |
+| `app/main.py` | Shorter: it no longer creates tables. |
+| `.github/workflows/backend.yml` | Starts a PostgreSQL and runs the tests on both databases. |
+| `tests/test_migrations.py` | Checks that the migrations and the models agree. |
+
+**Adding a migration later:** change `models.py`, run
+`alembic revision --autogenerate -m "add settlements"`, **read the file it wrote**, then
+`alembic upgrade head`. Alembic compares the models with the database and writes the difference. It is
+a draft: it can't tell renaming a column from deleting one and adding another, and that loses data.
+
+### Why it was designed this way
+
+**The app doesn't migrate itself at startup.** Two copies of the server starting together would both
+try. It is a separate step, run once before the new version starts.
+
+**Two descriptions of the tables, and a test that they match.** The models describe the tables for
+Python; the migrations build them in real databases. If someone edits one and forgets the other, the
+tests would pass while production breaks. `test_migrations_build_exactly_what_the_models_describe`
+builds a database from the migrations, compares it with the models and expects no difference. Alembic's
+comparison skips `CHECK` constraints, so a second test covers those.
+
+**Every constraint has a name we chose.** To change or drop a constraint, a migration has to name it.
+PostgreSQL would invent names and SQLite gives none. `NAMING_CONVENTION` in `db.py` is a pattern:
+the foreign key of `expenses.group_id` is always `fk_expenses_group_id`.
+
+**The database URL is fixed up in one place.** Supabase shows `postgresql://...`. SQLAlchemy reads that
+as "use the old `psycopg2` driver", which isn't installed; ours is `psycopg` 3. `config.py` rewrites the
+beginning, so the URL can be pasted exactly as it is shown.
+
+**No prepared statements.** To save time, `psycopg` asks the server to remember ("prepare") a query it
+sees often. Supabase can put a **connection pooler** in between, which may send the next transaction to
+another server process, where nothing was remembered, and the query fails. `prepare_threshold=None`
+switches this off.
+
+**The seed goes through the real form.** It builds an `ExpenseInput` and calls the same `build_splits` as
+the API, so demo data can't break a rule that real data must follow. Everything is saved by one commit:
+all of it or none.
+
+**The seed is careful.** It does nothing if the demo people exist, so running it twice is safe. It
+refuses when `ENVIRONMENT=production`, because the demo password is in this public repository. The
+addresses end in `example.com`, which is reserved for examples, so they can't belong to anyone.
+
+**Tests can run on PostgreSQL.** SQLite is quick but forgives a lot: Days 3 and 5 both found problems that
+only PostgreSQL shows. The same tests now run on both. Each one starts by emptying the database, so
+`conftest.py` first checks that its name ends in `_test`. It must never be possible to empty the real
+one by pasting the wrong URL. The row lock from Day 5 finally has an automatic test too: take the lock
+away and it fails.
+
+### A bug worth remembering
+
+All the tests passed, but running `alembic upgrade head` twice by hand on SQLite crashed with
+*"table users already exists"*. The cause was one line in `env.py`:
+
+1. SQLite needs `PRAGMA foreign_keys=OFF` before a migration. It changes a table by copying it and
+   dropping the original, and with foreign keys on, that drop deletes the rows of other tables as well.
+   (Tried on the demo data: changing `groups` emptied the expenses.)
+2. Running that line quietly opened a transaction.
+3. Alembic saw an open transaction, took it for ours, and left the commit to us. Nobody committed.
+4. The tables stayed, but the note "0001 has run" was lost. So the next run started from the beginning.
+
+The tests missed it because they looked through the *same connection*, which can see its own
+uncommitted work. The new test opens a second connection, as a second command would. The fix is one
+`connection.commit()`.
+
+### Known limits (be honest about these if asked)
+
+- If you forget `alembic upgrade head`, requests fail with "no such table". On Render it will be part
+  of the start command (Day 20).
+- `downgrade()` on the first migration deletes everything. It exists for development; in production the
+  way to undo a mistake is usually a new migration that goes forward.
+
+### Try it
+
+Delete `backend/hostelsplit.db` one last time, because the old one was made without migrations. Then:
+
+```bash
+cd backend
+pip install -r requirements-dev.txt   # Alembic is new
+alembic upgrade head
+python -m app.seed
+uvicorn app.main:app --reload
+```
+
+On `/docs`, **Authorize** as `aman@example.com` with `hostel-demo` and open `GET /groups/1/balances`.
+
+### Interview questions for Day 7
+1. **What is a migration, and why isn't `create_all()` enough?**
+   A versioned step that changes the tables of an existing database. `create_all()` only creates
+   missing tables; it can't add a column to one that is there.
+2. **How does Alembic know which migrations to run?**
+   Each file names the one before it, which makes a chain. The `alembic_version` table holds the id of
+   the last one that ran, and `upgrade head` runs the rest in order.
+3. **Can you trust `--autogenerate`?**
+   As a first draft. It misses `CHECK` constraints and sees a renamed column as one dropped and one
+   added. So read it, and have a test that compares the result with the models.
+4. **What is a connection pooler, and why did it affect our settings?**
+   It sits in front of PostgreSQL and shares a few real connections among many clients. One client's
+   transactions can land on different connections, so anything remembered on a connection, like a
+   prepared statement, can't be relied on.
+5. **Why run the tests on both SQLite and PostgreSQL?**
+   SQLite needs no setup and gives an answer in seconds while coding. PostgreSQL is what production
+   uses, and it is stricter: number sizes, null characters in text and row locks only show up there.

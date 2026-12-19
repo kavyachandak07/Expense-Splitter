@@ -32,25 +32,33 @@ cd backend
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements-dev.txt
 cp .env.example .env
+alembic upgrade head        # create the tables (run it again after every pull)
+python -m app.seed          # optional: demo users, groups and expenses
 uvicorn app.main:app --reload
 ```
 
 Open http://localhost:8000/docs for the interactive API docs.
 
-Create an account with `POST /auth/signup`, then click **Authorize** (your email goes in the
-`username` field) to call the endpoints that need a login.
+Click **Authorize** and log in as `aman@example.com` with the password `hostel-demo` (your email goes
+in the `username` field), or create your own account with `POST /auth/signup`.
 
 In production, set `ENVIRONMENT=production` and a `JWT_SECRET`; the API refuses to start without it.
 See [`.env.example`](backend/.env.example) for every setting.
 
-Tables are created on startup but never altered. If you pull a change to `models.py`, delete
-`backend/hostelsplit.db` to start fresh (proper migrations arrive on Day 7).
+To use PostgreSQL instead of a local SQLite file, put its URL in `DATABASE_URL`.
+
+If you ran the app before migrations were added, delete `backend/hostelsplit.db` once. After that,
+`alembic upgrade head` brings an existing database up to date without losing anything.
 
 Run the tests:
 
 ```bash
-cd backend && pytest -q
+cd backend && pytest -q                  # on SQLite, no setup needed
+TEST_DATABASE_URL=postgresql://USER:PASSWORD@localhost:5432/hostelsplit_test pytest -q   # on PostgreSQL
 ```
+
+The second command **empties that database** before every test, so it only accepts one whose name ends
+in `_test`. GitHub Actions runs both on every push.
 
 ## Project structure
 
@@ -65,9 +73,11 @@ backend/
     security.py  # password hashing and login tokens
     splits.py    # split engine: equal, exact and percentage shares
     balances.py  # balance maths: net balances and who owes whom
+    seed.py      # demo data for development
     deps.py      # shared dependencies: DB session, logged-in user, group membership check
     routers/     # API endpoints, one file per feature (auth, groups, expenses, balances)
-  tests/         # pytest suite (in-memory SQLite)
+  migrations/    # Alembic: how the tables are created and changed, step by step
+  tests/         # pytest suite (in-memory SQLite, or PostgreSQL)
 docs/
   ROADMAP.md     # day-by-day build plan
   WALKTHROUGH.md # design notes and code walkthrough
