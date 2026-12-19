@@ -25,3 +25,63 @@ A full-stack web app for splitting shared expenses in IIT-R hostel life—a clea
 - Deployed web app with user accounts, groups, and equal/exact/percentage splits
 - Working Settle-Up flow that minimizes payments and records settlements
 - Clean GitHub repository with `README.md`, short project notes (tools used, what broke, what you learned), and a 2-minute demo video
+
+## Development Plan
+
+### Project Understanding
+
+The Expense Splitter is a full-stack web application designed to simplify the management of shared expenses among friends, hostel roommates, and groups travelling together.
+
+The application will allow users to create groups, add expenses, divide costs using different splitting methods, track individual balances, and settle outstanding debts with the minimum possible number of transactions.
+
+### Proposed Tech Stack
+
+- **Frontend:** React.js (JavaScript)
+- **Backend:** Node.js and Express.js
+- **Database:** MySQL
+- **Version Control:** Git and GitHub
+
+The technology stack may be adjusted if required during development.
+
+### Proposed Implementation Approach
+
+The application will be developed incrementally, focusing on core functionality before adding optional features.
+
+The main components will include:
+
+1. **User Authentication:** Registration and login functionality for users.
+2. **Group Management:** Creating groups and managing group members.
+3. **Expense Management:** Adding, editing, deleting, and viewing group expenses.
+4. **Expense Splitting:** Supporting equal, exact-amount, and percentage-based expense splitting.
+5. **Balance Calculation:** Maintaining individual balances based on expenses paid and amounts owed.
+6. **Settle-Up System:** Implementing an algorithm to minimize the number of transactions required to settle group debts.
+
+All monetary values will be stored in integer paise to avoid floating-point rounding errors.
+
+### 4-Week Development Roadmap
+
+**Week 1 – Web and Database Basics**
+- Set up the frontend, backend, and database environment.
+- Design the core database tables: `users`, `groups`, `expenses`, and `splits`.
+- Implement basic user registration and login.
+- Develop group creation and member management functionality.
+
+**Week 2 – Expense Tracking (Core MVP)**
+- Implement the Add Expense functionality.
+- Support equal, exact-amount, and percentage-based splits.
+- Store expense details and individual shares in the database.
+- Develop group expense history.
+- Implement expense editing and deletion.
+
+**Week 3 – Settle-Up Algorithm and UI**
+- Implement the balance calculation system.
+- Develop a greedy Settle-Up algorithm to minimize the number of transactions.
+- Add a Record Settlement feature to track completed payments.
+- Build a clean, responsive, and mobile-friendly user interface.
+
+**Week 4 – Testing, Deployment, and Documentation**
+- Test the application with real-world hostel and group expense scenarios.
+- Handle edge cases involving rounding, unequal splits, and settlements.
+- Fix bugs and improve application performance.
+- Deploy the application.
+- Update project documentation and prepare a short demonstration.
