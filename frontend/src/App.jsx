@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import GroupDetail from "./GroupDetail"; // <-- NEW (1)
 
 function App() {
   const [isLoginMode, setIsLoginMode] = useState(true);
@@ -12,6 +13,7 @@ function App() {
   const [groups, setGroups] = useState([]);
   const [groupName, setGroupName] = useState("");
   const [groupError, setGroupError] = useState("");
+  const [selectedGroup, setSelectedGroup] = useState(null); // <-- NEW (2)
 
   // Fetch the logged-in user's groups whenever `user` changes
   useEffect(() => {
@@ -85,7 +87,6 @@ function App() {
         return;
       }
 
-      // Add the new group to the top of the list immediately
       setGroups((prevGroups) => [data.group, ...prevGroups]);
       setGroupName("");
     } catch {
@@ -95,12 +96,24 @@ function App() {
 
   function handleLogout() {
     setUser(null);
+    setSelectedGroup(null); // <-- NEW (3)
     setError("");
     setGroupError("");
   }
 
   // View 1: Shown when a user is logged in
   if (user) {
+    // <-- NEW (4a): Show GroupDetail when a group is selected
+    if (selectedGroup) {
+      return (
+        <GroupDetail
+          group={selectedGroup}
+          user={user}
+          onBack={() => setSelectedGroup(null)}
+        />
+      );
+    }
+
     return (
       <div style={{ padding: "40px", fontFamily: "sans-serif", maxWidth: "550px", margin: "0 auto" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "16px" }}>
@@ -141,16 +154,22 @@ function App() {
         ) : (
           <ul style={{ listStyle: "none", padding: 0, display: "flex", flexDirection: "column", gap: "10px" }}>
             {groups.map((group) => (
+              // <-- NEW (4b): Clickable group card
               <li
                 key={group.id}
+                onClick={() => setSelectedGroup(group)}
                 style={{
                   padding: "14px 16px",
                   backgroundColor: "#22242d",
                   borderRadius: "8px",
                   border: "1px solid #2e303a",
+                  cursor: "pointer",
+                  display: "flex",
+                  justifyContent: "space-between",
                 }}
               >
                 <strong>{group.name}</strong>
+                <span style={{ color: "#9ca3af" }}>Open →</span>
               </li>
             ))}
           </ul>
