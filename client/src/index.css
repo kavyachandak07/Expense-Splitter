@@ -1,0 +1,21 @@
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: Arial, sans-serif;
+  min-width: 320px;
+  min-height: 100vh;
+  background-color: #f5f6fa;
+}
+
+#root {
+  width: 100%;
+  min-height: 100vh;
+}
+html {
+  scroll-behavior: smooth;
+}

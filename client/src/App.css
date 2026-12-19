@@ -1,0 +1,158 @@
+
+@import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&display=swap');
+.navbar {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 20px 6%;
+  background-color: white;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.navbar h2 {
+  color: #6c4ce4;
+}
+
+.nav-links {
+  display: flex;
+  gap: 30px;
+}
+
+.nav-links a {
+  text-decoration: none;
+  color: #333;
+  font-weight: 500;
+}
+
+.nav-buttons {
+  display: flex;
+  gap: 12px;
+}
+
+.nav-buttons button {
+  padding: 10px 20px;
+}
+
+.login-btn {
+  background-color: white;
+  color: #6c4ce4;
+  border: 1px solid #6c4ce4;
+}
+
+.signup-btn {
+  background-color: #6c4ce4;
+  color: white;
+}
+
+
+/* ------------------------------
+   HERO SECTION
+-------------------------------- */
+
+.hero-section {
+  min-height: 80vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  padding: 60px 20px;
+}
+
+.tagline {
+  font-family: 'Baloo 2', cursive;
+  font-size: clamp(26px, 3.5vw, 38px);
+  font-weight: 800;
+  color: #6c4ce4;
+  letter-spacing: 0.5px;
+  margin-bottom: 25px;
+}
+
+.hero-section h1 {
+  font-size: clamp(42px, 6vw, 68px);
+  line-height: 1.1;
+  color: #242424;
+  margin-bottom: 22px;
+}
+
+.hero-description {
+  max-width: 580px;
+  font-size: 18px;
+  line-height: 1.7;
+  color: #666;
+  margin-bottom: 28px;
+}
+
+.hero-button {
+  background-color: #6c4ce4;
+  color: white;
+  font-size: 17px;
+  font-weight: bold;
+  padding: 16px 30px;
+  border: none;
+  border-radius: 9px;
+  cursor: pointer;
+}
+
+.hero-button:hover {
+  background-color: #5638c5;
+}
+
+.hero-note {
+  margin-top: 20px;
+  color: #888;
+  font-size: 14px;
+}
+/* FEATURES SECTION */
+
+.features {
+  padding: 80px 8%;
+  text-align: center;
+  background-color: white;
+}
+
+.features h2 {
+  font-size: clamp(28px, 4vw, 40px);
+  color: #242424;
+  margin-bottom: 15px;
+}
+
+.features-subtitle {
+  color: #666;
+  font-size: 17px;
+  margin-bottom: 45px;
+}
+
+.feature-cards {
+  display: flex;
+  justify-content: center;
+  gap: 25px;
+  flex-wrap: wrap;
+}
+
+.feature-card {
+  flex: 1;
+  min-width: 220px;
+  max-width: 330px;
+  padding: 35px 25px;
+  background-color: #f8f7ff;
+  border-radius: 15px;
+  text-align: left;
+  transition: transform 0.3s ease;
+}
+
+.feature-card:hover {
+  transform: translateY(-8px);
+}
+
+.feature-card h3 {
+  font-size: 22px;
+  color: #6c4ce4;
+  margin-bottom: 15px;
+}
+
+.feature-card p {
+  color: #666;
+  line-height: 1.6;
+}
