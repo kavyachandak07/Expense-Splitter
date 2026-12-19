@@ -1,29 +1,18 @@
 """FastAPI application entry point.
 
-Run locally:  uvicorn app.main:app --reload   (from the backend/ folder)
+Run locally:  alembic upgrade head            (from the backend/ folder; makes the tables)
+              uvicorn app.main:app --reload
 API docs:     http://localhost:8000/docs
 """
-
-from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app import models  # noqa: F401  (registers the models on Base.metadata)
 from app.config import get_settings
-from app.db import Base, engine
 from app.routers import auth, balances, expenses, groups
 
-
-@asynccontextmanager
-async def lifespan(_app: FastAPI):
-    # Until Alembic migrations are added (Day 7), create tables on startup.
-    Base.metadata.create_all(bind=engine)
-    yield
-
-
 settings = get_settings()
-app = FastAPI(title=settings.app_name, version="0.1.0", lifespan=lifespan)
+app = FastAPI(title=settings.app_name, version="0.1.0")
 
 app.add_middleware(
     CORSMiddleware,

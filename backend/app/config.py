@@ -4,7 +4,7 @@ import secrets
 from functools import lru_cache
 from typing import Self
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -27,6 +27,16 @@ class Settings(BaseSettings):
 
     # bcrypt work factor: each +1 doubles the time needed to hash (and to guess) a password.
     bcrypt_rounds: int = Field(default=12, ge=4, le=16)
+
+    @field_validator("database_url")
+    @classmethod
+    def _name_the_postgres_driver(cls, url: str) -> str:
+        # Supabase and Render hand out "postgresql://..." or "postgres://...". SQLAlchemy reads the
+        # first as "use the old psycopg2 driver" and refuses the second. We install psycopg 3.
+        for prefix in ("postgresql://", "postgres://"):
+            if url.startswith(prefix):
+                return "postgresql+psycopg://" + url.removeprefix(prefix)
+        return url
 
     @model_validator(mode="after")
     def _require_jwt_secret_in_production(self) -> Self:

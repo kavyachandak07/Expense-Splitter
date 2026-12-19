@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
 import pytest
@@ -5,6 +6,7 @@ from sqlalchemy import event, func, select
 
 from app.models import Expense, ExpenseSplit
 from app.schemas import MAX_AMOUNT_PAISE
+from tests.conftest import needs_postgres
 from tests.expense_helpers import (
     AMAN,
     KARAN,
@@ -216,6 +218,22 @@ def test_bad_edit_leaves_the_expense_as_it_was(client, people, changes):
     before = client.get("/groups/1/expenses", headers=people["Aman"]).json()
     assert edit(client, people["Aman"], description="Oops", **changes).status_code == 422
     assert client.get("/groups/1/expenses", headers=people["Aman"]).json() == before
+
+
+@needs_postgres
+def test_simultaneous_edits_never_mix_their_splits(client, people):
+    """Six people press Save at the same moment. Without the row lock, most rounds fail."""
+    add(client, people["Aman"])
+    forms = [
+        {"amount_paise": 100 * n, "split": exact(aman=40 * n, riya=60 * n)} for n in range(1, 7)
+    ]
+    for _ in range(5):
+        with ThreadPoolExecutor(len(forms)) as pool:
+            answers = list(pool.map(lambda form: edit(client, people["Aman"], **form), forms))
+        assert [answer.status_code for answer in answers] == [200] * len(forms)
+
+        [saved] = client.get("/groups/1/expenses", headers=people["Aman"]).json()
+        assert sum(shares_in(saved).values()) == saved["amount_paise"]
 
 
 # --- Deleting -------------------------------------------------------------------------------

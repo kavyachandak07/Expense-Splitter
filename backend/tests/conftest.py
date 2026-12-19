@@ -1,4 +1,8 @@
-"""Shared test fixtures: a fresh in-memory SQLite database for every test."""
+"""Shared test fixtures: a fresh, empty database for every test.
+
+Normally that is SQLite in memory, which is fast and needs no setup. To run the same tests on a real
+PostgreSQL, point TEST_DATABASE_URL at an empty database whose name ends in "_test".
+"""
 
 import os
 
@@ -7,17 +11,22 @@ os.environ.setdefault("BCRYPT_ROUNDS", "4")  # the cheapest setting, so tests st
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, event
+from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.db import Base, get_db
+from app.config import Settings
+from app.db import Base, get_db, make_engine
 from app.main import app
 from app.security import create_access_token
 
+TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
 
-@pytest.fixture()
-def engine():
+# For tests about things SQLite does not have, such as row locks.
+needs_postgres = pytest.mark.skipif(not TEST_DATABASE_URL, reason="needs TEST_DATABASE_URL")
+
+
+def make_sqlite_engine() -> Engine:
     # StaticPool keeps one connection, so the in-memory database survives across sessions.
     eng = create_engine(
         "sqlite:///:memory:",
@@ -29,10 +38,33 @@ def engine():
     def _fk_on(dbapi_connection, _record):
         dbapi_connection.execute("PRAGMA foreign_keys=ON")
 
-    Base.metadata.create_all(bind=eng)
+    return eng
+
+
+def make_postgres_engine(url: str) -> Engine:
+    eng = make_engine(Settings(database_url=url).database_url)
+    # The next lines delete everything in the database, so be certain that it is the right one.
+    if not eng.url.database.endswith("_test"):
+        pytest.exit('TEST_DATABASE_URL must name a database that ends in "_test"', returncode=1)
+    with eng.begin() as connection:
+        connection.exec_driver_sql("DROP SCHEMA public CASCADE")
+        connection.exec_driver_sql("CREATE SCHEMA public")
+    return eng
+
+
+@pytest.fixture()
+def empty_engine():
+    """A database without any tables."""
+    eng = make_postgres_engine(TEST_DATABASE_URL) if TEST_DATABASE_URL else make_sqlite_engine()
     yield eng
-    Base.metadata.drop_all(bind=eng)
     eng.dispose()
+
+
+@pytest.fixture()
+def engine(empty_engine):
+    """A database with all the tables and no rows."""
+    Base.metadata.create_all(bind=empty_engine)
+    return empty_engine
 
 
 @pytest.fixture()
