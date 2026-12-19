@@ -30,7 +30,7 @@ Status legend: `[x]` done · `[ ]` pending
 - [x] **Day 3 (16 Dec):** Groups API — create group, list my groups, add member by email, membership checks, tests
 - [x] **Day 4 (17 Dec):** Split engine (pure functions): equal / exact / percentage splits with paise rounding rules, thorough unit tests
 - [x] **Day 5 (18 Dec):** Expenses API — add / list / edit / delete expense using the split engine, tests
-- [ ] **Day 6 (19 Dec):** Balances — per-group net balance per member, "who owes whom" endpoint, tests
+- [x] **Day 6 (19 Dec):** Balances — per-group net balance per member, "who owes whom" endpoint, tests
 - [ ] **Day 7 (19 Dec):** Alembic migrations + PostgreSQL config; seed script with demo hostel data
 
 ### Week 2 — Settle-up + Frontend

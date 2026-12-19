@@ -12,11 +12,10 @@ Log who paid, split it equally, by exact amounts or by percentage, see live bala
 - Groups: create one, list yours, add members by email; only members can see a group
 - Expenses: add, list, edit and delete, split equally, by exact amounts or by percentage. Shares always add
   up to the paisa, and only the person who added an expense or paid for it can change it
+- Balances: what each member is owed or owes, and who owes whom, worked out live from the expenses
 
 ## Features (planned)
 
-- Equal / exact / percentage splits, stored in integer **paise** so balances always sum to zero
-- Live "who owes whom" balances
 - Settle-Up: greedy debt simplification (e.g. 6 messy debts → 2–3 transfers)
 - UPI payment links for each transfer
 - Snap a canteen bill → AI pre-fills the expense
@@ -65,8 +64,9 @@ backend/
     schemas.py   # request and response shapes
     security.py  # password hashing and login tokens
     splits.py    # split engine: equal, exact and percentage shares
+    balances.py  # balance maths: net balances and who owes whom
     deps.py      # shared dependencies: DB session, logged-in user, group membership check
-    routers/     # API endpoints, one file per feature (auth.py, groups.py, expenses.py)
+    routers/     # API endpoints, one file per feature (auth, groups, expenses, balances)
   tests/         # pytest suite (in-memory SQLite)
 docs/
   ROADMAP.md     # day-by-day build plan

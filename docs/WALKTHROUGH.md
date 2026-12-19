@@ -570,3 +570,126 @@ your own user id. Change one share of an exact split so that the total is wrong,
 5. **The frontend will check that shares add up. Why check again on the server?**
    Requests don't have to come from our frontend. Checks in the browser are for convenience; checks on
    the server are what actually protect the data.
+
+---
+
+## Day 6 — Balances: who owes whom
+
+### What was built
+
+| Endpoint | Input | Output |
+|---|---|---|
+| `GET /groups/{id}/balances` | nothing | every member's net balance, and the list of debts between people |
+
+```jsonc
+{
+  "members": [
+    {"user_id": 1, "net_paise": 17000},    // positive: gets ₹170 back
+    {"user_id": 2, "net_paise": -7000},    // negative: owes ₹70
+    {"user_id": 3, "net_paise": -10000}
+  ],
+  "debts": [
+    {"from_user_id": 2, "to_user_id": 1, "amount_paise": 7000},
+    {"from_user_id": 3, "to_user_id": 1, "amount_paise": 10000}
+  ]
+}
+```
+
+The two lists answer different questions. `members` answers "how am I doing in this group overall?"
+`debts` answers "and who exactly is that with?"
+
+### Files
+
+| File | What it does |
+|---|---|
+| `app/balances.py` | The maths, as two pure functions: `net_balances` and `who_owes_whom`. |
+| `app/routers/balances.py` | The endpoint. `load_paid_for` runs the SQL, then the two functions do the rest. |
+| `app/schemas.py` | The reply: `MemberBalance`, `DebtOut`, and `BalancesOut`, which holds both lists. |
+| `tests/test_balances.py` | The maths on plain numbers first, then the endpoint. |
+| `tests/expense_helpers.py` | `add(...)`, `exact(...)` and friends, moved out of `test_expenses.py` so both files can use them. The `people` fixture moved to `conftest.py` for the same reason. |
+
+### How it works, with the numbers above
+
+Aman paid ₹300 for all three. Riya paid ₹60 for herself and Aman.
+
+**Step 1: the database adds up the splits** by who paid and whose share it was:
+
+```sql
+SELECT expenses.paid_by_id, expense_splits.user_id, sum(expense_splits.share_paise)
+FROM expenses JOIN expense_splits ON expense_splits.expense_id = expenses.id
+WHERE expenses.group_id = :group
+GROUP BY expenses.paid_by_id, expense_splits.user_id
+```
+
+The result is a small table called `paid_for`. Read a row as "Aman has paid ₹100 of Riya's share":
+
+| Paid by | for Aman | for Riya | for Karan |
+|---|---|---|---|
+| Aman | 100 | 100 | 100 |
+| Riya | 30 | 30 | 0 |
+
+**Step 2: net balances.** For each cell, the payer goes up and the person goes down by that amount.
+Aman: up 300, down 100 and 30, which is **+170**. Riya: up 60, down 100 and 30, which is **−70**.
+Karan: down 100, which is **−100**. Total: 0.
+
+**Step 3: debts.** Take a pair of people and compare the two cells that face each other. Aman paid 100
+for Riya and Riya paid 30 for Aman, so Riya owes Aman **70**. One arrow per pair, never two.
+
+### Why it was designed this way
+
+**The sum is zero by construction.** Every amount is added to one person and subtracted from another,
+so the total cannot move away from zero. That needs whole numbers (Day 1) and shares that add up
+exactly (Day 4). With floats it would only be nearly true.
+
+**Balances are worked out, not stored.** A `balance` column on each member would be faster to read, but
+every add, edit and delete would have to update it correctly, and one bug would leave it wrong for
+good. Calculated from the expenses, it can't disagree with them. Day 14 adds a Redis cache for speed,
+and a cache can always be thrown away and worked out again.
+
+**The database does the adding.** Loading every expense into Python to sum them would move thousands
+of rows over the network. `GROUP BY` sends back at most one row per pair of people: 5 friends means 25
+rows at most, after 10 expenses or after 10,000. A test checks that the number of queries stays the
+same too.
+
+**The payer's own share needs no special case.** Aman's ₹100 for himself is added to him and
+subtracted from him. In `who_owes_whom` the cell facing (Aman, Aman) is itself, so it cancels too. The
+first version had an extra `if` for this. Deleting it on purpose broke no test, which showed that it
+did nothing, so it was removed.
+
+**Debts follow the real expenses; they are not shortened.** If Karan owes Riya ₹100 and Riya owes Aman
+₹100, both are listed, though one payment from Karan to Aman would settle everything. Day 8's
+Settle-Up plan does that shortening. This list stays as it is, because people want to see *why* they
+owe something, and Karan may never have shared a meal with Aman.
+
+**Expenses are read before members.** Suppose Dev joins, and is put in an expense, between our two
+queries. Reading members first would give a list without Dev and then an expense with him: a crash
+(`KeyError`). In this order, anyone who appears in an expense is certain to be in the member list.
+
+### How the tests build confidence
+
+1000 random ledgers are checked for two things: the balances sum to zero, and **if everyone paid
+exactly the debts listed, everyone would end at zero**. The second one ties the two functions together,
+so a mistake in either shows up.
+
+### Known limits (be honest about these if asked)
+
+- Recording a real payment isn't possible yet, so a debt only disappears if the expense is changed.
+  That is Day 9.
+- Every request calculates again. For a hostel group this takes milliseconds; Day 14 adds the cache.
+
+### Interview questions for Day 6
+1. **Why do the balances always add up to exactly zero?**
+   Each paisa is added to the payer and subtracted from the person it was for. The shares add up to the
+   expense exactly, and whole numbers have no rounding error.
+2. **What is the difference between a net balance and a debt here?**
+   A net balance is one number per person against the whole group. A debt is between two people. Riya
+   can have a net balance of zero and still owe Aman, if Karan owes her the same amount.
+3. **Why not store each person's balance in a column?**
+   It would be a second copy of the truth that every write must keep correct. Calculating it means it
+   can't go wrong. If reading gets slow, a cache is safer, because it can be deleted and rebuilt.
+4. **What does `GROUP BY paid_by_id, user_id` do?**
+   It puts splits with the same payer and the same person into one pile, and `sum` adds up each pile.
+   The result has one row per pair, however many expenses there are.
+5. **What is the time complexity of `who_owes_whom`?**
+   With p entries in `paid_for`, O(p log p): one pass, with a dictionary lookup each, then a sort. For
+   n people p is at most n².
