@@ -1,7 +1,7 @@
 
 import sqlite3
 import secrets
-import hmac
+
 from typing import Optional
 
 from fastapi import Depends, FastAPI, Header, HTTPException
@@ -66,6 +66,7 @@ def signup(body: SignupIn):
         conn.close()
 
     return {"message": "Account created"}
+
 
 class LoginIn(BaseModel):
     email: str
