@@ -197,7 +197,8 @@ class DebtOut(BaseModel):
 
 
 class BalancesOut(BaseModel):
-    """The balances screen: one net number per member, and the debts behind those numbers."""
+    """The balances screen: how everyone stands, why, and what to pay to clear it."""
 
     members: list[MemberBalance]
     debts: list[DebtOut]
+    settle_up: list[DebtOut]

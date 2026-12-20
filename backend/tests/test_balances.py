@@ -87,6 +87,7 @@ def test_new_group_is_all_zeros(client, people):
             {"user_id": KARAN, "net_paise": 0},
         ],
         "debts": [],
+        "settle_up": [],
     }
 
 

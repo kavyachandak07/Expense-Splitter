@@ -15,7 +15,7 @@ PaidFor = Mapping[tuple[int, int], int]
 
 @dataclass(frozen=True)
 class Debt:
-    """One arrow of the "who owes whom" picture."""
+    """One arrow from a person who owes to a person who is owed. A settle-up payment is one too."""
 
     from_user_id: int
     to_user_id: int

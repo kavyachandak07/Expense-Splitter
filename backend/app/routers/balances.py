@@ -1,4 +1,4 @@
-"""Balances inside a group: everyone's net balance, and who owes whom."""
+"""Balances inside a group: net balances, who owes whom, and the Settle-Up plan."""
 
 from fastapi import APIRouter
 from sqlalchemy import func, select
@@ -8,6 +8,7 @@ from app.balances import net_balances, who_owes_whom
 from app.deps import DbSession, MemberGroup
 from app.models import Expense, ExpenseSplit, Group, GroupMember
 from app.schemas import BalancesOut, DebtOut, MemberBalance
+from app.settle_up import settle_up
 
 router = APIRouter(prefix="/groups/{group_id}/balances", tags=["balances"])
 
@@ -38,4 +39,5 @@ def read_balances(group: MemberGroup, db: DbSession) -> BalancesOut:
     return BalancesOut(
         members=[MemberBalance(user_id=id_, net_paise=net) for id_, net in balances.items()],
         debts=[DebtOut.model_validate(debt) for debt in who_owes_whom(paid_for)],
+        settle_up=[DebtOut.model_validate(payment) for payment in settle_up(balances)],
     )
