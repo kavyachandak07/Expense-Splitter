@@ -5,7 +5,7 @@ come in and go out, so a password hash can never leak through a response by acci
 """
 
 from datetime import UTC, datetime
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
 from pydantic import (
     AfterValidator,
@@ -15,6 +15,7 @@ from pydantic import (
     Field,
     StringConstraints,
     field_validator,
+    model_validator,
 )
 
 from app.models import SplitType
@@ -181,6 +182,31 @@ class ExpenseOut(BaseModel):
     created_by_id: int
     created_at: UtcDatetime
     updated_at: UtcDatetime
+
+
+class SettlementInput(BaseModel):
+    """A payment that has already been made outside the app, by UPI or in cash."""
+
+    from_user_id: int
+    to_user_id: int
+    amount_paise: int = Field(strict=True, gt=0, le=MAX_AMOUNT_PAISE)
+
+    @model_validator(mode="after")
+    def _between_two_people(self) -> Self:
+        if self.from_user_id == self.to_user_id:
+            raise ValueError("A payment must be between two different people")
+        return self
+
+
+class SettlementOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    from_user_id: int
+    to_user_id: int
+    amount_paise: int
+    created_by_id: int
+    created_at: UtcDatetime
 
 
 class MemberBalance(BaseModel):

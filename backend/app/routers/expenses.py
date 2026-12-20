@@ -6,8 +6,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from app.deps import CurrentUser, DbSession, IdInUrl, MemberGroup
-from app.models import Expense, ExpenseSplit, Group, GroupMember, utcnow
+from app.deps import CurrentUser, DbSession, IdInUrl, MemberGroup, load_member_ids
+from app.models import Expense, ExpenseSplit, Group, utcnow
 from app.schemas import EqualSplit, ExactSplit, ExpenseInput, ExpenseOut
 from app.splits import SplitError, split_by_percent, split_equally, split_exactly
 
@@ -55,10 +55,7 @@ def build_splits(db: Session, group: Group, data: ExpenseInput) -> list[ExpenseS
     except SplitError as error:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from None
 
-    member_ids = set(
-        db.scalars(select(GroupMember.user_id).where(GroupMember.group_id == group.id))
-    )
-    if not {data.paid_by_id, *shares} <= member_ids:  # <= on sets means "is a subset of"
+    if not {data.paid_by_id, *shares}.issubset(load_member_ids(db, group)):
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="The person who paid and everyone in the split must be in this group",

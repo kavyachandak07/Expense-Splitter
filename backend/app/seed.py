@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import SessionLocal
-from app.models import Expense, Group, GroupMember, User, utcnow
+from app.models import Expense, Group, GroupMember, Settlement, User, utcnow
 from app.routers.expenses import build_splits
 from app.schemas import (
     EqualSplit,
@@ -71,6 +71,16 @@ def seed(db: Session) -> bool:
         1330_00,
         # In basis points: 3000 is 30%.
         _by_percent((aman, 3000), (riya, 2000), (karan, 2500), (neha, 2500)),
+    )
+    db.add(
+        Settlement(
+            group_id=trip.id,
+            from_user_id=karan.id,
+            to_user_id=aman.id,
+            amount_paise=500_00,
+            created_by_id=karan.id,
+            created_at=utcnow() - timedelta(days=3),
+        )
     )
 
     db.commit()  # one commit at the very end: all of the demo data, or none of it

@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy import func, select
 
 from app import seed as seed_module
-from app.models import Expense, SplitType, User
+from app.models import Expense, Settlement, SplitType, User
 from app.seed import DEMO_EMAILS, DEMO_PASSWORD, seed
 
 
@@ -32,6 +32,11 @@ def test_demo_user_can_log_in_and_see_balanced_groups(client, db):
 def test_demo_data_shows_every_kind_of_split(db):
     seed(db)
     assert set(db.scalars(select(Expense.split_type))) == set(SplitType)
+
+
+def test_demo_data_includes_a_payment(db):
+    seed(db)
+    assert count(db, Settlement) == 1
 
 
 def test_seeding_twice_changes_nothing(db):

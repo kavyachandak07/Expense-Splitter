@@ -59,3 +59,14 @@ def get_group_for_member(group_id: IdInUrl, current_user: CurrentUser, db: DbSes
 
 
 MemberGroup = Annotated[Group, Depends(get_group_for_member)]
+
+
+def load_member_ids(db: Session, group: Group) -> list[int]:
+    """The id of everyone in the group, lowest first."""
+    return list(
+        db.scalars(
+            select(GroupMember.user_id)
+            .where(GroupMember.group_id == group.id)
+            .order_by(GroupMember.user_id)
+        )
+    )

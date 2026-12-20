@@ -5,6 +5,7 @@ from sqlalchemy import event
 
 from app.balances import Debt, net_balances, who_owes_whom
 from app.schemas import MAX_AMOUNT_PAISE
+from app.settle_up import settle_up
 from tests.expense_helpers import AMAN, KARAN, RIYA, add, exact, expense_form
 
 # --- The maths, without HTTP or a database ------------------------------------------------------
@@ -43,6 +44,28 @@ def test_debts_are_not_rerouted_through_other_people():
     paid_for = {(RIYA, KARAN): 100, (AMAN, RIYA): 100}
     assert who_owes_whom(paid_for) == [Debt(RIYA, AMAN, 100), Debt(KARAN, RIYA, 100)]
     assert net_balances([AMAN, RIYA, KARAN], paid_for) == {AMAN: 100, RIYA: 0, KARAN: -100}
+
+
+def test_a_circle_of_debts_cancels_out():
+    # Aman owes Riya 50, Riya owes Karan 80, Karan owes Aman 70. Take 50 off each.
+    paid_for = {(RIYA, AMAN): 50, (KARAN, RIYA): 80, (AMAN, KARAN): 70}
+    assert who_owes_whom(paid_for) == [Debt(RIYA, KARAN, 30), Debt(KARAN, AMAN, 20)]
+
+
+def test_two_circles_that_share_a_person_both_cancel_out():
+    paid_for = {(2, 1): 10, (3, 2): 10, (1, 3): 10, (4, 2): 5, (5, 4): 5, (2, 5): 5}
+    assert who_owes_whom(paid_for) == []
+
+
+def test_random_groups_that_follow_the_plan_end_without_any_debts():
+    rng = random.Random(9)
+    for _ in range(1000):
+        people = range(1, rng.randint(2, 8) + 1)
+        paid_for = {(a, b): rng.randint(0, 20) for a in people for b in people}
+        for payment in settle_up(net_balances(people, paid_for)):
+            paid_for[payment.from_user_id, payment.to_user_id] += payment.amount_paise
+        assert set(net_balances(people, paid_for).values()) == {0}
+        assert who_owes_whom(paid_for) == []
 
 
 def test_random_ledgers_sum_to_zero_and_debts_explain_the_balances():
