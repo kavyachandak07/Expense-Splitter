@@ -832,3 +832,113 @@ On `/docs`, **Authorize** as `aman@example.com` with `hostel-demo` and open `GET
 5. **Why run the tests on both SQLite and PostgreSQL?**
    SQLite needs no setup and gives an answer in seconds while coding. PostgreSQL is what production
    uses, and it is stricter: number sizes, null characters in text and row locks only show up there.
+
+---
+
+## Day 8 — The Settle-Up plan
+
+### What was built
+
+`GET /groups/{id}/balances` has a third list, `settle_up`: the payments that clear every debt.
+
+```jsonc
+"settle_up": [
+  {"from_user_id": 3, "to_user_id": 4, "amount_paise": 1400},
+  {"from_user_id": 2, "to_user_id": 1, "amount_paise": 800}
+]
+```
+
+That example is from the tests. Four friends had a debt between every two of them, six in all. Two
+payments settle everything.
+
+### Files
+
+| File | What it does |
+|---|---|
+| `app/settle_up.py` | One pure function: balances in, payments out. |
+| `app/routers/balances.py` | Passes the net balances it already had to `settle_up`. |
+| `tests/test_settle_up.py` | Examples by hand, then 2000 random groups, then a comparison with the true minimum. |
+
+### How it works
+
+Only the **net balances** matter. If Riya owes ₹100 and is owed ₹100, she is at zero and can be left out.
+
+The algorithm is **greedy**: at each step it does what looks best right now, without planning ahead.
+Whoever owes the most pays whoever is owed the most, as much as possible. Repeat.
+
+| Step | Balances (A, B, C, D) | Payment |
+|---|---|---|
+| start | +700, +200, −600, −300 | C → A 600 |
+| 1 | +100, +200, 0, −300 | D → B 200 |
+| 2 | +100, 0, 0, −100 | D → A 100 |
+| 3 | 0, 0, 0, 0 | done |
+
+**Why at most n − 1 payments for n people?** Each payment is the smaller of the two amounts, so it
+brings at least one of the two people to zero, and that person is finished. The last payment finishes
+two people at once, because the total is zero.
+
+**What the heaps are for.** Every step needs the largest debtor and the largest creditor. A **heap** is a
+list arranged so that the smallest item is always at the front; taking it out or adding one costs
+O(log n). Python's `heapq` only has "smallest first", and we want the largest. So amounts are stored as
+negative numbers: −600 is smaller than −300. Total: O(n log n). A group of 10,000 takes about 0.01 s.
+
+### Why it was designed this way
+
+**It isn't always the fewest possible payments, and we say so.** Take −20, −40, −30, +50, +40. The best
+plan sees that 40 matches 40 and that 20 + 30 matches 50: three payments. Greedy starts with
+40 → 50, misses the match and needs four. Finding the true minimum means looking for groups of people
+whose balances happen to cancel, which is an **NP-hard** problem: no known method is fast for every
+large group.
+
+How much does that cost? We compared with the true minimum, found by trying everything:
+
+| People | Plans that needed one extra payment (whole rupees up to 20) | Random paise amounts |
+|---|---|---|
+| 4 | 0% | 0% |
+| 5 | 2% | 0% |
+| 6 | 8% | 0% |
+| 7 | 17% | 0% |
+
+(1000 random groups each. Never more than one extra.) With real amounts it is rare for balances to
+cancel exactly, so greedy is nearly always as good.
+
+**Why not simply follow the `debts` list?** Paying every debt also works, but it can take up to
+n(n − 1)/2 payments: 45 for ten friends. The plan needs at most 9.
+
+**It is part of `/balances`, not a separate endpoint.** All three lists come from the same numbers, read
+at the same moment. With two requests, an expense added in between would show a plan that doesn't
+match the balances above it.
+
+**It refuses balances that don't sum to zero.** That can't happen today. If a later bug caused it, a plan
+that looks fine but is wrong would be worse than an error.
+
+**Ties go by user id.** Otherwise the plan could change each time the page is opened, while two people
+are already paying.
+
+### How the tests build confidence
+
+A **property test** doesn't check one example; it checks a rule that must hold for any input. For
+2000 random groups: after the payments everyone is at exactly zero, there are at most n − 1 payments,
+every amount is positive, and nobody both pays and receives. Eleven lines were also broken on purpose,
+one at a time, and all eleven were caught.
+
+### Known limits (be honest about these if asked)
+
+- The plan can ask you to pay someone you never shared a meal with. That is the price of fewer
+  payments. The `debts` list still shows where the money comes from.
+- The plan is only advice. Recording that a payment was made is Day 9.
+
+### Interview questions for Day 8
+1. **Explain the settle-up algorithm.**
+   Work out net balances. Repeatedly let the largest debtor pay the largest creditor the smaller of
+   the two amounts. Two heaps give both in O(log n).
+2. **Why does it need at most n − 1 payments?**
+   Every payment brings at least one person to zero, and the last one brings two.
+3. **Is it optimal?**
+   Not always. The true minimum is NP-hard, because it means finding subsets that sum to zero. In our
+   measurements greedy was never more than one payment worse for groups of up to seven.
+4. **Why store negative numbers in the heap?**
+   `heapq` always gives the smallest item. The smallest negative number is the largest amount.
+5. **What is a property test, and why use one here?**
+   It checks rules on many random inputs. For settling up there are many correct plans, but the rule
+   "everyone ends at zero" is the same for all, so it finds cases nobody would think of writing.

@@ -34,7 +34,7 @@ Status legend: `[x]` done · `[ ]` pending
 - [x] **Day 7 (19 Dec):** Alembic migrations + PostgreSQL config; seed script with demo hostel data
 
 ### Week 2 — Settle-up + Frontend
-- [ ] **Day 8 (20 Dec):** Settle-up algorithm (greedy max-heap debt simplification) + property tests (random ledgers always settle to zero)
+- [x] **Day 8 (20 Dec):** Settle-up algorithm (greedy max-heap debt simplification) + property tests (random ledgers always settle to zero)
 - [ ] **Day 9 (20 Dec):** Settlements API — record a payment, balances update, tests
 - [ ] **Day 10 (21 Dec):** Frontend scaffold — Vite + React + TS + Tailwind, API client, login/signup pages
 - [ ] **Day 11 (21 Dec):** Frontend — groups list, create group, add members
