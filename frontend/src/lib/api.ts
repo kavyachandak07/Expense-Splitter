@@ -1095,3 +1095,266 @@ export function fetchReminders(
     headers: authHeaders(accessToken),
   });
 }
+
+export type RecurringCadenceDto = 'daily' | 'weekly' | 'monthly' | 'yearly';
+
+export interface RecurringRuleDto {
+  id: string;
+  group_id: string | null;
+  group_name: string | null;
+  friend_id: string | null;
+  created_by: string;
+  creator_name: string;
+  description: string;
+  category: ExpenseCategoryDto;
+  split_type: SplitTypeDto;
+  amount_paise: number;
+  cadence: RecurringCadenceDto;
+  interval_count: number;
+  next_run_at: string;
+  last_run_at: string | null;
+  is_active: boolean;
+  notes: string;
+  can_manage: boolean;
+  created_at: string;
+}
+
+export interface RecurringRuleCreatePayload {
+  group_id?: string | null;
+  friend_id?: string | null;
+  description: string;
+  category: ExpenseCategoryDto;
+  split_type: SplitTypeDto;
+  amount_paise: number;
+  cadence: RecurringCadenceDto;
+  interval_count?: number;
+  next_run_at: string;
+  notes?: string;
+  payers: Array<{ user_id: string; amount_paise: number }>;
+  splits: Array<{
+    user_id: string;
+    amount_paise?: number | null;
+    percentage_bp?: number | null;
+    shares?: number | null;
+  }>;
+}
+
+export interface RecurringRuleUpdatePayload {
+  is_active?: boolean;
+  description?: string;
+  amount_paise?: number;
+  cadence?: RecurringCadenceDto;
+  interval_count?: number;
+  next_run_at?: string;
+  notes?: string;
+}
+
+export function fetchRecurringRules(
+  accessToken: string,
+  options: { groupId?: string; friendId?: string } = {}
+): Promise<RecurringRuleDto[]> {
+  const params = new URLSearchParams();
+  if (options.groupId) params.set('group_id', options.groupId);
+  if (options.friendId) params.set('friend_id', options.friendId);
+  const qs = params.toString();
+  return requestJson<RecurringRuleDto[]>(qs ? `/recurring?${qs}` : '/recurring', {
+    headers: authHeaders(accessToken),
+  });
+}
+
+export function createRecurringRule(
+  accessToken: string,
+  payload: RecurringRuleCreatePayload
+): Promise<RecurringRuleDto> {
+  return requestJson<RecurringRuleDto>('/recurring', {
+    method: 'POST',
+    headers: authHeaders(accessToken),
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateRecurringRule(
+  accessToken: string,
+  ruleId: string,
+  payload: RecurringRuleUpdatePayload
+): Promise<RecurringRuleDto> {
+  return requestJson<RecurringRuleDto>(`/recurring/${encodeURIComponent(ruleId)}`, {
+    method: 'PATCH',
+    headers: authHeaders(accessToken),
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteRecurringRule(accessToken: string, ruleId: string): Promise<void> {
+  return requestJson<void>(`/recurring/${encodeURIComponent(ruleId)}`, {
+    method: 'DELETE',
+    headers: authHeaders(accessToken),
+  });
+}
+
+export function runRecurringRuleNow(
+  accessToken: string,
+  ruleId: string
+): Promise<{ rule: RecurringRuleDto; expense: ExpenseDetailDto }> {
+  return requestJson<{ rule: RecurringRuleDto; expense: ExpenseDetailDto }>(
+    `/recurring/${encodeURIComponent(ruleId)}/run`,
+    {
+      method: 'POST',
+      headers: authHeaders(accessToken),
+    }
+  );
+}
+
+async function downloadAuthorizedBlob(
+  accessToken: string,
+  path: string,
+  fallbackFilename: string
+): Promise<void> {
+  const res = await fetch(`${getApiBaseUrl()}${path}`, {
+    headers: authHeaders(accessToken),
+  });
+  if (!res.ok) {
+    throw new ApiClientError(
+      res.status,
+      `http_${res.status}`,
+      `Export failed (${res.status})`
+    );
+  }
+  const blob = await res.blob();
+  const disposition = res.headers.get('Content-Disposition') ?? '';
+  const match = /filename="([^"]+)"/.exec(disposition);
+  const filename = match?.[1] ?? fallbackFilename;
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function downloadGroupCsv(
+  accessToken: string,
+  groupId: string,
+  groupName: string
+): Promise<void> {
+  return downloadAuthorizedBlob(
+    accessToken,
+    `/groups/${encodeURIComponent(groupId)}/export.csv`,
+    `splitit-${groupName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.csv`
+  );
+}
+
+export function downloadGroupPdf(
+  accessToken: string,
+  groupId: string,
+  groupName: string
+): Promise<void> {
+  return downloadAuthorizedBlob(
+    accessToken,
+    `/groups/${encodeURIComponent(groupId)}/export.pdf`,
+    `splitit-${groupName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.pdf`
+  );
+}
+
+export function downloadPersonalCsv(accessToken: string): Promise<void> {
+  return downloadAuthorizedBlob(
+    accessToken,
+    '/me/export.csv',
+    'splitit-personal-ledger.csv'
+  );
+}
+
+export interface MessMemberBreakdownDto {
+  user_id: string;
+  full_name: string;
+  avatar_url: string | null;
+  days_present: number;
+  leave_days: number;
+  share_paise: number;
+}
+
+export interface MessCycleSummaryDto {
+  cycle_month: string;
+  days_in_month: number;
+  total_bill_paise: number;
+  paid_by_user_id: string;
+  expense_id: string | null;
+  finalized: boolean;
+  updated_at: string;
+}
+
+export interface MessWorkspaceDto {
+  group_id: string;
+  group_name: string;
+  group_type: GroupTypeDto;
+  group_archived: boolean;
+  cycle_month: string;
+  days_in_month: number;
+  total_days_present: number;
+  total_bill_paise: number;
+  paid_by_user_id: string;
+  expense_id: string | null;
+  finalized: boolean;
+  notes: string;
+  members: MessMemberBreakdownDto[];
+  past_cycles: MessCycleSummaryDto[];
+}
+
+export function fetchMessWorkspace(
+  accessToken: string,
+  groupId: string,
+  month?: string
+): Promise<MessWorkspaceDto> {
+  const qs = month ? `?month=${encodeURIComponent(month)}` : '';
+  return requestJson<MessWorkspaceDto>(
+    `/groups/${encodeURIComponent(groupId)}/mess${qs}`,
+    {
+      headers: authHeaders(accessToken),
+    }
+  );
+}
+
+export function saveMessAttendance(
+  accessToken: string,
+  groupId: string,
+  cycleMonth: string,
+  payload: {
+    total_bill_paise: number;
+    paid_by_user_id: string;
+    notes?: string;
+    attendance: Array<{ user_id: string; days_present: number }>;
+  }
+): Promise<MessWorkspaceDto> {
+  return requestJson<MessWorkspaceDto>(
+    `/groups/${encodeURIComponent(groupId)}/mess/${encodeURIComponent(cycleMonth)}`,
+    {
+      method: 'PUT',
+      headers: authHeaders(accessToken),
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export function finalizeMessBill(
+  accessToken: string,
+  groupId: string,
+  cycleMonth: string,
+  payload: {
+    description?: string;
+    total_bill_paise: number;
+    paid_by_user_id: string;
+    notes?: string;
+    attendance: Array<{ user_id: string; days_present: number }>;
+  }
+): Promise<MessWorkspaceDto> {
+  return requestJson<MessWorkspaceDto>(
+    `/groups/${encodeURIComponent(groupId)}/mess/${encodeURIComponent(cycleMonth)}/finalize`,
+    {
+      method: 'POST',
+      headers: authHeaders(accessToken),
+      body: JSON.stringify(payload),
+    }
+  );
+}

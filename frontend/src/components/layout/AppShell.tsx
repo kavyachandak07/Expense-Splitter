@@ -4,6 +4,7 @@ import { motion, useReducedMotion } from 'framer-motion';
 import {
   Activity,
   Bell,
+  Download,
   Home,
   ReceiptIndianRupee,
   Settings,
@@ -13,7 +14,8 @@ import {
 } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { useOnlineStatus } from '../../hooks/useOfflineAndPwa';
+import { useOnlineStatus, usePwaInstallPrompt } from '../../hooks/useOfflineAndPwa';
+import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 import { fetchNotifications } from '../../lib/api';
 import { Avatar, ThemeSwitch } from '../ui';
 
@@ -45,6 +47,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const location = useLocation();
   const reduced = useReducedMotion();
   const isOnline = useOnlineStatus();
+  const { canInstall, promptInstall } = usePwaInstallPrompt();
+  useRealtimeSync(profile?.id ?? null);
 
   const notifBadgeQuery = useQuery({
     queryKey: ['notifications', 'badge'],
@@ -140,6 +144,16 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
 
           <div className="space-y-3 border-t border-[var(--border-subtle)] pt-4">
+            {canInstall && (
+              <button
+                type="button"
+                onClick={() => void promptInstall()}
+                className="theme-focus flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[var(--radius-control)] border border-[var(--accent-bg)]/40 bg-[var(--positive-soft-bg)] px-3 text-xs font-bold text-[var(--positive-soft-fg)] hover:brightness-95"
+              >
+                <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Install SplitIt App</span>
+              </button>
+            )}
             <ThemeSwitch compact />
             <Link
               to="/settings"
@@ -221,7 +235,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                 >
                   <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>
-                    You&apos;re offline — showing cached data. Connect to record changes.
+                    You&apos;re offline — showing cached balances &amp; expenses. Connect
+                    to record changes.
                   </span>
                 </div>
               )}
