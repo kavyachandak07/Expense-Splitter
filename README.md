@@ -25,3 +25,25 @@ A full-stack web app for splitting shared expenses in IIT-R hostel life—a clea
 - Deployed web app with user accounts, groups, and equal/exact/percentage splits
 - Working Settle-Up flow that minimizes payments and records settlements
 - Clean GitHub repository with `README.md`, short project notes (tools used, what broke, what you learned), and a 2-minute demo video
+
+
+
+## My Project Plan - Jatin Kumar
+
+I plan to build a web application that helps friends
+manage and split their shared expenses.
+
+### Proposed Tech Stack
+- Frontend: React.js
+- Backend: Node.js and Express.js
+- Database: MySQL
+
+### My Approach
+1. Learn the basics of web development.
+2. Implement user registration and login.
+3. Create groups and add shared expenses.
+4. Calculate balances and simplify settlements.
+5. Test and deploy the application.
+
+I will build this project step by step while learning
+the technologies involved.
