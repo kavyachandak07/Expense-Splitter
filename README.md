@@ -15,10 +15,10 @@ Log who paid, split it equally, by exact amounts or by percentage, see live bala
 - Balances: what each member is owed or owes, and who owes whom, worked out live from the expenses
 - Settle-Up plan: the largest debtor pays the largest creditor until everyone is at zero (6 debts between
   4 friends become 2 payments)
+- Settlements: the payer or the receiver records a payment, the balances update, and either can undo it
 
 ## Features (planned)
 
-- Record a payment, so that it counts in the balances
 - UPI payment links for each transfer
 - Snap a canteen bill → AI pre-fills the expense
 - CSV export
@@ -70,7 +70,7 @@ backend/
     main.py      # FastAPI app, CORS, routes
     config.py    # settings from environment variables
     db.py        # database engine + per-request session
-    models.py    # tables: users, groups, group_members, expenses, expense_splits
+    models.py    # tables: users, groups, group_members, expenses, expense_splits, settlements
     schemas.py   # request and response shapes
     security.py  # password hashing and login tokens
     splits.py    # split engine: equal, exact and percentage shares
@@ -78,7 +78,7 @@ backend/
     settle_up.py # the Settle-Up plan
     seed.py      # demo data for development
     deps.py      # shared dependencies: DB session, logged-in user, group membership check
-    routers/     # API endpoints, one file per feature (auth, groups, expenses, balances)
+    routers/     # API endpoints, one file per feature (auth, groups, expenses, settlements, balances)
   migrations/    # Alembic: how the tables are created and changed, step by step
   tests/         # pytest suite (in-memory SQLite, or PostgreSQL)
 docs/

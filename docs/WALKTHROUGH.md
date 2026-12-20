@@ -942,3 +942,132 @@ one at a time, and all eleven were caught.
 5. **What is a property test, and why use one here?**
    It checks rules on many random inputs. For settling up there are many correct plans, but the rule
    "everyone ends at zero" is the same for all, so it finds cases nobody would think of writing.
+
+---
+
+## Day 9 — Settlements: "I have paid you back"
+
+### What was built
+
+| Endpoint | Who may use it | What it does |
+|---|---|---|
+| `POST /groups/{id}/settlements` | the payer or the receiver | Records a payment; the balances change at once |
+| `GET /groups/{id}/settlements` | any member | All payments, newest first |
+| `DELETE /groups/{id}/settlements/{id}` | the payer or the receiver | Undoes a payment recorded by mistake |
+
+```json
+{"from_user_id": 2, "to_user_id": 1, "amount_paise": 7000}
+```
+
+The app never moves money. People pay each other by UPI or in cash, and then write it down here.
+
+### Files
+
+| File | What it does |
+|---|---|
+| `app/models.py` | The new `Settlement` table. |
+| `migrations/versions/0002_add_settlements.py` | Adds that table to databases that already exist. The first time Day 7's work pays off. |
+| `app/routers/settlements.py` | The three endpoints. |
+| `app/routers/balances.py` | `load_paid_for` now reads settlements as well as expenses. |
+| `app/balances.py` | `_cancel_circles` is new, explained below. |
+| `app/deps.py` | `load_member_ids`, used by three routers, so it is written once. |
+| `tests/test_settlements.py` | What a payment does to balances, who may do what, what is refused. |
+
+### How a payment changes the balances
+
+Day 6 works from a table that says "this person has paid this much for that person". A settlement fits
+into the same table: when Riya gives Aman ₹70, **she has paid ₹70 for him**. So `load_paid_for` adds
+settlements to the same dictionary, and `net_balances` didn't change by a single line.
+
+`Counter` is a dictionary in which a missing entry counts as 0, so `+=` works the first time too.
+
+### The problem this uncovered: debts that go in a circle
+
+Karan owes Riya ₹100 and Riya owes Aman ₹100. The Settle-Up plan skips Riya: Karan pays Aman ₹100.
+Now everybody is at zero. But looking at each pair separately:
+
+```
+Karan ──owes──▶ Riya ──owes──▶ Aman ──owes──▶ Karan      (he paid Aman ₹100 and never owed him anything)
+```
+
+The app would tell three people who are completely settled that they all still owe ₹100. So
+`who_owes_whom` now removes circles: find one, and subtract its smallest amount from every arrow in it.
+Each person in the circle owes that much less and is owed that much less, so no net balance changes.
+
+**How `_cancel_circles` finds them.** It walks from a debtor to someone they owe, then to someone that
+person owes, and so on, keeping the path it took. This is a **depth-first search**. There are three cases:
+
+- the next person is new: add them to the path;
+- there is nobody to go to: step back. This person can't be in a circle, so never visit them again;
+- the next person is already on the path: everyone since then is a circle. Subtract, and start again.
+
+It always finishes, because every circle removes at least one arrow. A very unrealistic group, 100
+people with debts between all of them, takes about 0.05 seconds.
+
+**Why does that fix it completely?** If no circles are left, follow the arrows backwards from any debt:
+you must reach somebody who owes money and is owed none. That person's net balance isn't zero. So if
+every net balance *is* zero, there can't be any debts. A test checks this for 1000 random groups.
+
+Chains are still left alone. "Karan owes Riya, Riya owes Aman" stays two debts, as on Day 6.
+
+### Why it was designed this way
+
+**A separate table, not an expense called "payment".** An expense has a description, a split type and
+shares. A payment has none of these. Mixed together, "what did we spend this month?" would count
+every repayment as spending.
+
+**Only the two people involved may record it.** They are the only ones who know whether the money
+changed hands. If Riya records a payment she never made, Aman sees it and can remove it.
+`created_by_id` keeps who wrote it down.
+
+**Paying more than you owe is allowed.** People round up, or pay in advance. The extra simply becomes a
+debt the other way. The app records what happened; it doesn't decide what should have.
+
+**Undo is a delete, and there is no edit.** A payment is only two names and a number. Deleting a wrong
+one and adding it again is as quick as editing, and is one thing less to get wrong.
+
+**The rules are in the database too.** `CHECK` constraints refuse an amount of zero and a payment to
+yourself, even if a later bug gets past the API.
+
+### How the tests build confidence
+
+Breaking lines on purpose (as on Day 4) left two survivors:
+
+- `paid_for[...] += paise` could become `= paise` unnoticed. No test had the same person paying an
+  expense for a friend *and* paying that friend back. One was added.
+- A line that shortened the path after a circle could be replaced by a simpler one, with the same
+  result. So the simpler one is what the code now uses.
+
+The new migration was also tried on a database that already had demo data in it, and nothing was lost.
+
+### Known limits (be honest about these if asked)
+
+- If Riya and Aman both record the same payment, it counts twice. Either can delete one. The app can't
+  tell it apart from two real payments of the same amount, but the page could warn about it.
+- A deleted payment leaves no trace. The activity feed is planned for Day 17.
+
+### Try it
+
+```bash
+alembic upgrade head     # adds the new table, keeps your data
+```
+
+On `/docs`, log in as `karan@example.com` (`hostel-demo`). Open `GET /groups/1/balances`, record a
+payment from Karan (3) to Riya (2), and look at the balances again.
+
+### Interview questions for Day 9
+1. **How does a settlement change the balances?**
+   It is treated as "the payer has paid this much for the receiver", the same as an expense whose whole
+   share belongs to the receiver. The payer goes up, the receiver goes down, the sum stays zero.
+2. **Why cancel circles of debts?**
+   The Settle-Up plan sends payments between people who had no direct debt. Looking at pairs only, a
+   fully settled group would still show debts. Removing a circle changes nobody's net balance.
+3. **How do you find a circle in a graph?**
+   Depth-first search, keeping the current path. If the next person is already on the path, the part
+   since then is a circle.
+4. **Who can record or delete a payment, and why?**
+   The payer or the receiver. Others can't know whether it happened, and either of the two must be able
+   to correct a wrong entry.
+5. **Why does a new table need a migration?**
+   Existing databases have real data. The migration adds the table and leaves everything else alone, and
+   the tests check that the migrations and the models give the same tables.
