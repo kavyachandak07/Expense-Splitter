@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   useInfiniteQuery,
@@ -14,7 +14,9 @@ import {
   Ban,
   BellRing,
   Check,
+  CheckCircle2,
   Copy,
+  Download,
   Edit3,
   ExternalLink,
   HandCoins,
@@ -34,6 +36,8 @@ import { ExpenseFormSheet } from '../components/expenses/ExpenseFormSheet';
 import { ExpenseRowCard } from '../components/expenses/ExpenseRowCard';
 import { BalanceLabel } from '../components/groups/BalanceLabel';
 import { AppShell } from '../components/layout/AppShell';
+import { MessModePanel } from '../components/mess/MessModePanel';
+import { RecurringRulesPanel } from '../components/recurring/RecurringRulesPanel';
 import { SettleUpSheet } from '../components/settlements/SettleUpSheet';
 import {
   Avatar,
@@ -53,6 +57,8 @@ import {
   createGroupInvite,
   deleteExpense,
   deleteSettlement,
+  downloadGroupCsv,
+  downloadGroupPdf,
   fetchExpenses,
   fetchGroupDetail,
   fetchGroupSettleUpPlan,
@@ -72,7 +78,7 @@ import {
   type GroupMemberDto,
   type SettlementDto,
 } from '../lib/api';
-import { EXPENSE_CATEGORIES } from '../lib/expenseCategories';
+import { EXPENSE_CATEGORIES, getExpenseCategoryMeta } from '../lib/expenseCategories';
 import { formatINR, formatISTDateTime } from '../lib/format';
 import {
   GROUP_TYPE_LIST,
@@ -86,7 +92,19 @@ import {
   type GroupFormValues,
 } from '../lib/validation';
 
-type DetailTab = 'expenses' | 'balances' | 'members' | 'invites' | 'overview';
+const GroupAnalyticsCharts = lazy(
+  () => import('../components/charts/GroupAnalyticsCharts')
+);
+
+type DetailTab =
+  | 'expenses'
+  | 'balances'
+  | 'totals'
+  | 'mess'
+  | 'recurring'
+  | 'members'
+  | 'invites'
+  | 'overview';
 
 export function GroupDetailPage() {
   const { groupId = '' } = useParams<{ groupId: string }>();
@@ -96,6 +114,7 @@ export function GroupDetailPage() {
   const { showToast } = useToast();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const [exportBusy, setExportBusy] = useState<'csv' | 'pdf' | null>(null);
 
   const [tab, setTab] = useState<DetailTab>('expenses');
   const [editOpen, setEditOpen] = useState(false);
@@ -104,10 +123,11 @@ export function GroupDetailPage() {
   const [addMemberError, setAddMemberError] = useState<string | null>(null);
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [leaveError, setLeaveError] = useState<string | null>(null);
-  const [hasLeftGroup, setHasLeftGroup] = useState(false);
   const [confirmRemoveMember, setConfirmRemoveMember] = useState<GroupMemberDto | null>(
     null
   );
+  const [expiryHours, setExpiryHours] = useState<number>(168);
+  const [hasLeftGroup, setHasLeftGroup] = useState(false);
 
   const [expenseSheetOpen, setExpenseSheetOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<ExpenseSummaryDto | null>(null);
@@ -115,6 +135,7 @@ export function GroupDetailPage() {
   const [expenseCategory, setExpenseCategory] = useState<ExpenseCategoryDto | ''>('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+
   const [simplifyPreview, setSimplifyPreview] = useState<boolean | undefined>(undefined);
   const [settleConfig, setSettleConfig] = useState<{
     fromUserId?: string;
@@ -199,8 +220,18 @@ export function GroupDetailPage() {
     defaultValues: { email: '' },
   });
 
+  function openEditModal(target: GroupDetailDto) {
+    setEditError(null);
+    editForm.reset({
+      name: target.name,
+      groupType: target.group_type,
+      simplifyDebts: target.simplify_debts,
+    });
+    setEditOpen(true);
+  }
+
   async function syncGroupCache(updated: GroupDetailDto) {
-    queryClient.setQueryData(['group', groupId], updated);
+    queryClient.setQueryData(['group', updated.id], updated);
     await queryClient.invalidateQueries({ queryKey: ['groups'] });
   }
 
@@ -319,6 +350,30 @@ export function GroupDetailPage() {
     },
   });
 
+  async function handleExport(kind: 'csv' | 'pdf') {
+    if (!accessToken || !groupQuery.data) return;
+    setExportBusy(kind);
+    try {
+      if (kind === 'csv') {
+        await downloadGroupCsv(accessToken, groupId, groupQuery.data.name);
+      } else {
+        await downloadGroupPdf(accessToken, groupId, groupQuery.data.name);
+      }
+      showToast({
+        message: `Downloaded ${kind.toUpperCase()} statement`,
+        tone: 'success',
+      });
+    } catch (err) {
+      showToast({
+        message:
+          err instanceof Error ? err.message : `Unable to export ${kind.toUpperCase()}.`,
+        tone: 'danger',
+      });
+    } finally {
+      setExportBusy(null);
+    }
+  }
+
   const archiveMutation = useMutation({
     mutationFn: (archive: boolean) => {
       if (!accessToken) throw new Error('Not authenticated');
@@ -374,19 +429,13 @@ export function GroupDetailPage() {
   });
 
   const roleMutation = useMutation({
-    mutationFn: ({
-      memberUserId,
-      role,
-    }: {
-      memberUserId: string;
-      role: 'admin' | 'member';
-    }) => {
+    mutationFn: (params: { userId: string; role: 'admin' | 'member' }) => {
       if (!accessToken) throw new Error('Not authenticated');
-      return updateGroupMemberRole(accessToken, groupId, memberUserId, role);
+      return updateGroupMemberRole(accessToken, groupId, params.userId, params.role);
     },
     onSuccess: async (updated) => {
       await syncGroupCache(updated);
-      showToast({ message: 'Updated member role', tone: 'success' });
+      showToast({ message: 'Member role updated', tone: 'success' });
     },
     onError: (err) => {
       showToast({
@@ -397,9 +446,9 @@ export function GroupDetailPage() {
   });
 
   const removeMemberMutation = useMutation({
-    mutationFn: (memberUserId: string) => {
+    mutationFn: (userId: string) => {
       if (!accessToken) throw new Error('Not authenticated');
-      return removeGroupMember(accessToken, groupId, memberUserId);
+      return removeGroupMember(accessToken, groupId, userId);
     },
     onSuccess: async (updated) => {
       await syncGroupCache(updated);
@@ -417,15 +466,18 @@ export function GroupDetailPage() {
   const createInviteMutation = useMutation({
     mutationFn: () => {
       if (!accessToken) throw new Error('Not authenticated');
-      return createGroupInvite(accessToken, groupId, 168);
+      return createGroupInvite(accessToken, groupId, expiryHours);
     },
-    onSuccess: async () => {
+    onSuccess: async (invite) => {
       await queryClient.invalidateQueries({ queryKey: ['group', groupId] });
-      showToast({ message: 'Created 7-day invite link', tone: 'success' });
+      showToast({
+        message: `Invite code ${invite.code} created`,
+        tone: 'success',
+      });
     },
     onError: (err) => {
       showToast({
-        message: err instanceof Error ? err.message : 'Unable to create invite.',
+        message: err instanceof Error ? err.message : 'Unable to generate invite.',
         tone: 'danger',
       });
     },
@@ -458,11 +510,12 @@ export function GroupDetailPage() {
         queryClient.invalidateQueries({ queryKey: ['expenses'] }),
         queryClient.invalidateQueries({ queryKey: ['group', groupId] }),
         queryClient.invalidateQueries({ queryKey: ['groups'] }),
-        queryClient.invalidateQueries({ queryKey: ['settle-plan', groupId] }),
-        queryClient.invalidateQueries({ queryKey: ['balances'] }),
         queryClient.invalidateQueries({ queryKey: ['activity'] }),
       ]);
-      showToast({ message: `Restored "${restored.description}"`, tone: 'success' });
+      showToast({
+        message: `Restored "${restored.description}"`,
+        tone: 'success',
+      });
     },
     onError: (err) => {
       showToast({
@@ -473,17 +526,15 @@ export function GroupDetailPage() {
   });
 
   const deleteExpenseMutation = useMutation({
-    mutationFn: (item: ExpenseSummaryDto) => {
+    mutationFn: (expense: ExpenseSummaryDto) => {
       if (!accessToken) throw new Error('Not authenticated');
-      return deleteExpense(accessToken, item.id);
+      return deleteExpense(accessToken, expense.id);
     },
     onSuccess: async (deleted) => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['expenses'] }),
         queryClient.invalidateQueries({ queryKey: ['group', groupId] }),
         queryClient.invalidateQueries({ queryKey: ['groups'] }),
-        queryClient.invalidateQueries({ queryKey: ['settle-plan', groupId] }),
-        queryClient.invalidateQueries({ queryKey: ['balances'] }),
         queryClient.invalidateQueries({ queryKey: ['activity'] }),
       ]);
       showToast({
@@ -500,12 +551,14 @@ export function GroupDetailPage() {
     },
   });
 
-  async function copyText(label: string, text: string) {
+  async function copyText(label: string, value: string) {
     try {
-      await navigator.clipboard.writeText(text);
-      showToast({ message: `${label} copied`, tone: 'success' });
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(value);
+      }
+      showToast({ message: `${label} copied to clipboard`, tone: 'success' });
     } catch {
-      showToast({ message: `Copy manually: ${text}` });
+      showToast({ message: `${label}: ${value}` });
     }
   }
 
@@ -517,7 +570,7 @@ export function GroupDetailPage() {
           className="theme-focus inline-flex min-h-[44px] items-center gap-1.5 text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text-primary)]"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          <span>Back to Groups</span>
+          <span>Back to groups</span>
         </Link>
 
         {groupQuery.isLoading ? (
@@ -528,7 +581,7 @@ export function GroupDetailPage() {
         ) : groupQuery.error ? (
           <Card padding="lg" className="space-y-3 border-[var(--negative-fg)]/40">
             <h1 className="font-display text-xl font-bold text-[var(--negative-fg)]">
-              Could not open this group
+              Could not open group
             </h1>
             <p className="text-sm text-[var(--text-muted)]">
               {groupQuery.error instanceof Error
@@ -555,56 +608,42 @@ export function GroupDetailPage() {
             return (
               <>
                 <Card variant="hero" padding="lg" className="space-y-4">
-                  <div className="flex flex-wrap items-start justify-between gap-4">
-                    <div className="space-y-2 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span
-                          style={meta.badgeStyle}
-                          className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold"
-                        >
-                          <TypeIcon className="h-3 w-3" aria-hidden="true" />
-                          <span>{meta.label}</span>
-                        </span>
-                        <span className="rounded-full border border-[var(--hero-subcard-border)] bg-[var(--hero-subcard-bg)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-hero-muted)]">
-                          {group.simplify_debts
-                            ? 'Simplify debts ON'
-                            : 'Simplify debts OFF'}
-                        </span>
-                        {isArchived && (
-                          <span className="rounded-full bg-[var(--amber-soft-bg)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--amber-soft-fg)]">
-                            Archived
-                          </span>
-                        )}
-                      </div>
-
-                      <h1 className="font-display text-2xl font-bold sm:text-3xl text-[var(--text-hero)]">
-                        {group.name}
-                      </h1>
-
-                      <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--text-hero-muted)]">
-                        <AvatarStack names={group.members.map((m) => m.full_name)} />
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        style={meta.badgeStyle}
+                        className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold"
+                      >
+                        <TypeIcon className="h-3 w-3" aria-hidden="true" />
                         <span>
-                          {group.members.length}{' '}
-                          {group.members.length === 1 ? 'member' : 'members'} · Your role:{' '}
-                          <strong className="text-[var(--text-hero)]">
-                            {isAdmin ? 'Admin' : 'Member'}
-                          </strong>
+                          {meta.label} · {group.members.length}{' '}
+                          {group.members.length === 1 ? 'member' : 'members'}
                         </span>
-                      </div>
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[var(--hero-subcard-bg)] border border-[var(--hero-subcard-border)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-hero)]">
+                        <CheckCircle2
+                          className="h-3 w-3 text-[var(--positive-fg)]"
+                          aria-hidden="true"
+                        />
+                        <span>Simplify: {group.simplify_debts ? 'ON' : 'OFF'}</span>
+                      </span>
+                      {isArchived && (
+                        <span className="rounded-full bg-[var(--amber-soft-bg)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--amber-soft-fg)]">
+                          Archived
+                        </span>
+                      )}
                     </div>
-
-                    <div className="rounded-[var(--radius-control)] border border-[var(--hero-subcard-border)] bg-[var(--hero-subcard-bg)] px-4 py-3 text-right">
-                      <p className="text-[11px] font-semibold text-[var(--text-hero-muted)]">
-                        Your group net balance
-                      </p>
-                      <BalanceLabel
-                        paise={group.my_net_paise}
-                        className="text-xl sm:text-2xl"
-                      />
-                    </div>
+                    <AvatarStack names={group.members.map((m) => m.full_name)} />
                   </div>
 
-                  <div className="flex flex-wrap gap-2">
+                  <div className="space-y-1">
+                    <h1 className="font-display text-2xl font-bold text-[var(--text-hero)] sm:text-3xl">
+                      {group.name}
+                    </h1>
+                    <BalanceLabel paise={group.my_net_paise} className="text-lg" />
+                  </div>
+
+                  <div className="flex flex-wrap gap-2 border-t border-[var(--hero-subcard-border)] pt-4">
                     {!isArchived && (
                       <>
                         <Button
@@ -621,7 +660,6 @@ export function GroupDetailPage() {
                         <Button
                           variant="secondary"
                           size="sm"
-                          disabled={!isOnline}
                           leftIcon={
                             <HandCoins className="h-3.5 w-3.5" aria-hidden="true" />
                           }
@@ -643,26 +681,26 @@ export function GroupDetailPage() {
                         </Button>
                       </>
                     )}
-
                     {isAdmin && !isArchived && (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        leftIcon={<Edit3 className="h-3.5 w-3.5" aria-hidden="true" />}
-                        onClick={() => {
-                          setEditError(null);
-                          editForm.reset({
-                            name: group.name,
-                            groupType: group.group_type,
-                            simplifyDebts: group.simplify_debts,
-                          });
-                          setEditOpen(true);
-                        }}
-                      >
-                        Group settings
-                      </Button>
+                      <>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          leftIcon={<Link2 className="h-3.5 w-3.5" aria-hidden="true" />}
+                          onClick={() => setTab('invites')}
+                        >
+                          Invite link
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          leftIcon={<Edit3 className="h-3.5 w-3.5" aria-hidden="true" />}
+                          onClick={() => openEditModal(group)}
+                        >
+                          Rename &amp; settings
+                        </Button>
+                      </>
                     )}
-
                     {isAdmin && (
                       <Button
                         variant="secondary"
@@ -680,9 +718,8 @@ export function GroupDetailPage() {
                         {isArchived ? 'Unarchive group' : 'Archive group'}
                       </Button>
                     )}
-
                     <Button
-                      variant="ghost"
+                      variant="danger"
                       size="sm"
                       leftIcon={<LogOut className="h-3.5 w-3.5" aria-hidden="true" />}
                       onClick={() => {
@@ -695,32 +732,38 @@ export function GroupDetailPage() {
                   </div>
                 </Card>
 
+                {/* Accessible Tabs */}
                 <div
                   role="tablist"
                   aria-label="Group sections"
-                  className="flex flex-wrap gap-2 border-b border-[var(--border-subtle)] pb-2"
+                  className="inline-flex flex-wrap gap-1.5 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5"
                 >
                   {(
                     [
                       ['expenses', `Expenses (${groupExpenses.length})`],
                       ['balances', 'Balances'],
+                      ['totals', 'Totals'],
+                      ...(group.group_type === 'mess'
+                        ? ([['mess', 'Mess']] as const)
+                        : []),
+                      ['recurring', 'Recurring'],
                       ['members', `Members (${group.members.length})`],
                       ['invites', `Invites (${group.invites.length})`],
                       ['overview', 'Overview'],
                     ] as const
                   ).map(([id, label]) => {
-                    const active = tab === id;
+                    const selected = tab === id;
                     return (
                       <button
                         key={id}
                         type="button"
                         role="tab"
-                        aria-selected={active}
+                        aria-selected={selected}
                         onClick={() => setTab(id)}
-                        className={`theme-focus min-h-[44px] rounded-[var(--radius-control)] border px-4 text-xs font-bold transition-colors ${
-                          active
-                            ? 'border-[var(--accent-ring)] bg-[var(--accent-bg)] text-[var(--accent-fg)]'
-                            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                        className={`theme-focus min-h-[44px] rounded-[calc(var(--radius-control)-4px)] px-4 text-xs font-bold ${
+                          selected
+                            ? 'bg-[var(--accent-bg)] text-[var(--accent-fg)]'
+                            : 'text-[var(--text-muted)] hover:bg-[var(--bg-raised)] hover:text-[var(--text-primary)]'
                         }`}
                       >
                         {label}
@@ -1175,31 +1218,171 @@ export function GroupDetailPage() {
                   </div>
                 )}
 
+                {tab === 'totals' && (
+                  <div role="tabpanel" className="space-y-4">
+                    {settlePlanQuery.isLoading ? (
+                      <SkeletonCard />
+                    ) : (
+                      settlePlanQuery.data && (
+                        <>
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-xs font-semibold text-[var(--text-muted)]">
+                              Group spend analytics, category distribution &amp; exports
+                            </p>
+                            <div className="flex flex-wrap gap-2">
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                loading={exportBusy === 'csv'}
+                                disabled={exportBusy !== null || !isOnline}
+                                leftIcon={
+                                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                                }
+                                onClick={() => void handleExport('csv')}
+                              >
+                                Export CSV
+                              </Button>
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                loading={exportBusy === 'pdf'}
+                                disabled={exportBusy !== null || !isOnline}
+                                leftIcon={
+                                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                                }
+                                onClick={() => void handleExport('pdf')}
+                              >
+                                Export PDF
+                              </Button>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                            <Card padding="md" className="space-y-1">
+                              <span className="text-xs font-semibold text-[var(--text-muted)]">
+                                Total group spend
+                              </span>
+                              <p className="font-display text-2xl font-bold tabular-nums">
+                                {formatINR(settlePlanQuery.data.total_spend_paise)}
+                              </p>
+                            </Card>
+                            <Card padding="md" className="space-y-1">
+                              <span className="text-xs font-semibold text-[var(--text-muted)]">
+                                Total settled
+                              </span>
+                              <p className="font-display text-2xl font-bold tabular-nums text-[var(--positive-fg)]">
+                                {formatINR(settlePlanQuery.data.total_settled_paise)}
+                              </p>
+                            </Card>
+                            <Card padding="md" className="space-y-1">
+                              <span className="text-xs font-semibold text-[var(--text-muted)]">
+                                Ledger activity
+                              </span>
+                              <p className="font-display text-base font-bold">
+                                {settlePlanQuery.data.expense_count}{' '}
+                                {settlePlanQuery.data.expense_count === 1
+                                  ? 'expense'
+                                  : 'expenses'}{' '}
+                                · {settlePlanQuery.data.settlement_count}{' '}
+                                {settlePlanQuery.data.settlement_count === 1
+                                  ? 'settlement'
+                                  : 'settlements'}
+                              </p>
+                            </Card>
+                          </div>
+
+                          <Suspense fallback={<SkeletonCard />}>
+                            <GroupAnalyticsCharts
+                              categoryTotals={settlePlanQuery.data.category_totals}
+                              memberBalances={settlePlanQuery.data.member_balances}
+                            />
+                          </Suspense>
+
+                          <Card padding="lg" className="space-y-3">
+                            <h2 className="font-display text-base font-bold">
+                              Spend by category
+                            </h2>
+                            {settlePlanQuery.data.category_totals.length === 0 ? (
+                              <p className="text-xs text-[var(--text-muted)]">
+                                Add expenses to inspect category totals.
+                              </p>
+                            ) : (
+                              <div className="space-y-3">
+                                {settlePlanQuery.data.category_totals.map((catRow) => {
+                                  const catMeta = getExpenseCategoryMeta(catRow.category);
+                                  const CatIcon = catMeta.Icon;
+                                  const pct =
+                                    settlePlanQuery.data.total_spend_paise > 0
+                                      ? Math.round(
+                                          (catRow.amount_paise * 100) /
+                                            settlePlanQuery.data.total_spend_paise
+                                        )
+                                      : 0;
+                                  return (
+                                    <div key={catRow.category} className="space-y-1.5">
+                                      <div className="flex items-center justify-between gap-2 text-xs">
+                                        <span className="inline-flex items-center gap-2 font-semibold">
+                                          <CatIcon
+                                            className="h-3.5 w-3.5"
+                                            aria-hidden="true"
+                                          />
+                                          <span>{catMeta.label}</span>
+                                          <span className="text-[var(--text-muted)]">
+                                            ({catRow.expense_count})
+                                          </span>
+                                        </span>
+                                        <span className="font-display font-bold tabular-nums">
+                                          {formatINR(catRow.amount_paise)} ({pct}%)
+                                        </span>
+                                      </div>
+                                      <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-raised)]">
+                                        <div
+                                          className="h-full rounded-full bg-[var(--accent-bg)]"
+                                          style={{ width: `${Math.max(pct, 3)}%` }}
+                                        />
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </Card>
+                        </>
+                      )
+                    )}
+                  </div>
+                )}
+
                 {tab === 'members' && (
                   <div role="tabpanel" className="space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h2 className="font-display text-lg font-bold">Group members</h2>
-                      {isAdmin && !isArchived && (
+                    {isAdmin && !isArchived && (
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-xs text-[var(--text-muted)]">
+                          Admins can promote members, manage invite links, or remove
+                          0-balance members.
+                        </p>
                         <Button
-                          variant="primary"
+                          variant="secondary"
                           size="sm"
-                          leftIcon={
-                            <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                          }
+                          leftIcon={<UserPlus className="h-4 w-4" aria-hidden="true" />}
                           onClick={() => {
                             setAddMemberError(null);
-                            addMemberForm.reset();
                             setAddMemberOpen(true);
                           }}
                         >
                           Add member by email
                         </Button>
-                      )}
-                    </div>
+                      </div>
+                    )}
 
                     <div className="space-y-2.5">
                       {group.members.map((member) => {
                         const isSelf = member.user_id === profile?.id;
+                        const memberIsSoleAdmin =
+                          member.role === 'admin' &&
+                          adminCount <= 1 &&
+                          group.members.length > 1;
+
                         return (
                           <Card
                             key={member.user_id}
@@ -1213,7 +1396,7 @@ export function GroupDetailPage() {
                                 size="md"
                               />
                               <div className="min-w-0">
-                                <div className="flex flex-wrap items-center gap-2">
+                                <div className="flex flex-wrap items-center gap-1.5">
                                   <span className="truncate font-display text-sm font-bold">
                                     {member.full_name}
                                     {isSelf ? ' (You)' : ''}
@@ -1222,7 +1405,7 @@ export function GroupDetailPage() {
                                     className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
                                       member.role === 'admin'
                                         ? 'bg-[var(--positive-soft-bg)] text-[var(--positive-soft-fg)]'
-                                        : 'bg-[var(--bg-raised)] text-[var(--text-muted)]'
+                                        : 'bg-[var(--bg-raised)] text-[var(--text-primary)]'
                                     }`}
                                   >
                                     {member.role === 'admin' ? 'Admin' : 'Member'}
@@ -1230,7 +1413,6 @@ export function GroupDetailPage() {
                                 </div>
                                 <p className="truncate text-xs text-[var(--text-muted)]">
                                   {member.email}
-                                  {member.upi_id ? ` · ${member.upi_id}` : ''}
                                 </p>
                               </div>
                             </div>
@@ -1240,51 +1422,69 @@ export function GroupDetailPage() {
                                 paise={member.net_paise}
                                 positivePrefix="Gets back"
                                 negativePrefix="Owes"
-                                className="text-xs"
+                                zeroLabel="Settled"
+                                className="text-xs sm:text-sm mr-1"
                               />
 
-                              {isAdmin && !isArchived && !isSelf && (
+                              {isAdmin && !isArchived && (
                                 <>
-                                  <Button
-                                    variant="secondary"
-                                    size="sm"
-                                    disabled={roleMutation.isPending}
-                                    leftIcon={
-                                      member.role === 'admin' ? (
-                                        <ShieldOff
-                                          className="h-3.5 w-3.5"
-                                          aria-hidden="true"
-                                        />
-                                      ) : (
+                                  {member.role === 'member' ? (
+                                    <Button
+                                      variant="secondary"
+                                      size="sm"
+                                      loading={roleMutation.isPending}
+                                      leftIcon={
                                         <Shield
                                           className="h-3.5 w-3.5"
                                           aria-hidden="true"
                                         />
-                                      )
-                                    }
-                                    onClick={() =>
-                                      roleMutation.mutate({
-                                        memberUserId: member.user_id,
-                                        role:
-                                          member.role === 'admin' ? 'member' : 'admin',
-                                      })
-                                    }
-                                  >
-                                    {member.role === 'admin' ? 'Demote' : 'Make admin'}
-                                  </Button>
-                                  <Button
-                                    variant="danger"
-                                    size="sm"
-                                    leftIcon={
-                                      <Trash2
-                                        className="h-3.5 w-3.5"
-                                        aria-hidden="true"
-                                      />
-                                    }
-                                    onClick={() => setConfirmRemoveMember(member)}
-                                  >
-                                    Remove
-                                  </Button>
+                                      }
+                                      onClick={() =>
+                                        roleMutation.mutate({
+                                          userId: member.user_id,
+                                          role: 'admin',
+                                        })
+                                      }
+                                    >
+                                      Make admin
+                                    </Button>
+                                  ) : (
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      disabled={memberIsSoleAdmin}
+                                      title={
+                                        memberIsSoleAdmin
+                                          ? 'Promote another member to admin first'
+                                          : undefined
+                                      }
+                                      leftIcon={
+                                        <ShieldOff
+                                          className="h-3.5 w-3.5"
+                                          aria-hidden="true"
+                                        />
+                                      }
+                                      onClick={() =>
+                                        roleMutation.mutate({
+                                          userId: member.user_id,
+                                          role: 'member',
+                                        })
+                                      }
+                                    >
+                                      Make member
+                                    </Button>
+                                  )}
+
+                                  {!isSelf && (
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      aria-label={`Remove ${member.full_name}`}
+                                      onClick={() => setConfirmRemoveMember(member)}
+                                    >
+                                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                                    </Button>
+                                  )}
                                 </>
                               )}
                             </div>
@@ -1297,35 +1497,50 @@ export function GroupDetailPage() {
 
                 {tab === 'invites' && (
                   <div role="tabpanel" className="space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <h2 className="font-display text-lg font-bold">
-                          Group invite links
-                        </h2>
-                        <p className="text-xs text-[var(--text-muted)]">
-                          Share an invite code or /join link so verified friends can join.
-                        </p>
-                      </div>
-                      {isAdmin && !isArchived && (
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          loading={createInviteMutation.isPending}
-                          leftIcon={<Link2 className="h-3.5 w-3.5" aria-hidden="true" />}
-                          onClick={() => createInviteMutation.mutate()}
-                        >
-                          Generate invite link
-                        </Button>
-                      )}
-                    </div>
+                    {isAdmin && !isArchived && (
+                      <Card padding="md" className="space-y-3">
+                        <div className="flex flex-wrap items-end justify-between gap-3">
+                          <div className="space-y-1.5">
+                            <label
+                              htmlFor="invite-expiry-select"
+                              className="block text-xs font-semibold text-[var(--text-muted)]"
+                            >
+                              Link expiry window
+                            </label>
+                            <select
+                              id="invite-expiry-select"
+                              value={expiryHours}
+                              onChange={(e) => setExpiryHours(Number(e.target.value))}
+                              className="theme-focus min-h-[44px] rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-raised)] px-3 text-sm font-medium text-[var(--text-primary)]"
+                            >
+                              <option value={24}>24 hours</option>
+                              <option value={168}>7 days (default)</option>
+                              <option value={720}>30 days</option>
+                            </select>
+                          </div>
+
+                          <Button
+                            variant="primary"
+                            size="md"
+                            loading={createInviteMutation.isPending}
+                            leftIcon={<Link2 className="h-4 w-4" aria-hidden="true" />}
+                            onClick={() => createInviteMutation.mutate()}
+                          >
+                            Generate invite link
+                          </Button>
+                        </div>
+                      </Card>
+                    )}
 
                     {group.invites.length === 0 ? (
                       <Card padding="lg" className="text-center space-y-2">
-                        <p className="font-display text-base font-bold">No invites yet</p>
+                        <h2 className="font-display text-base font-bold">
+                          No invite links yet
+                        </h2>
                         <p className="text-xs text-[var(--text-muted)]">
                           {isAdmin
-                            ? 'Generate a 7-day invite link to bring roommates or trip friends into this group.'
-                            : 'Ask a group admin to generate a shareable invite link.'}
+                            ? 'Generate an expiring code or shareable link above to invite friends.'
+                            : 'Ask a group admin to create an invite link.'}
                         </p>
                       </Card>
                     ) : (
@@ -1399,18 +1614,66 @@ export function GroupDetailPage() {
                   </div>
                 )}
 
+                {tab === 'mess' && group.group_type === 'mess' && (
+                  <div role="tabpanel">
+                    <MessModePanel groupId={group.id} disabled={isArchived} />
+                  </div>
+                )}
+
+                {tab === 'recurring' && (
+                  <div role="tabpanel">
+                    <RecurringRulesPanel
+                      groupId={group.id}
+                      participants={group.members.map((m) => ({
+                        user_id: m.user_id,
+                        full_name: m.full_name,
+                      }))}
+                      disabled={isArchived}
+                    />
+                  </div>
+                )}
+
                 {tab === 'overview' && (
                   <div role="tabpanel" className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                    <Card padding="md" className="space-y-1.5">
-                      <p className="text-xs font-semibold text-[var(--text-muted)]">
-                        Total group spend
-                      </p>
-                      <p className="font-display text-2xl font-bold tabular-nums">
-                        {formatINR(group.total_spend_paise)}
-                      </p>
-                      <p className="text-xs text-[var(--text-muted)]">
-                        Computed dynamically from active expenses in integer paise.
-                      </p>
+                    <Card padding="md" className="space-y-3">
+                      <div className="space-y-1">
+                        <p className="text-xs font-semibold text-[var(--text-muted)]">
+                          Total group spend
+                        </p>
+                        <p className="font-display text-2xl font-bold tabular-nums">
+                          {formatINR(group.total_spend_paise)}
+                        </p>
+                        <p className="text-xs text-[var(--text-muted)]">
+                          Download an audit-ready ledger statement or inspect spend charts
+                          in Totals.
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          loading={exportBusy === 'csv'}
+                          disabled={exportBusy !== null || !isOnline}
+                          leftIcon={
+                            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                          }
+                          onClick={() => void handleExport('csv')}
+                        >
+                          Export CSV
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          loading={exportBusy === 'pdf'}
+                          disabled={exportBusy !== null || !isOnline}
+                          leftIcon={
+                            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                          }
+                          onClick={() => void handleExport('pdf')}
+                        >
+                          Export PDF
+                        </Button>
+                      </div>
                     </Card>
                     <Card padding="md" className="space-y-1.5">
                       <p className="text-xs font-semibold text-[var(--text-muted)]">
@@ -1548,7 +1811,7 @@ export function GroupDetailPage() {
                     <Input
                       label="Member email"
                       type="email"
-                      placeholder="priya@iitr.ac.in"
+                      placeholder="priya.n@iitb.ac.in"
                       error={addMemberForm.formState.errors.email?.message}
                       {...addMemberForm.register('email')}
                     />

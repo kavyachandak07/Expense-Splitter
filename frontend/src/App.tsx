@@ -1,11 +1,13 @@
 import { Suspense, lazy, useEffect } from 'react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient } from '@tanstack/react-query';
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { MotionConfig } from 'framer-motion';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastProvider } from './components/ui';
 import { AuthProvider, GuestOnlyRoute, ProtectedRoute } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
+import { createOfflineQueryPersister } from './lib/offlineCache';
 import { LegalPage } from './pages/LegalPage';
 import { WelcomePage } from './pages/WelcomePage';
 
@@ -59,9 +61,13 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 30_000,
+      gcTime: 1000 * 60 * 60 * 24,
+      networkMode: 'offlineFirst',
     },
   },
 });
+
+const offlinePersister = createOfflineQueryPersister();
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -221,7 +227,18 @@ export function App() {
     <ErrorBoundary>
       <ThemeProvider>
         <MotionConfig reducedMotion="user">
-          <QueryClientProvider client={queryClient}>
+          <PersistQueryClientProvider
+            client={queryClient}
+            persistOptions={{
+              persister: offlinePersister,
+              maxAge: 1000 * 60 * 60 * 24,
+              dehydrateOptions: {
+                shouldDehydrateQuery: (query) =>
+                  query.state.status === 'success' &&
+                  !String(query.queryKey[0] ?? '').startsWith('health'),
+              },
+            }}
+          >
             <AuthProvider>
               <ToastProvider>
                 <BrowserRouter>
@@ -230,7 +247,7 @@ export function App() {
                 </BrowserRouter>
               </ToastProvider>
             </AuthProvider>
-          </QueryClientProvider>
+          </PersistQueryClientProvider>
         </MotionConfig>
       </ThemeProvider>
     </ErrorBoundary>

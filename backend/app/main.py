@@ -8,12 +8,15 @@ from app.api.v1.activity import router as activity_router
 from app.api.v1.balances import group_plan_router
 from app.api.v1.balances import router as balances_router
 from app.api.v1.expenses import router as expenses_router
+from app.api.v1.exports import group_exports_router, me_exports_router
 from app.api.v1.friends import router as friends_router
 from app.api.v1.groups import invites_router
 from app.api.v1.groups import router as groups_router
 from app.api.v1.health import router as health_router
 from app.api.v1.me import router as me_router
+from app.api.v1.mess import router as mess_router
 from app.api.v1.notifications import router as notifications_router
+from app.api.v1.recurring import router as recurring_router
 from app.api.v1.reminders import router as reminders_router
 from app.api.v1.settlements import router as settlements_router
 from app.core.config import get_settings
@@ -63,6 +66,10 @@ def create_app() -> FastAPI:
     application.include_router(activity_router, prefix="/api/v1")
     application.include_router(notifications_router, prefix="/api/v1")
     application.include_router(reminders_router, prefix="/api/v1")
+    application.include_router(recurring_router, prefix="/api/v1")
+    application.include_router(group_exports_router, prefix="/api/v1")
+    application.include_router(me_exports_router, prefix="/api/v1")
+    application.include_router(mess_router, prefix="/api/v1")
 
     return application
 

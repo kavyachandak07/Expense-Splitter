@@ -17,6 +17,7 @@ import {
   uploadMyAvatar,
   type ProfileDto,
 } from '../lib/api';
+import { clearOfflineReadCache } from '../lib/offlineCache';
 import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabase';
 
 export interface AuthActionResult {
@@ -361,6 +362,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     setSession(null);
     queryClient.clear();
+    await clearOfflineReadCache();
   }, [queryClient, supabase]);
 
   const deleteAccount = useCallback(async () => {
@@ -374,6 +376,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     setSession(null);
     queryClient.clear();
+    await clearOfflineReadCache();
     return result;
   }, [accessToken, queryClient, supabase]);
 
