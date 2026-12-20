@@ -345,3 +345,119 @@ class PaymentReminder(Base, TimestampSoftDeleteMixin):
     cooldown_until: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False
     )
+
+
+class RecurringRule(Base, TimestampSoftDeleteMixin):
+    """Scheduled recurring group or 1:1 expense rule."""
+
+    __tablename__ = "recurring_rules"
+    __table_args__ = (
+        CheckConstraint("amount_paise > 0", name="ck_recurring_amount_positive"),
+        CheckConstraint(
+            "split_type IN ('equal', 'exact', 'percentage', 'shares')",
+            name="ck_recurring_split_type",
+        ),
+        CheckConstraint(
+            "cadence IN ('daily', 'weekly', 'monthly', 'yearly')",
+            name="ck_recurring_cadence",
+        ),
+        CheckConstraint(
+            "interval_count >= 1 AND interval_count <= 365",
+            name="ck_recurring_interval",
+        ),
+        CheckConstraint(
+            "(group_id IS NOT NULL AND friend_id IS NULL) "
+            "OR (group_id IS NULL AND friend_id IS NOT NULL)",
+            name="ck_recurring_scope",
+        ),
+        Index("idx_recurring_rules_group", "group_id"),
+        Index("idx_recurring_rules_due", "next_run_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    group_id: Mapped[UUID | None] = mapped_column(
+        Uuid, ForeignKey("groups.id", ondelete="CASCADE"), nullable=True
+    )
+    friend_id: Mapped[UUID | None] = mapped_column(
+        Uuid, ForeignKey("profiles.id", ondelete="CASCADE"), nullable=True
+    )
+    created_by: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("profiles.id", ondelete="RESTRICT"), nullable=False
+    )
+    description: Mapped[str] = mapped_column(String(200), nullable=False)
+    category: Mapped[str] = mapped_column(String(40), nullable=False)
+    split_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    amount_paise: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    cadence: Mapped[str] = mapped_column(String(20), nullable=False)
+    interval_count: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    next_run_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_run_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    template_json: Mapped[dict[str, Any]] = mapped_column(
+        "template",
+        JSON().with_variant(JSONB(), "postgresql"),
+        nullable=False,
+        default=dict,
+    )
+
+
+class MessCycle(Base, TimestampSoftDeleteMixin):
+    """Monthly hostel/mess bill configuration linked to attendance split expense."""
+
+    __tablename__ = "mess_cycles"
+    __table_args__ = (
+        CheckConstraint("total_bill_paise > 0", name="ck_mess_cycles_positive"),
+        CheckConstraint(
+            "days_in_month >= 28 AND days_in_month <= 31",
+            name="ck_mess_cycles_days",
+        ),
+        UniqueConstraint("group_id", "cycle_month", name="uq_mess_cycles_group_month"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    group_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("groups.id", ondelete="CASCADE"), nullable=False
+    )
+    cycle_month: Mapped[str] = mapped_column(String(7), nullable=False)
+    days_in_month: Mapped[int] = mapped_column(Integer, nullable=False)
+    total_bill_paise: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    paid_by_user_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("profiles.id", ondelete="RESTRICT"), nullable=False
+    )
+    expense_id: Mapped[UUID | None] = mapped_column(
+        Uuid, ForeignKey("expenses.id", ondelete="SET NULL"), nullable=True
+    )
+    notes: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    created_by: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("profiles.id", ondelete="RESTRICT"), nullable=False
+    )
+
+
+class MessAttendance(Base, TimestampSoftDeleteMixin):
+    """Per-member days present for a mess billing month."""
+
+    __tablename__ = "mess_attendance"
+    __table_args__ = (
+        CheckConstraint(
+            "days_present >= 0 AND days_present <= 31",
+            name="ck_mess_attendance_days",
+        ),
+        UniqueConstraint(
+            "group_id", "cycle_month", "user_id", name="uq_mess_attendance_entry"
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    group_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("groups.id", ondelete="CASCADE"), nullable=False
+    )
+    cycle_month: Mapped[str] = mapped_column(String(7), nullable=False)
+    user_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False
+    )
+    days_present: Mapped[int] = mapped_column(Integer, nullable=False)
+    updated_by: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("profiles.id", ondelete="RESTRICT"), nullable=False
+    )
