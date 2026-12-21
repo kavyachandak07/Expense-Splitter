@@ -89,7 +89,7 @@ Authorization: Bearer {{tokenA}}
 Content-Type: application/json
 
 {
-  "email": "rohan@example.com"
+  "email": "mango@gmail.com"
 }
 
 ### 1. Create EQUAL expense (10001 paise / 2 = 5001 + 5000)
@@ -98,13 +98,15 @@ Authorization: Bearer {{tokenA}}
 Content-Type: application/json
 
 {
-  "paidByUserid": "{{userA}}",
+  "paidByUserid": "{{userB}}",
   "Description": "Mess lunch",
-  "totalAmount": 10001,
+  "totalAmount": 10000,
   "splittype": "EQUAL",
   "splits": [
     { "userid": "{{userA}}" },
-    { "userid": "{{userB}}" }
+    { "userid": "{{userB}}" },
+    { "userid": "{{userC}}"},
+    { "userid": "f29267e6-717a-4f3e-94cf-e5cb1b1820da"}
   ]
 }
 
@@ -138,4 +140,8 @@ Authorization: Bearer {{tokenB}}
 
 ### 6. Payer soft-delete -> 204, then balances return to 0
 DELETE http://localhost:8080/groups/{{groupId}}/expenses/0a9edc0c-b686-406a-8bce-3025139f4d40
+Authorization: Bearer {{tokenA}}
+
+### Settlement shit
+GET http://localhost:8080/groups/{{groupId}}/settlements/suggestions
 Authorization: Bearer {{tokenA}}
