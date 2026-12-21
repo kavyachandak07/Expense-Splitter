@@ -267,18 +267,30 @@ public class ExpensesService {
         for (ExpenseRepository.UserPaiseSum a : expenseRepository.sumOwedByUserByGroupId(groupId)){
             owedMap.put(a.getUserId(), a.getTotalPaise());
         }
+        Map<UUID,Long> settlementPaidMap = new HashMap<>();
+        for (ExpenseRepository.UserPaiseSum a : expenseRepository.sumSettlementPaidByGroupId(groupId)){
+            settlementPaidMap.put(a.getUserId(), a.getTotalPaise());
+        }
+        Map<UUID,Long> settlementReceivedMap = new HashMap<>();
+        for (ExpenseRepository.UserPaiseSum a : expenseRepository.sumSettlementReceivedByGroupId(groupId)){
+            settlementReceivedMap.put(a.getUserId(), a.getTotalPaise());
+        }
 
         return members.stream().map(
                 gm ->{
                     User user = gm.getUser();
                     Long Owed = owedMap.getOrDefault(user.getId(),0L);
                     Long Paid = paidMap.getOrDefault(user.getId(),0L);
+                    Long settlementPaid = settlementPaidMap.getOrDefault(user.getId(),0L);
+                    Long settlementRecieved = settlementReceivedMap.getOrDefault(user.getId(),0L);
                     return new MemberBalanceReport(
                             user.getId(),
                             user.getName(),
                             Owed,
                             Paid,
-                            Paid-Owed
+                            settlementPaid,
+                            settlementRecieved,
+                            Paid-Owed + settlementPaid - settlementRecieved
                     );
                 }).toList();
     }
