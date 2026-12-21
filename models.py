@@ -110,3 +110,15 @@ class ExpensePublic(SQLModel):
     payer_id: int
     created_at: datetime
     splits: list[SplitPublic]
+
+
+class BalancePublic(SQLModel):
+    user_id: int
+    name: str
+    balance_paise: int
+
+
+class PaymentPublic(SQLModel):
+    from_user_id: int
+    to_user_id: int
+    amount_paise: int

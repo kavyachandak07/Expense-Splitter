@@ -17,6 +17,8 @@ from models import (
     Expense,
     Split,
     Settlement,
+    BalancePublic,
+    PaymentPublic,
 )
 from logic import split_equal, split_exact, split_percent, settle_up
 from auth import hash_password, verify_password, create_token, get_current_user
@@ -305,3 +307,35 @@ def group_balances(session: Session, group_id: int) -> dict[int, int]:
         balances[st.to_user_id] -= st.amount_paise
 
     return balances
+
+
+@app.get("/groups/{group_id}/balances", response_model=list[BalancePublic])
+def get_balances(
+    group_id: int,
+    user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    require_member(session, group_id, user.id)
+    balances = group_balances(session, group_id)
+    result = []
+    for uid, amount in balances.items():
+        member = session.get(User, uid)
+        result.append(
+            BalancePublic(user_id=uid, name=member.name, balance_paise=amount)
+        )
+    return result
+
+
+@app.get("/groups/{group_id}/settle-up", response_model=list[PaymentPublic])
+def get_settle_up(
+    group_id: int,
+    user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    require_member(session, group_id, user.id)
+    balances = group_balances(session, group_id)
+    payments = settle_up(balances)
+    return [
+        PaymentPublic(from_user_id=d, to_user_id=c, amount_paise=amt)
+        for d, c, amt in payments
+    ]
