@@ -1,3 +1,6 @@
+import heapq
+
+
 def split_equal(total: int, user_ids: list[int], payer_id: int) -> dict[int, int]:
     if len(set(user_ids)) != len(user_ids):
         raise ValueError("Duplicate participants")
@@ -31,3 +34,26 @@ def split_percent(
     receiver = payer_id if payer_id in shares else next(iter(percents))
     shares[receiver] += leftover
     return shares
+
+
+def settle_up(net):
+    h_debt = []
+    h_credit = []
+    for person, balance in net.items():
+        if balance > 0:
+            heapq.heappush(h_credit, (-balance, person))
+        elif balance < 0:
+            heapq.heappush(h_debt, (balance, person))
+    payments = []
+    while h_debt and h_credit:
+        credit_amount, creditor = heapq.heappop(h_credit)
+        debt_amount, debtor = heapq.heappop(h_debt)
+        credit_amount = -credit_amount
+        debt_amount = -debt_amount
+        pay = min(debt_amount, credit_amount)
+        payments.append((debtor, creditor, pay))
+        if credit_amount - pay > 0:
+            heapq.heappush(h_credit, (-(credit_amount - pay), creditor))
+        if debt_amount - pay > 0:
+            heapq.heappush(h_debt, (-(debt_amount - pay), debtor))
+    return payments

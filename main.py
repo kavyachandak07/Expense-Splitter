@@ -16,8 +16,9 @@ from models import (
     SplitPublic,
     Expense,
     Split,
+    Settlement,
 )
-from logic import split_equal, split_exact, split_percent
+from logic import split_equal, split_exact, split_percent, settle_up
 from auth import hash_password, verify_password, create_token, get_current_user
 
 app = FastAPI()
@@ -284,3 +285,23 @@ def delete_expense(
     session.delete(expense)
     session.commit()
     return {"ok": True}
+
+
+def group_balances(session: Session, group_id: int) -> dict[int, int]:
+    balances = {uid: 0 for uid in member_ids(session, group_id)}
+
+    expenses = session.exec(select(Expense).where(Expense.group_id == group_id)).all()
+    for e in expenses:
+        balances[e.payer_id] += e.amount_paise
+        splits = session.exec(select(Split).where(Split.expense_id == e.id)).all()
+        for s in splits:
+            balances[s.user_id] -= s.share_paise
+
+    settlements = session.exec(
+        select(Settlement).where(Settlement.group_id == group_id)
+    ).all()
+    for st in settlements:
+        balances[st.from_user_id] += st.amount_paise
+        balances[st.to_user_id] -= st.amount_paise
+
+    return balances
