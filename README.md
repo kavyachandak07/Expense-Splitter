@@ -16,7 +16,8 @@ Log who paid, split it equally, by exact amounts or by percentage, see live bala
 - Settle-Up plan: the largest debtor pays the largest creditor until everyone is at zero (6 debts between
   4 friends become 2 payments)
 - Settlements: the payer or the receiver records a payment, the balances update, and either can undo it
-- Web app: sign up, log in (you stay logged in after a reload), log out
+- Web app: sign up, log in (you stay logged in after a reload), log out; see your groups, create one,
+  and add friends to it by email
 
 ## Features (planned)
 

@@ -1219,3 +1219,131 @@ size: wrong password, login, reload.
 5. **Why validate the password length on both sides?**
    The frontend check gives a quick message without a request. Only the backend check is trusted,
    because anyone can call the API directly.
+
+## Day 11 — Groups in the browser
+
+### What was built
+
+| Address | What you see |
+|---|---|
+| `/` | **Your groups**: each group with its member count, newest first, and a **New group** form |
+| `/groups/5` | The group's name, its members (you are marked "(you)", the creator "created the group"), and **Add a member** by email |
+
+Creating a group opens it straight away, because adding friends is always the next thing you do.
+
+### Files
+
+| File | What it does |
+|---|---|
+| `src/api/groups.ts` | `listGroups`, `createGroup`, `getGroup`, `addMember`: one line of `apiRequest` each. |
+| `src/api/types.ts` | Adds `GroupSummary` and `GroupDetail`, copies of the backend schemas. |
+| `src/hooks/useApiData.ts` | Loads data for a page and tracks loading / error / ready. Explained below. |
+| `src/pages/GroupsPage.tsx` | The home page: `GroupList` and `CreateGroupForm`. |
+| `src/pages/GroupPage.tsx` | One group: `MemberList`, `Avatar`, `AddMemberForm`. |
+| `src/components/ui.tsx` | Adds `LoadingMessage`. |
+| `src/App.tsx` | Adds the `groups/:groupId` route. |
+| `src/pages/*.test.tsx` | 13 new tests for the two pages. |
+
+### `useApiData`: one way to load data
+
+Every page that shows server data has the same three moments: waiting, failed, arrived. The hook keeps
+them in one value, the same kind of union as the login state on Day 10:
+
+```ts
+type LoadState<T> =
+  | { status: "loading" }
+  | { status: "error"; message: string }
+  | { status: "ready"; data: T };
+```
+
+The page then writes one line per case:
+
+```tsx
+{groups.status === "loading" && <LoadingMessage />}
+{groups.status === "error" && <ErrorMessage>{groups.message}</ErrorMessage>}
+{groups.status === "ready" && <GroupList groups={groups.data} />}
+```
+
+Two details worth being able to explain:
+
+- **The `cancelled` flag.** If you leave the page before the reply arrives, the effect's clean-up sets
+  `cancelled = true` and the late reply is ignored. In development React runs every effect twice on
+  purpose (Strict Mode) to catch exactly this kind of mistake.
+- **`load` must be stable.** The effect runs again whenever `load` changes. `listGroups` is a plain module
+  function, so it never changes. On the group page, `useCallback(() => getGroup(groupId), [groupId])`
+  makes a new function only when the group id changes.
+
+The hook also returns the setter. After **Add member** the server replies with the whole updated group,
+so the page shows that reply directly instead of asking for the group again.
+
+### The group page, step by step
+
+1. `GroupPage` reads `:groupId` from the address. `/groups/abc` or `/groups/-1` is "Group not found"
+   without a request: there is no point asking the server about an id that can't exist.
+2. It renders `<GroupView key={id} groupId={id} />`. The **`key`** matters: when you go from group 5 to
+   group 6, React sees a different key and builds a fresh `GroupView`, so group 5's members or a
+   half-typed email never show up on group 6, even for a moment.
+3. A group you aren't in comes back as 404 "Group not found" from the backend (Day 3 chose 404 over 403
+   so strangers can't even learn that a group id exists). The page shows that message and a link home.
+
+### Adding a member
+
+The form sends the email as typed. The backend's `normalise_email` makes it lower case, so
+`Karan@Example.com` finds Karan. (An `<input type="email">` already drops spaces at both ends.)
+
+- **Success:** the member list updates, "Karan was added to the group." appears, and the box is cleared
+  for the next friend.
+- **No such account (404)** or **already a member (409):** the backend's own sentence is shown, and the
+  email stays in the box so a typo can be fixed.
+
+### Why it was designed this way
+
+**Buttons are disabled while the form is empty or sending.** An empty name would only come back as an
+error, and a double tap on a slow connection would create the group twice.
+
+**The server's reply is the truth.** After creating a group or adding a member, the page uses what the
+server sent back, not what it guesses. That keeps the member order (the order they joined) and the
+stored email exactly as the backend has them.
+
+**No data library yet.** Libraries like TanStack Query cache data, retry and refetch. Today there are two
+pages and the hook is 20 lines that can be explained completely. If later pages need caching, the hook
+is the one place to swap.
+
+**Accessible by default.** Errors use `role="alert"`, success and loading use `role="status"`, and the
+initial-letter avatar is `aria-hidden` because the name next to it already says who it is. The tests find
+elements by these roles and labels, so they would fail if the page stopped being usable with a screen
+reader.
+
+### How the tests build confidence
+
+- `GroupsPage.test.tsx` (6): the list in the server's order with "1 member" / "4 members", the empty
+  state, a failed load, create-then-open, a failed create keeps what you typed, a name of only spaces.
+- `GroupPage.test.tsx` (7): members with "(you)" and the creator, adding a member, the two error replies,
+  a group you aren't in, an address that isn't an id (no request sent), and opening a group link while
+  logged out: log in and you land on that group, not the home page.
+
+The pages were also tried against the real backend with the demo data, in a headless browser at phone
+size: create a group, add Riya with capital letters, add her again (409), add an unknown email (404),
+open a group id that doesn't exist.
+
+### Known limits
+
+- No removing members or renaming a group yet. The backend has no endpoint for either; removing someone
+  who still owes money needs a rule first.
+- You can only add people who already signed up. An invite link would fix this, later.
+
+### Interview questions for Day 11
+1. **What does the `cancelled` flag in `useApiData` protect against?**
+   A reply that arrives after the page has closed or the group id has changed. Without it, the old reply
+   could overwrite newer data.
+2. **Why `key={id}` on `GroupView`?**
+   A different key makes React throw the old component away and build a new one, so no state (members,
+   typed email, messages) carries over from one group to another.
+3. **Why use the server's reply after adding a member instead of adding the person locally?**
+   The server knows the member's name, the stored email and the real order. Showing its reply means
+   what you see is what is saved, with no second request.
+4. **Why does a group you're not in show "not found" rather than "forbidden"?**
+   The backend answers 404 for both, so nobody can find out which group ids exist by trying numbers.
+5. **Why is `useCallback` needed around `getGroup(groupId)`?**
+   The effect runs again whenever `load` changes. A new arrow function on every render would mean a
+   request on every render, forever. `useCallback` keeps the same function until `groupId` changes.
