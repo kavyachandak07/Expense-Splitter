@@ -16,6 +16,7 @@ Log who paid, split it equally, by exact amounts or by percentage, see live bala
 - Settle-Up plan: the largest debtor pays the largest creditor until everyone is at zero (6 debts between
   4 friends become 2 payments)
 - Settlements: the payer or the receiver records a payment, the balances update, and either can undo it
+- Web app: sign up, log in (you stay logged in after a reload), log out
 
 ## Features (planned)
 
@@ -52,7 +53,7 @@ To use PostgreSQL instead of a local SQLite file, put its URL in `DATABASE_URL`.
 If you ran the app before migrations were added, delete `backend/hostelsplit.db` once. After that,
 `alembic upgrade head` brings an existing database up to date without losing anything.
 
-Run the tests:
+Run the backend tests:
 
 ```bash
 cd backend && pytest -q                  # on SQLite, no setup needed
@@ -61,6 +62,25 @@ TEST_DATABASE_URL=postgresql://USER:PASSWORD@localhost:5432/hostelsplit_test pyt
 
 The second command **empties that database** before every test, so it only accepts one whose name ends
 in `_test`. GitHub Actions runs both on every push.
+
+## Run the frontend locally
+
+With the backend running on port 8000:
+
+```bash
+cd frontend
+npm install
+npm run dev        # http://localhost:5173
+```
+
+The frontend finds the backend through `VITE_API_URL` (default `http://localhost:8000`); copy
+[`.env.example`](frontend/.env.example) to `.env.local` to change it.
+
+Check it the way CI does:
+
+```bash
+npm run lint && npm run typecheck && npm test && npm run build
+```
 
 ## Project structure
 
@@ -81,6 +101,13 @@ backend/
     routers/     # API endpoints, one file per feature (auth, groups, expenses, settlements, balances)
   migrations/    # Alembic: how the tables are created and changed, step by step
   tests/         # pytest suite (in-memory SQLite, or PostgreSQL)
+frontend/
+  src/
+    api/         # apiRequest (the only fetch), one small function per endpoint, response types
+    auth/        # login state: who is logged in, token storage
+    components/  # layout, login guard, form building blocks
+    pages/       # one file per screen
+    test/        # fake backend and render helpers for the tests
 docs/
   ROADMAP.md     # day-by-day build plan
   WALKTHROUGH.md # design notes and code walkthrough

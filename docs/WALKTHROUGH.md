@@ -1071,3 +1071,151 @@ payment from Karan (3) to Riya (2), and look at the balances again.
 5. **Why does a new table need a migration?**
    Existing databases have real data. The migration adds the table and leaves everything else alone, and
    the tests check that the migrations and the models give the same tables.
+
+## Day 10 — The frontend: a login page that talks to the API
+
+### What was built
+
+A React app in `frontend/`, built with Vite, written in TypeScript and styled with Tailwind. Today it can
+sign you up, log you in, keep you logged in after a reload, and log you out. Every page from now on is
+built on these pieces.
+
+```bash
+cd frontend
+npm install
+npm run dev            # http://localhost:5173 (the backend must be running on :8000)
+```
+
+### Files
+
+| File | What it does |
+|---|---|
+| `package.json` | The libraries and the commands: `dev`, `build`, `lint`, `typecheck`, `test`. |
+| `vite.config.ts` | Turns on React and Tailwind, and sets up Vitest to run tests in a fake browser page (jsdom). |
+| `tsconfig*.json` | TypeScript settings. `strict` plus `noUncheckedIndexedAccess`: `list[0]` might be `undefined`, and TypeScript makes us say what happens then. |
+| `eslint.config.js` | Lint rules, including the React hooks rules that catch a missing dependency in `useEffect`. |
+| `.env.example` | `VITE_API_URL`, the backend's address. Vite only gives the page variables starting with `VITE_`. |
+| `src/main.tsx` | The starting point: puts `<App>` on the page inside the router and the login state. |
+| `src/App.tsx` | Every page and its address. Pages inside `<RequireAuth>` need a login. |
+| `src/api/client.ts` | `apiRequest`: the only function that calls `fetch`. Explained below. |
+| `src/api/auth.ts` | One small function per auth endpoint: `signup`, `login`, `fetchMe`. |
+| `src/api/types.ts` | TypeScript copies of the backend's response shapes (`UserOut`, `Token`). |
+| `src/auth/tokenStorage.ts` | Saves the token in `localStorage`, ignoring the errors it can throw. |
+| `src/auth/authContext.ts` | The four states a visit can be in, and the `useAuth()` hook pages use. |
+| `src/auth/AuthProvider.tsx` | Holds the state; does login, signup, logout; checks a saved token on load. |
+| `src/components/RequireAuth.tsx` | The guard: sends a logged-out visitor to `/login`. |
+| `src/components/Layout.tsx` | Header with your name and **Log out**; a phone-width column for the page. |
+| `src/components/ui.tsx` | `TextField`, `Button`, `ErrorMessage`, `Card`, so every form looks the same. |
+| `src/pages/LoginPage.tsx`, `SignupPage.tsx` | The two forms. |
+| `src/test/fakeApi.ts` | A pretend backend for tests: it replaces `fetch` and records every request. |
+| `src/test/renderApp.tsx` | Renders the whole app at a given address, with demo users. |
+| `.github/workflows/frontend.yml` | CI: lint, type check, tests and a production build on every push. |
+
+### How a request travels
+
+```
+LoginPage ──login(email, pw)──▶ AuthProvider ──login()──▶ api/auth.ts ──apiRequest──▶ fetch ──▶ FastAPI
+```
+
+`apiRequest` does four jobs so that no page has to:
+
+1. **Adds the token.** `Authorization: Bearer <token>` if one is saved. Login and signup pass
+   `withToken: false`, so an old token can't get in the way of a new login.
+2. **Sends the body the right way.** JSON for almost everything. Login is the exception: FastAPI's OAuth2
+   login expects an HTML form (`username=...&password=...`), so it sends `URLSearchParams`.
+3. **Turns errors into one sentence.** The backend answers in two ways:
+   - our own `HTTPException`s: `{"detail": "Incorrect email or password"}`, shown as they are;
+   - Pydantic's validation errors (422): `{"detail": [{"loc": ["body","password"], "msg": "..."}]}`, turned
+     into `password: String should have at least 8 characters`.
+   Anything else (an HTML error page from a proxy) gets a general message with the status code.
+   If `fetch` itself throws, no reply came back at all, so the message is "Can't reach the server".
+4. **Notices a dead token.** A 401 on a request that *carried* a token means it expired (they last 24
+   hours) or the server's secret changed. `apiRequest` calls the handler that `AuthProvider` registered,
+   and that logs out. A 401 from a wrong password carries no token, so it is just an error message.
+
+### The login state: four cases, not two
+
+```ts
+type AuthState =
+  | { status: "checking" }      // a token was saved; asking the server whose it is
+  | { status: "unreachable" }   // a token was saved, but the server didn't answer
+  | { status: "signed-out" }
+  | { status: "signed-in"; user: User };
+```
+
+This is a **discriminated union**: the `status` field says which case it is, and TypeScript only lets you
+read `state.user` after checking `status === "signed-in"`. A "logged in but no user" state can't be
+written down, so it can't happen.
+
+Why not just "logged in: yes/no"? On a reload, a saved token might be dead. Showing the groups page and
+then jumping to login would flash; showing login and then jumping in would be worse. So the app says
+"Loading…" while `GET /auth/me` answers. And if the server is down, it keeps the token and offers
+**Try again**: being offline for a minute on hostel Wi-Fi shouldn't log you out.
+
+**Login is two requests.** `POST /auth/login` returns only a token, so `GET /auth/me` then gets your name.
+If the second fails, the token is removed again: half logged in is worse than not logged in.
+
+**Signup logs you straight in** by calling `login` after `signup`. Nobody wants to type a password twice.
+
+### Why it was designed this way
+
+**One `apiRequest` instead of `fetch` everywhere.** The token, the error format and the 401 rule are each
+written once. When the bill-scan feature (Day 16) uploads a photo, only this file changes.
+
+**The token in `localStorage`.** Simple, and it survives a reload. The known weakness: any script running
+on the page could read it. An `HttpOnly` cookie can't be read by scripts, but needs the API and the site
+to share a domain (or careful cross-site cookie settings), and protection against forged requests
+(CSRF). For a hostel app with no third-party scripts, `localStorage` is a reasonable trade. Be ready to
+explain it.
+
+**The frontend checks the password length, and so does the backend.** The frontend check only saves a
+round trip. The backend check is the real one, because anyone can call the API without our page.
+
+**Vite, not Create React App.** CRA is no longer maintained. Vite starts in well under a second and
+builds a small bundle (about 86 kB gzipped today, most of it React).
+
+**Tailwind.** Styles sit next to the markup (`className="rounded-lg bg-teal-700 ..."`), so there are no
+CSS files to keep in sync, and the build keeps only the classes actually used (about 3 kB gzipped).
+
+**Mobile first.** The page is one column at most `max-w-2xl` wide. Inputs use `text-base` (16 px), because
+phones zoom in on smaller text when you tap a field.
+
+### How the tests build confidence
+
+Vitest runs each test in jsdom, a fake browser page inside Node. Testing Library finds things the way a
+person does: `getByLabelText("Email")`, `getByRole("button", { name: "Log in" })`. That doubles as an
+accessibility check: if a test can't find the field by its label, a screen reader can't either.
+
+`fakeApi` replaces `fetch`, so the tests need no server and run in about 2 seconds. Each test lists the
+routes it expects; any other request fails the test loudly instead of hanging.
+
+- `api/client.test.ts` (8 tests): token sent or left out, both error shapes, non-JSON replies, server
+  down, the 401 rule, 204 replies.
+- `auth/auth.test.tsx` (10 tests): log in, wrong password, log out, sign up then logged in, short
+  password refused without a request, email taken, reload with a good token, an expired token, server
+  down then **Try again**.
+
+The app was also run against the real backend with the demo data, in a real (headless) browser at phone
+size: wrong password, login, reload.
+
+### Known limits
+
+- Tokens last 24 hours and there is no refresh token, so after a day you log in again.
+- No "forgot password": there is no email sending yet.
+
+### Interview questions for Day 10
+1. **Where is the login token kept, and what is the risk?**
+   In `localStorage`, so it survives a reload. Any script on the page could read it (an XSS attack). An
+   `HttpOnly` cookie would hide it from scripts but needs CSRF protection and same-site setup.
+2. **How does the app know a saved token has expired?**
+   On load it calls `GET /auth/me`. Any request that carried a token and got a 401 calls a handler that
+   clears the token and shows the login page.
+3. **Why is the login state a union of four cases instead of a boolean?**
+   "Checking" and "server unreachable" are real situations on a reload. With a `status` field, TypeScript
+   only allows `state.user` when it exists.
+4. **Why does login send a form and not JSON?**
+   FastAPI's `OAuth2PasswordRequestForm` follows the OAuth2 standard, which sends `username` and
+   `password` as form fields. That is also what makes the **Authorize** button on `/docs` work.
+5. **Why validate the password length on both sides?**
+   The frontend check gives a quick message without a request. Only the backend check is trusted,
+   because anyone can call the API directly.

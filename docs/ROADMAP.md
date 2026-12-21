@@ -36,7 +36,7 @@ Status legend: `[x]` done · `[ ]` pending
 ### Week 2 — Settle-up + Frontend
 - [x] **Day 8 (20 Dec):** Settle-up algorithm (greedy max-heap debt simplification) + property tests (random ledgers always settle to zero)
 - [x] **Day 9 (20 Dec):** Settlements API — record a payment, balances update, tests
-- [ ] **Day 10 (21 Dec):** Frontend scaffold — Vite + React + TS + Tailwind, API client, login/signup pages
+- [x] **Day 10 (21 Dec):** Frontend scaffold — Vite + React + TS + Tailwind, API client, login/signup pages
 - [ ] **Day 11 (21 Dec):** Frontend — groups list, create group, add members
 - [ ] **Day 12 (22 Dec):** Frontend — group page: expense list + Add Expense form (equal/exact/percent)
 - [ ] **Day 13 (22 Dec):** Frontend — balances view + Settle-Up plan + Record Settlement
