@@ -19,6 +19,7 @@ from models import (
     Settlement,
     BalancePublic,
     PaymentPublic,
+    SettlementCreate,
 )
 from logic import split_equal, split_exact, split_percent, settle_up
 from auth import hash_password, verify_password, create_token, get_current_user
@@ -339,3 +340,32 @@ def get_settle_up(
         PaymentPublic(from_user_id=d, to_user_id=c, amount_paise=amt)
         for d, c, amt in payments
     ]
+
+
+@app.post("/groups/{group_id}/settlements", response_model=PaymentPublic)
+def record_settlement(
+    group_id: int,
+    data: SettlementCreate,
+    user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    require_member(session, group_id, user.id)
+    members = member_ids(session, group_id)
+    if data.from_user_id not in members or data.to_user_id not in members:
+        raise HTTPException(status_code=400, detail="Both people must be group members")
+    if data.from_user_id == data.to_user_id:
+        raise HTTPException(status_code=400, detail="Cannot pay yourself")
+
+    settlement = Settlement(
+        group_id=group_id,
+        from_user_id=data.from_user_id,
+        to_user_id=data.to_user_id,
+        amount_paise=data.amount_paise,
+    )
+    session.add(settlement)
+    session.commit()
+    return PaymentPublic(
+        from_user_id=data.from_user_id,
+        to_user_id=data.to_user_id,
+        amount_paise=data.amount_paise,
+    )

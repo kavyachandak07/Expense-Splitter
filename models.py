@@ -122,3 +122,9 @@ class PaymentPublic(SQLModel):
     from_user_id: int
     to_user_id: int
     amount_paise: int
+
+
+class SettlementCreate(SQLModel):
+    from_user_id: int
+    to_user_id: int
+    amount_paise: int = Field(gt=0, le=10_000_000_00)
