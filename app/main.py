@@ -1,6 +1,8 @@
 
 import sqlite3
 import secrets
+import random
+import string
 
 from typing import Optional
 
@@ -15,10 +17,19 @@ app = FastAPI(title="SplitUp")
 db.init_db()
 
 
+# ----------------------------------------------------------------
+# Authentication
+# ----------------------------------------------------------------
+
 class SignupIn(BaseModel):
     name: str = Field(min_length=1, max_length=60)
     email: str = Field(min_length=3, max_length=120)
     password: str = Field(min_length=6, max_length=100)
+
+
+class LoginIn(BaseModel):
+    email: str
+    password: str
 
 
 @app.get("/api/health")
@@ -68,11 +79,6 @@ def signup(body: SignupIn):
     return {"message": "Account created"}
 
 
-class LoginIn(BaseModel):
-    email: str
-    password: str
-
-
 @app.post("/api/login")
 def login(body: LoginIn):
     email = body.email.strip().lower()
@@ -88,15 +94,17 @@ def login(body: LoginIn):
         ):
             raise HTTPException(
                 status_code=401,
-                detail="Wrong email or password"
+                detail="Wrong email or password",
             )
 
         token = secrets.token_hex(24)
+
         conn.execute(
             "INSERT INTO sessions (token, user_id) VALUES (?, ?)",
-            (token, user["id"])
+            (token, user["id"]),
         )
         conn.commit()
+
     finally:
         conn.close()
 
@@ -156,3 +164,163 @@ def logout(authorization: Optional[str] = Header(None)):
     return {"ok": True}
 
 
+# ----------------------------------------------------------------
+# Groups
+# ----------------------------------------------------------------
+
+class GroupIn(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+
+
+class JoinIn(BaseModel):
+    code: str
+
+
+def make_code() -> str:
+    """Generate a random 6-character invite code."""
+    return "".join(
+        random.choices(string.ascii_uppercase + string.digits, k=6)
+    )
+
+
+def require_member(conn, group_id, user_id):
+    """Stop (403) if this user is not in this group."""
+    row = conn.execute(
+        """
+        SELECT 1 FROM group_members
+        WHERE group_id = ? AND user_id = ?
+        """,
+        (group_id, user_id),
+    ).fetchone()
+
+    if not row:
+        raise HTTPException(
+            status_code=403,
+            detail="You are not a member of this group",
+        )
+
+
+@app.post("/api/groups")
+def create_group(body: GroupIn, user=Depends(current_user)):
+    name = body.name.strip()
+
+    if not name:
+        raise HTTPException(status_code=400, detail="Group name cannot be empty")
+
+    conn = db.connect()
+    try:
+        code = make_code()
+
+        while conn.execute(
+            "SELECT 1 FROM groups WHERE invite_code = ?", (code,)
+        ).fetchone():
+            code = make_code()
+
+        cur = conn.execute(
+            """
+            INSERT INTO groups (name, invite_code, created_by)
+            VALUES (?, ?, ?)
+            """,
+            (name, code, user["id"]),
+        )
+
+        group_id = cur.lastrowid
+
+        conn.execute(
+            """
+            INSERT INTO group_members (group_id, user_id)
+            VALUES (?, ?)
+            """,
+            (group_id, user["id"]),
+        )
+
+        conn.commit()
+    finally:
+        conn.close()
+
+    return {"id": group_id, "invite_code": code}
+
+
+@app.post("/api/groups/join")
+def join_group(body: JoinIn, user=Depends(current_user)):
+    conn = db.connect()
+    try:
+        group = conn.execute(
+            "SELECT id FROM groups WHERE invite_code = ?",
+            (body.code.strip().upper(),),
+        ).fetchone()
+
+        if not group:
+            raise HTTPException(
+                status_code=404,
+                detail="No group with that invite code",
+            )
+
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO group_members (group_id, user_id)
+            VALUES (?, ?)
+            """,
+            (group["id"], user["id"]),
+        )
+
+        conn.commit()
+    finally:
+        conn.close()
+
+    return {"id": group["id"]}
+
+
+@app.get("/api/groups")
+def list_groups(user=Depends(current_user)):
+    conn = db.connect()
+    try:
+        rows = conn.execute(
+            """
+            SELECT g.id, g.name, g.invite_code,
+                   (
+                       SELECT COUNT(*)
+                       FROM group_members m
+                       WHERE m.group_id = g.id
+                   ) AS members
+            FROM groups g
+            JOIN group_members gm ON gm.group_id = g.id
+            WHERE gm.user_id = ?
+            ORDER BY g.id DESC
+            """,
+            (user["id"],),
+        ).fetchall()
+    finally:
+        conn.close()
+
+    return [dict(row) for row in rows]
+
+
+@app.get("/api/groups/{group_id}")
+def get_group(group_id: int, user=Depends(current_user)):
+    conn = db.connect()
+    try:
+        require_member(conn, group_id, user["id"])
+
+        group = conn.execute(
+            "SELECT id, name, invite_code FROM groups WHERE id = ?",
+            (group_id,),
+        ).fetchone()
+
+        members = conn.execute(
+            """
+            SELECT u.id, u.name
+            FROM users u
+            JOIN group_members m ON m.user_id = u.id
+            WHERE m.group_id = ?
+            ORDER BY u.name
+            """,
+            (group_id,),
+        ).fetchall()
+    finally:
+        conn.close()
+
+    return {
+        **dict(group),
+        "members": [dict(member) for member in members],
+    }
