@@ -27,3 +27,10 @@
 - **Resolution:** Moved the check inside the `try` so it is converted to an HTTP 400
 - **Learned:** Integer rounding with leftover allocation, pytest and `pytest.raises`, try/except scope, deleting child rows before parents
 - **Next:** Balances and settle-up endpoint
+
+## Dec 21
+- **Built:** Balances computed from the ledger, settle-up and record-settlement endpoints, CORS setup
+- **Issue:** Settlement member check was always true due to operator precedence
+- **Resolution:** Checked both users explicitly: `a not in members or b not in members`
+- **Learned:** Ledger-derived state, operator precedence, `dict.items()`, CORS
+- **Next:** React frontend
