@@ -1,27 +1,48 @@
-# Expense Splitter 
+# HostelSplit — Expense Splitter Proposal
 
-A full-stack web app for splitting shared expenses in IIT-R hostel life—a clean, practical Splitwise made for your room, mess table, trip, or club event. Users can create groups, log expenses with equal, exact amount, or percentage splits, track live balances of who owes whom, and get a Settle-Up plan that minimizes the total number of payments needed.
+**Contributor:** Vaibhav Sharma (@vaibhavs2-cyber)
 
+A full-stack Splitwise-style app for IIT-R hostel life (rooms, mess tables, trips, club events):
+create groups, log expenses with **equal / exact / percentage** splits, see live balances of
+who owes whom, and get a **Settle-Up plan** that clears all debts in the fewest payments.
 
-## Tech Stack
-- **Frontend:** React (JavaScript)
-- **Backend:** Node.js, Express
-- **Database:** MySQL
-- Or any other techstack that you may be comfortable with
+## Proposed approach
 
-## 4-Week Roadmap (Learn + Build)
-- **Week 1 — Web & Database Basics:** Learn the stack, design the 4 core tables (`users`, `groups`, `expenses`, `splits`), and build basic login/signup + creating a group saved to the database.
-- **Week 2 — Expense Tracking (Core MVP):** Build the "Add Expense" form supporting Equal, Exact, and Percentage splits (storing amounts in integer paise to avoid rounding errors), plus group expense history and edit/delete.
-- **Week 3 — Settle-Up Plan & UI:** Implement the Settle-Up logic that reduces group debts into the fewest possible transfers, add a "Record Settlement" button, and build a clean, mobile-friendly UI.
-- **Week 4 — Testing, Stretch & Demo:** Test with 3–4 friends on real hostel/trip bills, fix edge cases, deploy live, and record a 2-minute demo video. *(Optional stretch: UPI payment links or CSV export.)*
+- **Money in integer paise.** ₹123.45 is stored as `12345`, so a group's balances always sum to
+  exactly zero. Splits that don't divide evenly hand out the leftover paise deterministically.
+- **Data model:** `users`, `groups`, `group_members`, `expenses`, `expense_splits`, `settlements`,
+  with database constraints (positive amounts, non-negative shares, one split per person per
+  expense) and migrations.
+- **Split engine** as pure functions (equal / exact / percentage), unit-tested on edge cases.
+- **Balances:** net balance per member = paid − owed ± settlements.
+- **Settle-Up:** greedy debt simplification with two heaps (largest creditor ↔ largest debtor),
+  checked with property tests on random ledgers (every plan settles everything to zero).
+- **Auth:** signup/login with bcrypt password hashing and JWT access tokens; every group
+  endpoint checks membership.
+- **Stretch:** UPI payment links (`upi://pay?...`) with QR codes for each transfer, CSV export,
+  and snapping a canteen bill to pre-fill an expense.
 
-## How to Get Started & Contribute
-1. **Fork** this repository to your own GitHub account.
-2. Open an **initial Pull Request (PR) against `main`** containing just a `README.md` (with your brief plan/proposed approach—it doesn't need to be final yet).
-3. Once your initial PR is submitted, a separate branch named after your **GitHub username** will be created in this repository, and your PR will be redirected to that branch.
-4. For all subsequent work, submit PRs targeting **your own branch** (not `main`) with small, clear commits.
+## Tech stack
+
+The README allows any stack, so I'm using:
+
+- **Backend:** Python, FastAPI, SQLAlchemy 2.0, Alembic
+- **Database:** PostgreSQL (SQLite for tests), with Redis for caching balances
+- **Frontend:** React + TypeScript + Vite + Tailwind (mobile-first)
+- **Testing / CI:** pytest, Vitest, GitHub Actions
+- **Deployment:** Render (API), Vercel (frontend), Supabase (Postgres)
+
+## Plan (4 weeks)
+
+| Week | Work |
+|---|---|
+| 1 | Data model + migrations, auth, groups API, split engine, expenses API with edit/delete |
+| 2 | Balances, Settle-Up algorithm, record settlements, React app: login, groups, add expense |
+| 3 | Balances + Settle-Up UI, Redis cache, UPI links, CSV export, mobile polish, security pass |
+| 4 | Deploy, test with 3–4 hostel friends on real bills, fix edge cases, README + demo video |
 
 ## Deliverables
+
 - Deployed web app with user accounts, groups, and equal/exact/percentage splits
 - Working Settle-Up flow that minimizes payments and records settlements
-- Clean GitHub repository with `README.md`, short project notes (tools used, what broke, what you learned), and a 2-minute demo video
+- README, project notes (tools used, what broke, what I learned) and a 2-minute demo video
