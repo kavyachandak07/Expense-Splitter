@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from "react-router";
 
 import { Layout } from "./components/Layout";
 import { RequireAuth } from "./components/RequireAuth";
+import { GroupPage } from "./pages/GroupPage";
 import { GroupsPage } from "./pages/GroupsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { SignupPage } from "./pages/SignupPage";
@@ -15,6 +16,7 @@ export default function App() {
       <Route element={<RequireAuth />}>
         <Route element={<Layout />}>
           <Route index element={<GroupsPage />} />
+          <Route path="groups/:groupId" element={<GroupPage />} />
         </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

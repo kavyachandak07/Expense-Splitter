@@ -55,3 +55,12 @@ export function Card({ children, className = "" }: { children: ReactNode; classN
   return <div className={`rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200 ${className}`}>{children}</div>;
 }
 
+
+/** role="status" is announced politely, without interrupting what a screen reader is saying. */
+export function LoadingMessage({ children = "Loading…" }: { children?: ReactNode }) {
+  return (
+    <p role="status" className="py-8 text-center text-slate-500">
+      {children}
+    </p>
+  );
+}

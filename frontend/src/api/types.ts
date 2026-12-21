@@ -13,3 +13,18 @@ export interface Token {
   access_token: string;
   token_type: string;
 }
+
+/** One row in "my groups" (GroupSummary). */
+export interface GroupSummary {
+  id: number;
+  name: string;
+  member_count: number;
+}
+
+/** One opened group with its members, in the order they joined (GroupDetail). */
+export interface GroupDetail {
+  id: number;
+  name: string;
+  created_by_id: number;
+  members: User[];
+}
