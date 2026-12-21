@@ -1,6 +1,7 @@
 
 import os
 import tempfile
+import shutil
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,10 +13,16 @@ from app.main import app
 @pytest.fixture()
 def client(monkeypatch):
     # Each test gets its own database.
-    path = os.path.join(tempfile.mkdtemp(), "test.db")
+    temp_dir = tempfile.mkdtemp()
+    path = os.path.join(temp_dir, "test.db")
     monkeypatch.setattr(db, "DB_PATH", path)
+
     db.init_db()
-    return TestClient(app)
+
+    with TestClient(app) as test_client:
+        yield test_client
+
+    shutil.rmtree(temp_dir, ignore_errors=True)
 
 
 @pytest.fixture()
@@ -24,7 +31,8 @@ def make_user(client):
 
     def _make(name):
         email = f"{name}@test.com"
-        client.post(
+
+        signup_response = client.post(
             "/api/signup",
             json={
                 "name": name,
@@ -32,10 +40,16 @@ def make_user(client):
                 "password": "secret123",
             },
         )
+        assert signup_response.status_code == 200
+
         response = client.post(
             "/api/login",
             json={"email": email, "password": "secret123"},
         )
-        return {"Authorization": "Bearer " + response.json()["token"]}
+        assert response.status_code == 200
+
+        return {
+            "Authorization": "Bearer " + response.json()["token"]
+        }
 
     return _make
