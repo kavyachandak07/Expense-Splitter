@@ -1,3 +1,4 @@
+import { MemberBalance } from './Balances'
 import { useState } from 'react'
 import { Users } from 'lucide-react'
 
@@ -40,7 +41,7 @@ export function JoinGroup({ supabase, refresh }) {
   </form>
 }
 
-export function MemberList({ group, userId, supabase, refresh }) {
+export function MemberList({ group, userId, supabase, refresh, balances }) {
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -90,6 +91,7 @@ export function MemberList({ group, userId, supabase, refresh }) {
           return <li key={id} className="flex items-center justify-between gap-3 py-3">
             <span className="wrap-anywhere">{name}{id === userId && ' (you)'}
               {id === group.owner_id && <strong className="text-emerald-800"> · Owner</strong>}
+              <MemberBalance amount={balances?.get(id)}/>
             </span>
             {owner && id !== userId && <button className="font-semibold text-red-800"
               disabled={busy} onClick={() => remove(id, name)}>Remove</button>}

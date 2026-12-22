@@ -1,3 +1,4 @@
+import { rupees, summarizeBalances } from '../src/balanceMath.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
@@ -39,6 +40,9 @@ test('hostel schema, relationships and group access', async t => {
   await db.exec(await readFile(new URL('20261217000100_equal_expenses.sql', migration), 'utf8'))
   await db.exec(await readFile(new URL('20261218000100_custom_expenses.sql', migration), 'utf8'))
   await db.exec(await readFile(new URL('20261218000200_manage_expenses.sql', migration), 'utf8'))
+  await db.exec(await readFile(new URL('20261222000100_group_balances.sql', migration), 'utf8'))
+  const balances = async () => (await rows('select group_balances() as result'))[0].result
+  const net = async () => summarizeBalances(await balances(), owner).groups.get(group)
   const [invites] = await rows("select relrowsecurity from pg_class where oid = 'hostel_private.group_invites'::regclass")
   assert.equal(invites.relrowsecurity, true)
   await db.exec(`insert into auth.users values ('${member}'), ('${outsider}')`)
@@ -84,7 +88,10 @@ test('hostel schema, relationships and group access', async t => {
   await assert.rejects(add([owner, outsider]), /current group members/)
   await assert.rejects(add([member], 100, outsider), /current group members/)
   await assert.rejects(add([owner], 0), { code: '23514' })
+  assert.equal((await net()).get(owner), 0n)
   await add([owner, member])
+  assert.equal((await net()).get(owner), 150n)
+  assert.equal((await net()).get(member), -150n)
   assert.deepEqual(await rows('select user_id, amount_paise::int as amount from splits order by amount desc'),
     [{ user_id: owner, amount: 151 }, { user_id: member, amount: 150 }])
   await db.exec('reset role')
@@ -95,6 +102,8 @@ test('hostel schema, relationships and group access', async t => {
   await assert.rejects(pay(member, 10), { code: '23514' })
   await assert.rejects(pay(owner, 0), { code: '23514' })
   await signIn(owner)
+  assert.equal((await net()).get(owner), 0n)
+  assert.equal((await net()).get(member), 0n)
   await assert.rejects(remove(member), { code: '23503' })
 
   await signIn(member)
@@ -135,6 +144,7 @@ test('hostel schema, relationships and group access', async t => {
   await assert.rejects(edit(0, 'equal', []), /unavailable/)
   await assert.rejects(erase(0), /unavailable/)
   await signIn(owner)
+  const beforeEdit = (await net()).get(owner)
   await edit(0, 'exact', [400, 101])
   await assert.rejects(edit(1, 'percentage', [5000, 6000]), /Invalid split/)
   await assert.rejects(edit(0, 'equal', []), /unavailable/)
@@ -146,22 +156,36 @@ test('hostel schema, relationships and group access', async t => {
   assert.deepEqual(await shares(), [{ amount: 501 }])
   assert.deepEqual(await rows("select id, created_at from expenses where description='Tea'"), [original])
   assert.equal((await rows('select id from expenses')).length, 4)
+  assert.equal((await net()).get(owner), beforeEdit - 150n)
   await erase(3)
+  assert.equal((await net()).get(owner), beforeEdit - 150n)
   assert.deepEqual(await shares(), [])
   assert.equal((await rows('select id from expenses')).length, 3)
   assert.equal((await rows('select * from splits')).length, 6)
 
   await signIn(outsider)
+  assert.deepEqual(await balances(), [])
   assert.deepEqual(await rows('select id from profiles'), [{ id: outsider }])
   await assert.rejects(add([owner]), /Group membership required/)
   await assert.rejects(custom('percentage', [6000, 4000]), /Group membership required/)
   for (const table of Object.keys(counts)) assert.deepEqual(await rows('select * from ' + table), [])
   await assert.rejects(db.exec(`insert into group_members(group_id,user_id) values ('${group}','${outsider}')`), { code: '42501' })
   await db.exec('reset role; set role anon')
+  await assert.rejects(balances(), { code: '42501' })
   await assert.rejects(erase(0), { code: '42501' })
   await assert.rejects(edit(0, 'equal', []), { code: '42501' })
   await assert.rejects(add([owner]), { code: '42501' })
   await assert.rejects(custom('percentage', [6000, 4000]), { code: '42501' })
   await assert.rejects(join(code), { code: '42501' })
   await assert.rejects(rows('select * from profiles'), { code: '42501' })
+})
+
+test('dashboard separates groups, ignores other users and preserves paise', () => {
+  const totals = summarizeBalances([
+    { group_id: 'a', user_id: 'me', paise: '9007199254740993' },
+    { group_id: 'b', user_id: 'me', paise: '-501' },
+    { group_id: 'b', user_id: 'other', paise: '501' },
+  ], 'me')
+  assert.equal(totals.owed, 9007199254740993n)
+  assert.equal(rupees(totals.owe), '₹5.01')
 })

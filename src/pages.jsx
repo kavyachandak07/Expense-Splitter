@@ -1,3 +1,5 @@
+import { BalanceStatus, useBalances } from './Balances'
+import { rupees } from './balanceMath'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { ArrowRight, Users } from 'lucide-react'
@@ -66,11 +68,17 @@ function CreateGroup({ supabase, onCreated }) {
   </form>
 }
 
-export function Groups({ supabase, userId, preview = false }) {
+export function Groups({ supabase, userId }) {
+  const [revision, setRevision] = useState(0)
+  const balances = useBalances(supabase, userId, revision)
+  return <GroupList supabase={supabase} userId={userId} balances={balances}
+    revision={revision} refresh={() => setRevision(r => r + 1)}/>
+}
+
+function GroupList({ supabase, userId, preview = false, balances, revision = 0, refresh }) {
+  const [attempt, setAttempt] = useState(0)
   const [groups, setGroups] = useState([])
   const [status, setStatus] = useState('loading')
-  const [revision, setRevision] = useState(0)
-  const refresh = () => setRevision(value => value + 1)
 
   useEffect(() => {
     let active = true
@@ -93,22 +101,23 @@ export function Groups({ supabase, userId, preview = false }) {
     }
     load()
     return () => { active = false }
-  }, [supabase, preview, revision])
+  }, [supabase, preview, revision, attempt])
 
   return <>
     {!preview && <CreateGroup supabase={supabase} onCreated={refresh}/>}
     {!preview && <JoinGroup supabase={supabase} refresh={refresh}/>}
+    {!preview && <BalanceStatus balances={balances}/>}
     <Panel title="Your groups" to={preview && '/groups'}>
       {status === 'loading' && <li role="status">Loading groups…</li>}
       {status === 'error' && <li role="alert">Couldn’t load groups.{' '}
-        <button className="underline" onClick={refresh}>Try again</button>
+        <button className="underline" onClick={() => setAttempt(n => n + 1)}>Try again</button>
       </li>}
       {status === 'ready' && !groups.length && <li className="py-4 text-slate-600">
         {preview ? <Link className="underline" to="/groups">Create your first group</Link>
           : 'Create a group above for your room, mess table or next trip.'}
       </li>}
       {status === 'ready' && groups.map(group => {
-        if (!preview) return <MemberList key={group.id} group={group} userId={userId}
+        if (!preview) return <MemberList balances={balances.data?.groups.get(group.id)} key={group.id} group={group} userId={userId}
           supabase={supabase} refresh={refresh}/>
         const count = group.group_members[0].count
         return <Row key={group.id} title={group.name} icon={Users}
@@ -126,23 +135,25 @@ export function Settlements() {
 }
 
 export function Dashboard({ name, supabase, userId }) {
+  const balances = useBalances(supabase, userId)
   return <>
     <section className="relative overflow-hidden rounded-3xl bg-emerald-950 text-white mb-6">
       <Campus/>
       <div className="relative p-6 sm:p-9 pb-32 sm:pb-9">
-        <p className="text-xs font-bold tracking-widest text-emerald-200">IIT ROORKEE · DECEMBER</p>
+        <p className="text-xs font-bold tracking-widest text-emerald-200">IIT ROORKEE · ALL GROUPS</p>
         <h2 className="text-3xl font-bold mt-3 mb-6 tracking-tight wrap-anywhere sm:max-w-[55%]">
-          {name ? `Welcome, ${name}!` : 'Your month on campus'}
+          {name ? `Welcome, ${name}!` : 'Your balances'}
         </h2>
-        <div className="flex gap-10 text-sm text-emerald-100">
-          <div>You owe<strong className="block text-2xl text-amber-200">₹320</strong></div>
-          <div>You're owed<strong className="block text-2xl text-emerald-200">₹560</strong></div>
-        </div>
+        <BalanceStatus balances={balances}/>
+        {balances.data && <div className="flex flex-wrap gap-5 text-sm text-emerald-100 sm:max-w-[55%] wrap-anywhere">
+          <div>You owe<strong className="block text-2xl text-amber-200">{rupees(balances.data.owe)}</strong></div>
+          <div>You're owed<strong className="block text-2xl text-emerald-200">{rupees(balances.data.owed)}</strong></div>
+        </div>}
       </div>
     </section>
     <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
       <Expenses preview supabase={supabase} userId={userId}/>
-      <Groups preview supabase={supabase}/>
+      <GroupList preview supabase={supabase}/>
     </div>
   </>
 }
