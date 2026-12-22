@@ -20,3 +20,17 @@
 - **Resolution:** Compared against `Membership.group_id`; covered the case with tests
 - **Learned:** Password hashing with salts, token-based auth, SQL joins, HTTP 401/403/404 semantics
 - **Next:** Expense API with equal, exact and percentage splits
+
+## Dec 18
+- **Built:** Split logic (equal, exact, percentage) with 21 pytest tests; expense create, list, edit and delete endpoints
+- **Issue:** Duplicate-participant check raised `ValueError` outside the `try` block, causing a 500 instead of a 400
+- **Resolution:** Moved the check inside the `try` so it is converted to an HTTP 400
+- **Learned:** Integer rounding with leftover allocation, pytest and `pytest.raises`, try/except scope, deleting child rows before parents
+- **Next:** Balances and settle-up endpoint
+
+## Dec 21
+- **Built:** Balances computed from the ledger, settle-up and record-settlement endpoints, CORS setup
+- **Issue:** Settlement member check was always true due to operator precedence
+- **Resolution:** Checked both users explicitly: `a not in members or b not in members`
+- **Learned:** Ledger-derived state, operator precedence, `dict.items()`, CORS
+- **Next:** React frontend

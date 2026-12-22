@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from typing import Annotated
+from typing import Annotated, Literal
 from pydantic import StringConstraints
 from sqlmodel import SQLModel, Field
 
@@ -83,3 +83,48 @@ class GroupPublic(SQLModel):
 
 class MemberAdd(SQLModel):
     email: str
+
+
+class SplitItem(SQLModel):
+    user_id: int
+    value: int = 0
+
+
+class ExpenseCreate(SQLModel):
+    description: NonBlankStr
+    amount_paise: int = Field(gt=0, le=10_000_000_00)
+    payer_id: int
+    split_type: Literal["equal", "exact", "percent"]
+    splits: list[SplitItem] = Field(min_length=1)
+
+
+class SplitPublic(SQLModel):
+    user_id: int
+    share_paise: int
+
+
+class ExpensePublic(SQLModel):
+    id: int
+    description: str
+    amount_paise: int
+    payer_id: int
+    created_at: datetime
+    splits: list[SplitPublic]
+
+
+class BalancePublic(SQLModel):
+    user_id: int
+    name: str
+    balance_paise: int
+
+
+class PaymentPublic(SQLModel):
+    from_user_id: int
+    to_user_id: int
+    amount_paise: int
+
+
+class SettlementCreate(SQLModel):
+    from_user_id: int
+    to_user_id: int
+    amount_paise: int = Field(gt=0, le=10_000_000_00)
