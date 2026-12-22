@@ -1347,3 +1347,128 @@ open a group id that doesn't exist.
 5. **Why is `useCallback` needed around `getGroup(groupId)`?**
    The effect runs again whenever `load` changes. A new arrow function on every render would mean a
    request on every render, forever. `useCallback` keeps the same function until `groupId` changes.
+
+## Day 12 — Expenses in the browser
+
+### What was built
+
+The group page now shows the group's expenses, newest first, above the members.
+
+- Each row says who paid, how much and when, and what it means **for you**: "you lent ₹200.00",
+  "you borrowed ₹499.67" or "nothing owed". Tap a row to see everyone's share.
+- **Add expense** opens a form: what it was for, the amount, who paid, and one of three splits:
+  equally (tick boxes), exact amounts, or percentages. A line under the boxes says how much is still to
+  be shared out.
+- **Edit** and **Delete** appear only on expenses you added or paid for. That is the same rule the backend
+  enforces (Day 5).
+
+### Files
+
+| File | What it does |
+|---|---|
+| `src/money.ts` | Reads "1,499.50" as 149950 paise and writes paise as "₹1,499.50". No fractions anywhere. |
+| `src/api/expenses.ts` | `listExpenses`, `addExpense`, `editExpense`, `deleteExpense`. |
+| `src/api/types.ts` | Adds `Expense`, `ExpenseShare` and `ExpenseInput`, copies of the backend schemas. |
+| `src/group/expenseDraft.ts` | The form's data and all of its rules, as plain functions with no React. |
+| `src/group/ExpenseForm.tsx` | What the form looks like. Used for adding and for editing. |
+| `src/group/ExpensesSection.tsx` | The list, one row per expense, and when to show the form. |
+| `src/group/names.ts` | Turns user ids into names: "you", "Riya", or "Riya (email)" if there are two Riyas. |
+| `src/group/Members.tsx` | The member list and Add-a-member form, moved out of `GroupPage.tsx` unchanged. |
+| `src/components/ui.tsx` | Adds `SelectField` and `RowButton`. |
+| `src/test/room214.ts` | Test helper: logged in as Aman, looking at Room 214. |
+
+### Money: text to paise without a fraction
+
+The amount box holds text. The obvious way to turn it into paise is `Number(text) * 100`, and it is wrong:
+
+```js
+1.15 * 100   // 114.99999999999999
+```
+
+`parseHundredths` never makes a fraction. A regular expression takes the text apart into the digits before
+the point and the digits after it, and the rest is whole-number arithmetic:
+
+```
+"1.15"  →  whole "1", decimals "15"  →  1 * 100 + 15  =  115
+"4.5"   →  whole "4", decimals "5" → "50"             =  450
+```
+
+`padEnd(2, "0")` is the detail to remember: "4.5" means 50 paise, not 5.
+
+Percentages also have two decimals, and the backend wants them in basis points (33.33% is 3333). It is the
+same calculation, so the same function reads both. A test writes every amount from ₹0.00 to ₹19.99 as text
+and reads it back.
+
+### The form: a draft, a check, then a request
+
+```
+ExpenseDraft  ──checkDraft──▶  { ok: true, input }     → send input to the server
+(what's typed)            └─▶  { ok: false, message }  → show the message, send nothing
+```
+
+**Why is the draft different from the request?** While you type, the amount may be "", "12." or "abc". The
+draft keeps exactly what is in the boxes, as text. `ExpenseInput` is what the server accepts, so every
+number in it is a whole number of paise. `checkDraft` is the only way from one to the other.
+
+**Three fields, one per kind of split.** `sharedBy`, `exactShares` and `percents` are stored separately, so if
+you type exact amounts, look at percentages and come back, your amounts are still there.
+
+**Editing uses the same form.** `draftFromExpense` turns a saved expense back into a draft. A test checks the
+round trip: open an expense, change nothing, and the request is the same expense again.
+
+**`splitHint` promises only what it knows.** ₹300 between three is "₹100.00 each". ₹100 between three is
+"About ₹33.33 each", because one person pays 33.34 and the server decides who (Day 4). Working that out here
+too would mean writing the rounding rule twice, and one day the two copies would disagree.
+
+### Why it was designed this way
+
+**The rules are not inside the component.** `expenseDraft.ts` has no React, so its tests are a table of
+inputs and expected sentences and run in milliseconds. The component tests then only check that the boxes
+are connected to it.
+
+**The server still checks everything.** The checks in the browser give a quicker answer. The real ones are in
+`splits.py` and `schemas.py`, because anyone can call the API without this page.
+
+**After saving, the list shows the server's reply.** The reply already contains the shares, worked out to the
+paisa, so there is no need to load the whole list again. An added expense goes on top, an edited one
+replaces its old row, a deleted one is filtered out.
+
+**`type="text"` with `inputMode="decimal"`, not `type="number"`.** Phones still show the number keypad. But a
+number box accepts "1e3", changes value when you scroll over it, and gives back an empty string for
+anything it doesn't like, so we couldn't say what was wrong.
+
+**`<details>` for the shares.** The browser opens and closes it, and it already works with a keyboard and a
+screen reader. No state to manage.
+
+### How the tests build confidence
+
+- `money.test.ts` (25): amounts that must be read, texts that must be refused ("12,50", "1e3", "-5"), and
+  the round trip.
+- `expenseDraft.test.ts` (24): all three splits, ten different mistakes and their messages, editing, hints.
+- `names.test.ts` (3) and `ExpensesSection.test.tsx` (16): the whole page with a fake backend. Adding with
+  each split, a refusal from the server keeps what you typed, edit, delete, changing your mind.
+
+It was also run against the real backend with the demo data, in a headless browser at phone size: add an
+expense split 33.33 / 33.33 / 33.34, edit it to an equal split, delete it.
+
+### Known limits
+
+- If a friend adds an expense while your page is open, you see it after reloading the page.
+- The list loads every expense at once. Fine for a hostel room; a group with thousands would need pages.
+
+### Interview questions for Day 12
+1. **How do you turn "1.15" into paise, and why not multiply by 100?**
+   Split the text at the point and do whole-number arithmetic: 1 × 100 + 15. `1.15 * 100` gives
+   114.99999999999999, because 1.15 has no exact binary form.
+2. **Why does the form have its own `ExpenseDraft` type instead of using `ExpenseInput`?**
+   Half-typed boxes aren't valid numbers. The draft holds text; `ExpenseInput` holds checked whole numbers.
+   Only `checkDraft` can make one from the other.
+3. **The backend validates everything. Why validate in the browser too?**
+   To answer at once, in words that fit the form. It isn't for safety: the API can be called without our
+   page, so only the backend's checks can be trusted.
+4. **Why does the hint say "About ₹33.33 each"?**
+   ₹100 doesn't divide by three, so someone pays a paisa more. The server decides who. Repeating that rule in
+   the browser would create a second copy that could drift apart from the first.
+5. **How does the list update after you save, without reloading?**
+   The server replies with the saved expense. The page puts that reply into its state: on top if it is new,
+   in place of the old one if it was edited.
