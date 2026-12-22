@@ -6,6 +6,11 @@ Log who paid, split it equally, by exact amounts or by percentage, see live bala
 
 > Built for Tinkering Lab IITR Winter Projects 2026. 🚧 Work in progress, see [docs/ROADMAP.md](docs/ROADMAP.md).
 
+## AI use
+
+Most of the code, tests and documentation in this project was written by Claude (Anthropic's AI
+assistant) at my direction. I chose the project and am responsible for it.
+
 ## Working so far
 
 - Signup and login: bcrypt password hashing, JWT access tokens
