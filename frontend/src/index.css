@@ -1,0 +1,145 @@
+@import "tailwindcss";
+/* --- Editorial Off-White Light Theme --- */
+html.light-theme {
+  color-scheme: light;
+}
+
+/* 1. Catch-all for nested dark surfaces (balance cards, settlement rows, pills, inputs) */
+html.light-theme [class*="bg-[#0"]:not([class*="/1"]):not([class*="/2"]):not([class*="/3"]):not(.w-2):not(.w-1\.5):not(.w-2\.5),
+html.light-theme [class*="bg-[#1"]:not([class*="/1"]):not([class*="/2"]):not([class*="/3"]):not(.w-2):not(.w-1\.5):not(.w-2\.5),
+html.light-theme [class*="bg-[#2"]:not([class*="/1"]):not([class*="/2"]):not([class*="/3"]):not(.w-2):not(.w-1\.5):not(.w-2\.5),
+html.light-theme .bg-black,
+html.light-theme .bg-stone-900,
+html.light-theme .bg-neutral-900,
+html.light-theme .bg-zinc-900 {
+  background-color: #F4EFE6 !important;
+}
+
+/* 2. Layered surfaces for clean visual depth (Canvas -> Ivory Card -> Warm Sand Inner) */
+html.light-theme body,
+html.light-theme .bg-\[\#13100E\] {
+  background-color: #F2ECE1 !important;
+  color: #1F1A17 !important;
+}
+
+html.light-theme .bg-\[\#181411\],
+html.light-theme .bg-\[\#181411\]\/95 {
+  background-color: rgba(252, 249, 243, 0.94) !important;
+  backdrop-filter: blur(10px);
+}
+
+html.light-theme .bg-\[\#1C1815\] {
+  background-color: #FFFDF9 !important;
+  box-shadow: 0 2px 10px rgba(42, 33, 24, 0.045);
+}
+
+html.light-theme .bg-\[\#1F1A17\] {
+  background-color: #EDE6DA !important;
+}
+
+html.light-theme .bg-\[\#1F1A17\]:hover {
+  background-color: #E4DBCC !important;
+}
+
+/* 1px dividers */
+html.light-theme .w-px.bg-\[\#2E2721\] {
+  background-color: #DFD5C6 !important;
+}
+
+/* 3. Clean warm borders across all components */
+html.light-theme [class*="border-[#2"]:not([class*="/"]),
+html.light-theme [class*="border-[#3"]:not([class*="/"]),
+html.light-theme [class*="border-[#4"]:not([class*="/"]) {
+  border-color: #E4DACB !important;
+}
+
+/* 4. Typography hierarchy */
+html.light-theme .text-\[\#F3ECE1\],
+html.light-theme .text-\[\#F7F1E8\],
+html.light-theme .text-\[\#E5DDD2\],
+html.light-theme .text-\[\#FAF6F0\],
+html.light-theme .text-white {
+  color: #1F1A17 !important;
+}
+
+html.light-theme .text-\[\#D4C9BC\],
+html.light-theme .text-\[\#B5A99B\],
+html.light-theme .text-\[\#C2B7AA\] {
+  color: #463D35 !important;
+}
+
+html.light-theme .text-\[\#9E9386\],
+html.light-theme .text-\[\#8A7F73\],
+html.light-theme .text-\[\#7D7267\],
+html.light-theme .text-\[\#6B6157\] {
+  color: #6E6358 !important;
+}
+
+/* 5. High-contrast accents: antique gold, forest emerald, warm crimson */
+html.light-theme .text-\[\#C9A96E\],
+html.light-theme .text-\[\#DEC087\],
+html.light-theme .text-\[\#D7BA82\] {
+  color: #8F6824 !important;
+}
+
+html.light-theme .text-\[\#8DC4AC\],
+html.light-theme .text-\[\#7EC8A7\],
+html.light-theme .text-\[\#76B59C\],
+html.light-theme .text-\[\#6BB899\],
+html.light-theme .text-emerald-400,
+html.light-theme .text-emerald-300,
+html.light-theme .text-green-400 {
+  color: #1B6E4F !important;
+}
+
+html.light-theme .text-\[\#E59898\],
+html.light-theme .text-\[\#D47A7A\],
+html.light-theme .text-\[\#E07A7A\],
+html.light-theme .text-rose-400,
+html.light-theme .text-red-400 {
+  color: #B63D3D !important;
+}
+
+/* Primary gold buttons */
+html.light-theme .bg-\[\#C9A96E\] {
+  background-color: #C79D4E !important;
+  color: #1B1612 !important;
+  border-color: #B98E3E !important;
+}
+
+html.light-theme .bg-\[\#C9A96E\]:hover {
+  background-color: #B68C3D !important;
+}
+
+/* Inputs & placeholders */
+html.light-theme input,
+html.light-theme select,
+html.light-theme textarea {
+  color: #1F1A17 !important;
+}
+
+html.light-theme input::placeholder,
+html.light-theme textarea::placeholder {
+  color: #93887C !important;
+}
+
+/* 6. Debt Flow SVG Graph (crisp ivory nodes + bordered amount pills + readable labels) */
+html.light-theme svg circle[fill^="#0"],
+html.light-theme svg circle[fill^="#1"],
+html.light-theme svg circle[fill^="#2"],
+html.light-theme svg [class*="fill-[#0"],
+html.light-theme svg [class*="fill-[#1"],
+html.light-theme svg [class*="fill-[#2"] {
+  fill: #FFFDF9 !important;
+}
+
+html.light-theme svg rect[fill^="#0"],
+html.light-theme svg rect[fill^="#1"],
+html.light-theme svg rect[fill^="#2"] {
+  fill: #FFFDF9 !important;
+  stroke: #D6CBBC !important;
+}
+
+html.light-theme svg text {
+  fill: #241D18 !important;
+}
