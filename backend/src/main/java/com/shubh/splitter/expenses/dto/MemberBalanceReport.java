@@ -7,6 +7,8 @@ public record MemberBalanceReport(
         String username,
         long owedPaise,
         long paidPaise,
+        Long settlementPaidPaise,
+        Long settlementReceivedPaise,
         long netBalancePaise
 ) {
 }

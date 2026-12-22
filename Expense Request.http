@@ -22,7 +22,7 @@ Content-Type: application/json
     client.global.set("userA", response.body.userID);
 %}
 
-### Signup User B (Group Member)
+### Signup User B
 POST http://localhost:8080/auth/signup
 Content-Type: application/json
 
@@ -46,7 +46,7 @@ Content-Type: application/json
     client.global.set("userB", response.body.userID);
 %}
 
-### Signup User C (Outsider)
+### Signup User C
 POST http://localhost:8080/auth/signup
 Content-Type: application/json
 
@@ -83,40 +83,42 @@ Content-Type: application/json
     client.global.set("groupId", response.body.id);
 %}
 
-### Add User B to Group (User C stays outside)
+### Add User to Group
 POST http://localhost:8080/groups/{{groupId}}/members
 Authorization: Bearer {{tokenA}}
 Content-Type: application/json
 
 {
-  "email": "rohan@example.com"
+  "email": "mango@gmail.com"
 }
 
-### 1. Create EQUAL expense (10001 paise / 2 = 5001 + 5000)
+### 1. Create EQUAL expense
 POST http://localhost:8080/groups/{{groupId}}/expenses
 Authorization: Bearer {{tokenA}}
 Content-Type: application/json
 
 {
-  "paidByUserid": "{{userA}}",
+  "paidByUserid": "{{userB}}",
   "Description": "Mess lunch",
-  "totalAmount": 10001,
+  "totalAmount": 10000,
   "splittype": "EQUAL",
   "splits": [
     { "userid": "{{userA}}" },
-    { "userid": "{{userB}}" }
+    { "userid": "{{userB}}" },
+    { "userid": "{{userC}}"},
+    { "userid": "f29267e6-717a-4f3e-94cf-e5cb1b1820da"}
   ]
 }
 
 ### 2. List active expenses
-GET http://localhost:8080/groups/{{groupId}}/expenses
+GET http://localhost:8080/groups/ca47fd50-6b9a-4953-bbc7-f6650a756a00/expenses
 Authorization: Bearer {{tokenA}}
 
-### 3. Check balances (sum of netBalancePaise must be 0)
-GET http://localhost:8080/groups/{{groupId}}/balances
-Authorization: Bearer {{tokenA}}
+### 3. Check balances
+GET http://localhost:8080/groups/ca47fd50-6b9a-4953-bbc7-f6650a756a00/balances
+Authorization: Bearer {{tokenC}}
 
-### 4. Update expense (PERCENTAGE: 6000 bps / 4000 bps)
+### 4. Update expense
 PUT http://localhost:8080/groups/{{groupId}}/expenses/e1c3dbe4-713b-4ba8-b604-1f12f70f279a
 Authorization: Bearer {{tokenA}}
 Content-Type: application/json
@@ -132,10 +134,25 @@ Content-Type: application/json
   ]
 }
 
-### 5. Non-payer delete should fail with 403
+### 5. Non-payer delete
 DELETE http://localhost:8080/groups/{{groupId}}/expenses/64ae12cb-cba7-4952-9af2-61a17c863d1c
 Authorization: Bearer {{tokenB}}
 
-### 6. Payer soft-delete -> 204, then balances return to 0
+### 6. Payer soft-delete
 DELETE http://localhost:8080/groups/{{groupId}}/expenses/0a9edc0c-b686-406a-8bce-3025139f4d40
 Authorization: Bearer {{tokenA}}
+
+### Settlement shit
+GET http://localhost:8080/groups/ca47fd50-6b9a-4953-bbc7-f6650a756a00/settlements/suggestions
+Authorization: Bearer {{tokenA}}
+
+### testing settlement
+POST http://localhost:8080/groups/ca47fd50-6b9a-4953-bbc7-f6650a756a00/settlements
+Authorization: Bearer {{tokenC}}
+Content-Type: application/json
+
+{
+  "fromUserId": "{{userC}}",
+  "toUserId": "{{userA}}",
+  "amountPaise": 7500
+}
