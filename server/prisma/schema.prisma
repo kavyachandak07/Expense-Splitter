@@ -1,0 +1,163 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String         @id @default(uuid())
+  name          String
+  email         String         @unique
+  passwordHash  String
+  emailVerified Boolean        @default(false)
+  ownedGroups   Group[]
+  memberships   Member[]
+  otps          EmailOtp[]
+  refreshTokens RefreshToken[]
+  invitesSent   GroupInvite[]  @relation("InvitesSent")
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  upiId         String?        @unique
+  nameChangedAt DateTime?
+}
+
+enum OtpPurpose {
+  VERIFY_EMAIL
+  RESET_PASSWORD
+}
+
+model EmailOtp {
+  id         Int        @id @default(autoincrement())
+  userId     String
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose    OtpPurpose
+  codeHash   String
+  expiresAt  DateTime
+  attempts   Int        @default(0)
+  consumedAt DateTime?
+  createdAt  DateTime   @default(now())
+
+  @@index([userId, purpose])
+}
+
+model RefreshToken {
+  id        Int       @id @default(autoincrement())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  userAgent String?
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model Group {
+  id          String        @id @default(uuid())
+  name        String
+  ownerId     String
+  owner       User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  members     Member[]
+  expenses    Expense[]
+  invites     GroupInvite[]
+  createdAt   DateTime      @default(now())
+  description String?
+  updatedAt   DateTime      @default(now()) @updatedAt
+  settlements Settlement[]
+
+  @@index([ownerId])
+}
+
+model Member {
+  id                  String         @id @default(uuid())
+  name                String
+  groupId             String
+  group               Group          @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  userId              String?
+  user                User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  paidExpenses        Expense[]      @relation("PaidBy")
+  splits              ExpenseSplit[]
+  createdAt           DateTime       @default(now())
+  settlementsSent     Settlement[]   @relation("SettlementFrom")
+  settlementsReceived Settlement[]   @relation("SettlementTo")
+
+  @@unique([groupId, userId])
+  @@index([groupId])
+}
+
+enum SplitType {
+  EQUAL
+  EXACT
+  PERCENTAGE
+}
+
+model Expense {
+  id              String         @id @default(uuid())
+  description     String
+  amount          Int
+  splitType       SplitType
+  category        String         @default("general")
+  note            String?
+  expenseDate     DateTime       @default(now())
+  createdByUserId String?
+  groupId         String
+  group           Group          @relation(fields: [groupId], references: [id])
+  paidById        String
+  paidBy          Member         @relation("PaidBy", fields: [paidById], references: [id])
+  splits          ExpenseSplit[]
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @default(now()) @updatedAt
+
+  @@index([groupId, expenseDate])
+}
+
+model ExpenseSplit {
+  id        String  @id @default(uuid())
+  expenseId String
+  expense   Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  memberId  String
+  member    Member  @relation(fields: [memberId], references: [id], onDelete: NoAction)
+  amount    Int // paise
+
+  @@unique([expenseId, memberId])
+}
+
+model GroupInvite {
+  id          String   @id @default(uuid())
+  groupId     String
+  group       Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  invitedById String
+  invitedBy   User     @relation("InvitesSent", fields: [invitedById], references: [id], onDelete: Cascade)
+  email       String
+  tokenHash   String   @unique
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+
+  @@unique([groupId, email])
+  @@index([email])
+}
+
+model Settlement {
+  id              String   @id @default(uuid())
+  groupId         String
+  group           Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  fromMemberId    String
+  fromMember      Member   @relation("SettlementFrom", fields: [fromMemberId], references: [id])
+  toMemberId      String
+  toMember        Member   @relation("SettlementTo", fields: [toMemberId], references: [id])
+  amount          Int
+  note            String?
+  settledAt       DateTime @default(now())
+  createdByUserId String
+  createdAt       DateTime @default(now())
+    status            String    @default("CONFIRMED")
+  utr               String?
+  confirmedAt       DateTime?
+  confirmedByUserId String?
+  rejectReason      String?
+  @@index([groupId, settledAt])
+}
