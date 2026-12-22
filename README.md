@@ -1,53 +1,123 @@
-# HostelSplit — Expense Splitter Proposal
+# HostelSplit 💳
 
-**Contributor:** Vaibhav Sharma (@vaibhavs2-cyber)
+**Split shared expenses in IIT Roorkee hostel life**: your room, mess table, trips and club events.
+Log who paid, split it equally, by exact amounts or by percentage, see live balances, and get a
+**Settle-Up plan** that clears every debt in a few payments: at most one fewer than there are people.
 
-A full-stack Splitwise-style app for IIT-R hostel life (rooms, mess tables, trips, club events):
-create groups, log expenses with **equal / exact / percentage** splits, see live balances of
-who owes whom, and get a **Settle-Up plan** that clears all debts in the fewest payments.
+> Built for Tinkering Lab IITR Winter Projects 2026. 🚧 Work in progress, see [docs/ROADMAP.md](docs/ROADMAP.md).
+> Submitted through pull requests to [kavyachandak07/Expense-Splitter](https://github.com/kavyachandak07/Expense-Splitter).
 
-## Proposed approach
+## Working so far
 
-- **Money in integer paise.** ₹123.45 is stored as `12345`, so a group's balances always sum to
-  exactly zero. Splits that don't divide evenly hand out the leftover paise deterministically.
-- **Data model:** `users`, `groups`, `group_members`, `expenses`, `expense_splits`, `settlements`,
-  with database constraints (positive amounts, non-negative shares, one split per person per
-  expense) and migrations.
-- **Split engine** as pure functions (equal / exact / percentage), unit-tested on edge cases.
-- **Balances:** net balance per member = paid − owed ± settlements.
-- **Settle-Up:** greedy debt simplification with two heaps (largest creditor ↔ largest debtor),
-  checked with property tests on random ledgers (every plan settles everything to zero).
-- **Auth:** signup/login with bcrypt password hashing and JWT access tokens; every group
-  endpoint checks membership.
-- **Stretch:** UPI payment links (`upi://pay?...`) with QR codes for each transfer, CSV export,
-  and snapping a canteen bill to pre-fill an expense.
+- Signup and login: bcrypt password hashing, JWT access tokens
+- Groups: create one, list yours, add members by email; only members can see a group
+- Expenses: add, list, edit and delete, split equally, by exact amounts or by percentage. Shares always add
+  up to the paisa, and only the person who added an expense or paid for it can change it
+- Balances: what each member is owed or owes, and who owes whom, worked out live from the expenses
+- Settle-Up plan: the largest debtor pays the largest creditor until everyone is at zero (6 debts between
+  4 friends become 2 payments)
+- Settlements: the payer or the receiver records a payment, the balances update, and either can undo it
+- Web app: sign up, log in (you stay logged in after a reload), log out; see your groups, create one,
+  and add friends to it by email; add, edit and delete expenses with any of the three splits, and see what
+  each one means for you; see the balances and the Settle-Up plan, record payments and undo them
+
+## Features (planned)
+
+- UPI payment links for each transfer
+- Snap a canteen bill → AI pre-fills the expense
+- CSV export
 
 ## Tech stack
 
-The README allows any stack, so I'm using:
+FastAPI · SQLAlchemy 2.0 · PostgreSQL · Redis · React + TypeScript + Tailwind · GitHub Actions
 
-- **Backend:** Python, FastAPI, SQLAlchemy 2.0, Alembic
-- **Database:** PostgreSQL (SQLite for tests), with Redis for caching balances
-- **Frontend:** React + TypeScript + Vite + Tailwind (mobile-first)
-- **Testing / CI:** pytest, Vitest, GitHub Actions
-- **Deployment:** Render (API), Vercel (frontend), Supabase (Postgres)
+## Run the backend locally
 
-## Plan (4 weeks)
+```bash
+cd backend
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements-dev.txt
+cp .env.example .env
+alembic upgrade head        # create the tables (run it again after every pull)
+python -m app.seed          # optional: demo users, groups and expenses
+uvicorn app.main:app --reload
+```
 
-| Week | Work |
-|---|---|
-| 1 | Data model + migrations, auth, groups API, split engine, expenses API with edit/delete |
-| 2 | Balances, Settle-Up algorithm, record settlements, React app: login, groups, add expense |
-| 3 | Balances + Settle-Up UI, Redis cache, UPI links, CSV export, mobile polish, security pass |
-| 4 | Deploy, test with 3–4 hostel friends on real bills, fix edge cases, README + demo video |
+Open http://localhost:8000/docs for the interactive API docs.
 
-## Deliverables
+Click **Authorize** and log in as `aman@example.com` with the password `hostel-demo` (your email goes
+in the `username` field), or create your own account with `POST /auth/signup`.
 
-- Deployed web app with user accounts, groups, and equal/exact/percentage splits
-- Working Settle-Up flow that minimizes payments and records settlements
-- README, project notes (tools used, what broke, what I learned) and a 2-minute demo video
+In production, set `ENVIRONMENT=production` and a `JWT_SECRET`; the API refuses to start without it.
+See [`.env.example`](backend/.env.example) for every setting.
+
+To use PostgreSQL instead of a local SQLite file, put its URL in `DATABASE_URL`.
+
+If you ran the app before migrations were added, delete `backend/hostelsplit.db` once. After that,
+`alembic upgrade head` brings an existing database up to date without losing anything.
+
+Run the backend tests:
+
+```bash
+cd backend && pytest -q                  # on SQLite, no setup needed
+TEST_DATABASE_URL=postgresql://USER:PASSWORD@localhost:5432/hostelsplit_test pytest -q   # on PostgreSQL
+```
+
+The second command **empties that database** before every test, so it only accepts one whose name ends
+in `_test`. GitHub Actions runs both on every push.
+
+## Run the frontend locally
+
+With the backend running on port 8000:
+
+```bash
+cd frontend
+npm install
+npm run dev        # http://localhost:5173
+```
+
+The frontend finds the backend through `VITE_API_URL` (default `http://localhost:8000`); copy
+[`.env.example`](frontend/.env.example) to `.env.local` to change it.
+
+Check it the way CI does:
+
+```bash
+npm run lint && npm run typecheck && npm test && npm run build
+```
+
+## Project structure
+
+```
+backend/
+  app/
+    main.py      # FastAPI app, CORS, routes
+    config.py    # settings from environment variables
+    db.py        # database engine + per-request session
+    models.py    # tables: users, groups, group_members, expenses, expense_splits, settlements
+    schemas.py   # request and response shapes
+    security.py  # password hashing and login tokens
+    splits.py    # split engine: equal, exact and percentage shares
+    balances.py  # balance maths: net balances and who owes whom
+    settle_up.py # the Settle-Up plan
+    seed.py      # demo data for development
+    deps.py      # shared dependencies: DB session, logged-in user, group membership check
+    routers/     # API endpoints, one file per feature (auth, groups, expenses, settlements, balances)
+  migrations/    # Alembic: how the tables are created and changed, step by step
+  tests/         # pytest suite (in-memory SQLite, or PostgreSQL)
+frontend/
+  src/
+    api/         # apiRequest (the only fetch), one small function per endpoint, response types
+    auth/        # login state: who is logged in, token storage
+    components/  # layout, login guard, form building blocks
+    group/       # the parts of the group page: balances, settling up, expenses, members, and the forms' rules
+    pages/       # one file per screen
+    money.ts     # rupees as text <-> whole paise
+    test/        # fake backend and render helpers for the tests
+docs/
+  ROADMAP.md     # day-by-day build plan
+  WALKTHROUGH.md # design notes and code walkthrough
+```
 
 ## AI use
 
-This proposal, and most of the code, tests and documentation for the project, was written by Claude (Anthropic's AI
-assistant) at my direction. I chose the project and am responsible for it.
+Built with Claude, Anthropic's AI assistant, which contributed most of the code.

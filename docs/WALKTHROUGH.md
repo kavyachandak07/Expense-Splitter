@@ -1,0 +1,1583 @@
+# HostelSplit — Design Notes & Code Walkthrough
+
+These notes explain *what* each part does and *why* it was designed that way.
+Each day's work adds a section. The "Interview questions" at the end of each section
+are the questions you should be able to answer from memory.
+
+---
+
+## Day 1 — Skeleton and data model
+
+### The big picture
+
+```
+React app (browser)  ──HTTP/JSON──▶  FastAPI backend  ──SQL──▶  PostgreSQL
+                                          │
+                                          └──▶ Redis (cache, added later)
+```
+
+The backend is a **REST API**. The frontend never talks to the database directly; it calls
+endpoints like `POST /groups/5/expenses`, and the backend validates, applies business rules,
+and writes to the database.
+
+### Files
+
+| File | What it does |
+|---|---|
+| `app/config.py` | Reads settings (database URL, allowed frontend origins) from environment variables using `pydantic-settings`. The same code runs locally (SQLite) and in production (PostgreSQL) just by changing `DATABASE_URL`. |
+| `app/db.py` | Creates the SQLAlchemy **engine** (the connection pool) and `get_db()`, a FastAPI *dependency* that opens one session per request and always closes it in `finally`. |
+| `app/models.py` | The tables, written as Python classes (ORM = Object-Relational Mapping). |
+| `app/main.py` | Creates the FastAPI `app`, adds CORS (so the React app on another domain may call the API), and a `/health` endpoint used by hosting platforms to check the service is alive. |
+| `tests/conftest.py` | Test fixtures: every test gets a brand-new **in-memory SQLite** database, so tests are fast and never affect each other. |
+
+### The data model
+
+```
+users ──< group_members >── groups ──< expenses ──< expense_splits >── users
+```
+
+- **users**: name, unique email, *hashed* password (never the plain password).
+- **groups**: a room, trip or club.
+- **group_members**: a *join table*, because the relationship is many-to-many (a user is in many
+  groups, a group has many users). Its primary key is the pair `(group_id, user_id)`, so the same
+  person can't be added twice.
+- **expenses**: who paid, total amount, description, split type.
+- **expense_splits**: one row per person per expense, recording that person's **share**.
+
+Why a separate splits table instead of storing "split equally between A, B, C" on the expense?
+Because it stores the *result* of the split. Balances then become a simple sum over rows, and
+equal, exact and percentage splits all look identical once saved.
+
+### Key design decision: money in integer paise
+
+`0.1 + 0.2 == 0.30000000000000004` in floating point. If money were floats, a group's balances
+could end up summing to ₹0.0000001 instead of zero, and "settled" groups would never look settled.
+So ₹123.45 is stored as the integer `12345`. Integers add up exactly.
+
+### Database constraints (the database itself enforces the rules)
+
+| Constraint | Rule |
+|---|---|
+| `ck_expense_amount_positive` | an expense must be more than 0 paise |
+| `ck_split_share_non_negative` | nobody's share can be negative |
+| `uq_split_expense_user` | a person appears at most once in an expense's splits |
+| `users.email UNIQUE` | one account per email |
+| `ON DELETE CASCADE` | deleting a group deletes its expenses and their splits |
+
+Why enforce in the database and not only in Python? Because a bug in application code, or a
+second service later, can't then write invalid data. The tests in `tests/test_models.py` prove
+each constraint actually fires.
+
+### Interview questions for Day 1
+1. Why integer paise instead of floats or `Decimal`?
+2. Why is `group_members` a separate table? What is its primary key, and why?
+3. What does `get_db()` with `yield` do, and why is the `finally` important?
+4. What is CORS and why does the backend need it?
+5. Why do the tests use in-memory SQLite while production uses PostgreSQL? What is a risk of that?
+   *(Answer: small dialect differences. That's why constraints are tested, and why CI on Postgres
+   comes later.)*
+
+---
+
+## Day 2 — Signup, login and "who is this?"
+
+### What was built
+
+| Endpoint | Input | Output |
+|---|---|---|
+| `POST /auth/signup` | JSON: name, email, password | `201` and the new user (no password in it) |
+| `POST /auth/login` | form fields: `username` (the email), `password` | `200` and an access token |
+| `GET /auth/me` | header `Authorization: Bearer <token>` | `200` and the logged-in user |
+
+HTTP has no memory: each request arrives with no idea who sent the last one. So login hands the
+browser a signed **token**, and the browser attaches it to every later request.
+
+```
+signup:  password ──bcrypt──▶ hash ──▶ users table
+login:   password + stored hash ──bcrypt check──▶ OK ──▶ signed token {sub: user id, exp: expiry}
+later:   token ──check signature and expiry──▶ user id ──▶ load User from the database ──▶ endpoint
+```
+
+### Files
+
+| File | What it does |
+|---|---|
+| `app/security.py` | Four small functions: hash a password, verify a password, create a token, decode a token. It knows nothing about HTTP or the database, so it can be tested directly. |
+| `app/schemas.py` | The shapes of requests and responses. `UserCreate` validates signup input. `UserOut` lists the only fields the API may return about a user. |
+| `app/deps.py` | `get_current_user`: token in, `User` out, or `401`. Also two shortcuts, `DbSession` and `CurrentUser`, that endpoints use as parameter types. |
+| `app/routers/auth.py` | The three endpoints. Each is short because the work lives in the files above. |
+| `app/config.py` | New settings: `JWT_SECRET`, `ACCESS_TOKEN_EXPIRE_MINUTES` (default 1 day), `BCRYPT_ROUNDS` (default 12). |
+| `tests/test_security.py` | Hashing, tokens and the secret rules, without any HTTP. Includes expired, forged and unsigned tokens. |
+| `tests/test_auth.py` | The endpoints from the outside, the way the frontend will use them. |
+
+**How an endpoint becomes protected.** Writing `current_user: CurrentUser` as a parameter is enough.
+FastAPI sees the dependency, runs `get_current_user` first, and only calls the endpoint if it
+returned a user. Every endpoint from Day 3 onwards uses this.
+
+### Why it was designed this way
+
+**bcrypt instead of SHA-256.** SHA-256 is built to be fast, so someone who steals the database can
+try billions of guesses per second. bcrypt is deliberately slow, and `BCRYPT_ROUNDS` controls how
+slow: each +1 doubles the work. It also mixes in a random **salt**, so two people with the same
+password get different hashes and precomputed tables are useless. The salt is stored inside the
+hash string itself, which is why `verify_password` needs nothing else.
+
+**The 72-byte limit.** bcrypt ignores everything after 72 bytes. Cutting a long password silently
+would mean two different passwords open the same account, so signup rejects it with a clear error.
+It is counted in *bytes*: a Hindi letter takes 3, so 25 of them are already too long.
+
+**A JWT is signed, not encrypted.** Anyone holding a token can read the user id inside it. What they
+can't do is change it, because the signature would no longer match without `JWT_SECRET`. So the token
+holds only an id and times, never anything private.
+
+**`algorithms=["HS256"]` is fixed in our code.** A token's header names its own algorithm, and an
+attacker could write "none" there. We ignore what the token claims.
+`test_unsigned_token_is_rejected` proves it.
+
+**No default secret.** This repository is public, so a default written in the code would let anyone
+forge a login. Without `JWT_SECRET` the app makes a random one at startup, which is fine on a laptop
+(a restart logs you out). With `ENVIRONMENT=production` it refuses to start instead.
+
+**The database decides whether an email is taken.** The obvious way is SELECT first, then INSERT.
+But two simultaneous signups can both see "free" before either inserts. This is a **race
+condition**. So we simply insert and turn the `UNIQUE` violation into `409 Conflict`. Checked on a
+real PostgreSQL: five signups at once gave one `201` and four `409`.
+
+**Emails are stored in lowercase**, so `Aman@iitr.ac.in` and `aman@iitr.ac.in` are one account.
+
+**Login takes a form, not JSON.** The OAuth2 standard says so, and following it makes the
+"Authorize" button on `/docs` work. It is also why the email field is called `username`.
+
+**Plain `def`, not `async def`.** bcrypt keeps the CPU busy for a noticeable fraction of a second.
+In an `async def` endpoint that would freeze every other request. FastAPI runs plain `def`
+endpoints in a thread pool.
+
+### Known limits (be honest about these if asked)
+
+- A token can't be cancelled before it expires; "log out" means the browser forgets it. Apps that
+  need more use short-lived tokens plus refresh tokens.
+- Login gives the same message for a wrong password and an unknown email, but signup's `409` still
+  reveals that an email is registered. Hiding that needs email verification.
+- Nothing limits repeated login attempts yet. Rate limiting is planned for Day 19.
+
+### Try it
+
+Run `uvicorn app.main:app --reload`, open http://localhost:8000/docs, call `/auth/signup`, click
+**Authorize** (put your email in `username`), then call `/auth/me`.
+
+### Interview questions for Day 2
+1. **Why not store passwords encrypted?**
+   Encryption can be reversed by whoever gets the key. A hash can't be reversed. The server never
+   needs the original password, only to check whether a guess matches.
+2. **What is a salt, and where is ours stored?**
+   Random data mixed into each hash so equal passwords give different hashes. bcrypt stores it
+   inside the hash string, next to the number of rounds.
+3. **Can a user edit their JWT to become user 1?**
+   They can edit the text, but the signature won't match, so `decode_access_token` raises and the
+   API answers `401`. They would need `JWT_SECRET` to sign it again.
+4. **The token already has the user id. Why still load the user from the database?**
+   The account may have been deleted since the token was issued, and endpoints need the full `User`.
+   The cost is one lookup by primary key per request.
+5. **What is the difference between 401, 409 and 422 here?**
+   `401`: we don't know who you are (bad login or token). `409`: the request is valid but clashes
+   with existing data (email taken). `422`: the input itself is invalid (e.g. password too short).
+
+---
+
+## Day 3 — Groups and "are you allowed in?"
+
+### What was built
+
+| Endpoint | Input | Output |
+|---|---|---|
+| `POST /groups` | JSON: `name` | `201` and the group. You are its first member |
+| `GET /groups` | nothing | the groups you belong to, newest first, each with a member count |
+| `GET /groups/{id}` | the id in the URL | the group and its members |
+| `POST /groups/{id}/members` | JSON: `email` of someone with an account | `201` and the group with the new member |
+
+Day 2 answered "who are you?" (**authentication**). Day 3 answers "may you touch this?"
+(**authorization**). Being logged in is not enough: you must be a member of that group.
+
+```
+GET /groups/5
+   │
+   ├─ get_current_user       token ──▶ User            no  ──▶ 401
+   ├─ get_group_for_member   in group 5? ──▶ Group     no  ──▶ 404
+   └─ read_group             runs only if both checks passed
+```
+
+### Files
+
+| File | What it does |
+|---|---|
+| `app/routers/groups.py` | The four endpoints, plus `build_group_detail`, which the three endpoints that return a full group share. |
+| `app/deps.py` | New `get_group_for_member`: takes the id from the URL, returns the `Group`, or stops with `404`. Its shortcut is `MemberGroup`. |
+| `app/schemas.py` | New shapes: `GroupCreate`, `MemberAdd`, `GroupSummary` (a row in the list), `GroupDetail` (an opened group). Also `Name`, the rules every typed name follows. |
+| `app/models.py` | An index on `group_members.user_id`. |
+| `tests/conftest.py` | New `sign_up("Aman")` fixture: makes an account and returns the headers that log it in, so tests about groups don't repeat signup code. |
+| `tests/test_groups.py` | The endpoints from the outside, including every way an outsider might try to get in. |
+
+**How an endpoint checks membership.** Writing `group: MemberGroup` as a parameter is enough, the
+same trick as `CurrentUser`. FastAPI runs the login check, then the membership check, then the
+endpoint. The expense and balance endpoints will reuse it, so the rule lives in one place and can't
+be half-forgotten.
+
+### Reading the "my groups" query
+
+```sql
+SELECT groups.id, groups.name, count(group_members.user_id) AS member_count
+FROM groups JOIN group_members ON group_members.group_id = groups.id
+WHERE groups.id IN (SELECT group_id FROM group_members WHERE user_id = :me)
+GROUP BY groups.id
+ORDER BY groups.id DESC
+```
+
+1. The inner `SELECT` finds the ids of my groups.
+2. The `JOIN` pairs each of those groups with *all* its members, not only me.
+3. `GROUP BY` folds those pairs back into one row per group, and `count` says how many there were.
+
+Why not simply write `WHERE group_members.user_id = :me` on the join? That keeps only *my* row of
+each group, so every count would be 1.
+
+### Why it was designed this way
+
+**404 for outsiders, not 403.** `403 Forbidden` would mean "this group exists, but not for you".
+Someone could try ids 1, 2, 3… and learn which are real. So a missing group and someone else's group
+give the same answer, and a test compares the two replies.
+
+**One commit for the group and its first member.** If they were saved separately and the server died
+in between, there would be a group with no members, which nobody could open. One commit means one
+**transaction**: both rows are saved, or neither.
+
+**The primary key decides who is a duplicate.** The same idea as emails on Day 2: insert, and turn
+the database's refusal into `409`. Checked on a real PostgreSQL: adding one person eight times at
+once gave one `201` and seven `409`.
+
+**One query for the list, not one per group.** Loading the groups and then counting members in a loop
+costs 1 + N queries for N groups, the **N+1 problem**. It looks fine with 2 groups and crawls with
+200. `JOIN` and `GROUP BY` do it in one.
+
+**Why `user_id` needs its own index.** The primary key `(group_id, user_id)` is sorted by group
+first, like a phone book sorted by surname. That is quick for "who is in group 5?" but useless for
+"which groups is user 7 in?", which is what `GET /groups` asks.
+
+**Two group shapes.** The list screen needs a name and a count; the group screen needs every member.
+Sending all the members of all the groups to the list would be wasted data.
+
+**Two things SQLite hides.** Trying the API on a real PostgreSQL showed that an id above
+2,147,483,647 doesn't fit its `INTEGER` column, and that its text can't contain the invisible
+character `\x00`. SQLite is happy with both. They are now refused with `422`.
+
+### Known limits (be honest about these if asked)
+
+- Any member can add anyone who has an account, and that person isn't asked first. An
+  invite-and-accept step would fix it.
+- The "no account with this email" message reveals who is registered, as signup's `409` already does.
+- You can't leave a group or remove someone yet. That has to wait for balances: a person who still
+  owes money shouldn't be able to vanish.
+- A `\x00` in the *login* email still gives a `500` on PostgreSQL. It is harmless (nothing is leaked
+  or saved) and is on the list for Day 19.
+
+### Try it
+
+Sign up two accounts on `/docs`, **Authorize** as the first, create a group, and add the second by
+email. Then Authorize as the second and call `GET /groups`.
+
+### Interview questions for Day 3
+1. **What is the difference between authentication and authorization? Where is each in the code?**
+   Authentication is who you are: `get_current_user`, failing with `401`. Authorization is what you
+   may do: `get_group_for_member`, failing with `404` here.
+2. **Why return 404 instead of 403 to someone outside the group?**
+   `403` would confirm that the group exists, so ids could be probed one by one.
+3. **What is the N+1 query problem, and how does `GET /groups` avoid it?**
+   One query for a list, then one more for each item in it. Here a `JOIN` with `GROUP BY` gets all
+   the groups and their counts in a single query.
+4. **The primary key already covers `(group_id, user_id)`. Why add an index on `user_id`?**
+   An index on two columns helps only when you search by the first one. "Groups of user 7" searches
+   by the second.
+5. **Two people add Riya to the same group at the same moment. What happens?**
+   Both requests try to insert the same primary key. The database accepts one, and the other gets an
+   `IntegrityError`, which the API turns into `409`. Riya is in the group once.
+
+---
+
+## Day 4 — The split engine
+
+### What was built
+
+Three functions that turn one expense into each person's share. There is no new endpoint yet: the
+expenses API on Day 5 will call these and save what they return in `expense_splits`.
+
+| Function | You give it | Example for ₹100 (10000 paise) |
+|---|---|---|
+| `split_equally` | the amount and a list of people | 3 people → 3334, 3333, 3333 |
+| `split_exactly` | the amount and each person's share | 6000 + 4000 → the same, after checking the total |
+| `split_by_percent` | the amount and each person's percentage | 25% and 75% → 2500, 7500 |
+
+All three return the same thing, `{user_id: share_paise}`, and keep the same promise: **the shares
+add up to exactly the expense amount**. If that ever broke, a group's balances would stop summing to
+zero and the settle-up plan on Day 8 couldn't clear every debt.
+
+### Files
+
+| File | What it does |
+|---|---|
+| `app/splits.py` | The three functions above, plus `_check_input` (the rules they share), `_share_out` (the rounding) and two small helpers that write amounts in error messages. A leading `_` means "only used inside this file". |
+| `tests/test_splits.py` | Hand-worked examples, every bad input, and thousands of generated splits checked against the promise. |
+
+These are **pure functions**: the answer depends only on the inputs, and nothing outside is read or
+changed. No database, no HTTP, no clock. That is why their tests need no setup and all run in well
+under a second.
+
+### How the rounding works
+
+₹100 between three people is 33.333… each, and nobody can pay a third of a paisa. `_share_out` uses
+the **largest remainder method**. Here is ₹10.01 (1001 paise) split 50% / 30% / 20%:
+
+| | Aman 50% | Riya 30% | Karan 20% | Total |
+|---|---|---|---|---|
+| True share | 500.5 | 300.3 | 200.2 | 1001 |
+| 1. Round everyone down | 500 | 300 | 200 | 1000, so 1 paisa is left over |
+| What rounding took away | **0.5** | 0.3 | 0.2 | |
+| 2. Give it to whoever lost most | **501** | 300 | 200 | 1001 ✓ |
+
+In the code, `divmod(a, b)` does step 1. It returns two whole numbers: the result rounded down, and
+the remainder. Comparing remainders is the same as comparing the fractions, without any floats.
+
+The leftover is always smaller than the number of people, because rounding down takes less than one
+paisa from each. So giving out one each, once round the list, is always enough.
+
+### Why it was designed this way
+
+**Why not just `round()` each share?** Split 101 paise 50/50. Each true share is 50.5. Round both up
+and you collect 102; round both down and you collect 100. Rounding people separately can't keep the
+total right, because nobody is watching the total.
+
+**Why not let the last person absorb the difference?** It keeps the total right, but the error piles
+up on one person and they can end up several paise off. With largest remainder, nobody is ever a
+full paisa away from their true share, and equal shares differ by at most one.
+
+**Percentages are whole numbers too.** They are counted in **basis points**: 1% = 100, so 33.33% is
+3333 and the whole is 10000. With floats, `0.29 * 100` gives `28.999999999999996`, and checking that
+percentages "equal 100" becomes guesswork. With integers, `==` means what it says.
+
+**An equal split is a percentage split in disguise.** Both divide an amount in proportion to some
+weights; for an equal split every weight is 1. So the rounding is written once, in `_share_out`.
+
+**Ties go to the lower user id.** In an equal split everyone's remainder is the same, so something
+must decide who pays the extra paisa. Using the id means the same expense always splits the same way,
+whatever order the app sends the people in. A random choice would be fairer over time, but then
+editing just the description of an expense could change what people owe.
+
+**`SplitError` instead of an HTTP error.** The engine doesn't know the web exists. It raises its own
+error with a message a person can read, such as *"The shares add up to ₹199.99, but the expense is
+₹200.00"*, and the API will turn that into a `422`. It inherits from `ValueError`, Python's usual
+error for "right type, wrong value".
+
+**Zero is allowed, negative is not.** Someone can be listed with a ₹0 share ("came along, ate
+nothing"). A negative share is refused even when the total is right, because +150 and −50 also add up
+to 100.
+
+### How the tests build confidence
+
+- **Every small case:** all amounts from 1 to 300 paise between 1 to 12 people, 3600 splits. Each must
+  add up and be fair to within one paisa.
+- **Random percentages:** 2000 splits with a fixed random seed, so a failure can be repeated.
+- **Breaking it on purpose:** seven lines were changed one at a time (skip the leftover, drop the
+  negative check, and so on) and at least one test failed each time. Tests that can't fail prove
+  nothing.
+
+### Known limits (be honest about these if asked)
+
+- The person with the lowest id pays the extra paisa in every equal split that has one. Over 1000
+  expenses that is at most ₹10.
+- 33.33% three times is 99.99%, so it is refused. One person has to take 33.34%. The form on Day 12
+  should show how much is left to assign.
+- The engine trusts its caller to send whole numbers and people who are really in the group. Checking
+  those, and the largest amount the database can hold, is the expenses API's job on Day 5.
+
+### Try it
+
+From `backend/`, run `python`, then:
+
+```python
+from app.splits import split_equally, split_by_percent, split_exactly
+split_equally(10000, [1, 2, 3])                       # {1: 3334, 2: 3333, 3: 3333}
+split_by_percent(1001, {1: 5000, 2: 3000, 3: 2000})   # {1: 501, 2: 300, 3: 200}
+split_exactly(20000, {1: 10000, 2: 9999})             # SplitError with a readable message
+```
+
+### Interview questions for Day 4
+1. **Split ₹100 between three people. Who pays what, and why?**
+   3334, 3333 and 3333 paise. Rounding down leaves one paisa over. All three lost the same amount to
+   rounding, so the tie goes to the lowest user id.
+2. **Why not use `round()` on each share?**
+   Each share is rounded without looking at the others, so the total can drift. 101 paise split 50/50
+   becomes 100 or 102.
+3. **How does the largest remainder method work, and can it run out of people?**
+   Round everyone down, then give the leftover paise one each to those with the largest remainders.
+   It can't run out: each person lost less than one paisa, so there are fewer leftovers than people.
+4. **What is a pure function, and why make the split engine pure?**
+   Its output depends only on its inputs and it changes nothing else. It can be tested with plain
+   numbers, and used by the API, the seed script or the bill scan without changes.
+5. **What is the time complexity of `_share_out`?**
+   O(n log n) for n people, because of the sort. The rest is a few passes over the list, O(n). A
+   group has maybe ten people, so clear code matters more here than speed.
+
+---
+
+## Day 5 — The expenses API
+
+### What was built
+
+| Endpoint | Input | Output |
+|---|---|---|
+| `POST /groups/{id}/expenses` | JSON: the Add Expense form | `201` and the saved expense with everyone's share |
+| `GET /groups/{id}/expenses` | nothing | every expense in the group, newest first |
+| `PUT /groups/{id}/expenses/{expense_id}` | JSON: the whole form again | `200` and the expense with new shares |
+| `DELETE /groups/{id}/expenses/{expense_id}` | nothing | `204`, which means "done, nothing to send back" |
+
+Any member can add and see expenses. Only the person who **added** an expense or the person who
+**paid** for it can edit or delete it.
+
+The form has one part that changes shape, `split`:
+
+```jsonc
+{
+  "description": "Canteen dinner",
+  "amount_paise": 30000,
+  "paid_by_id": 1,
+  "split": {"type": "equal", "user_ids": [1, 2, 3]}
+  // or    {"type": "exact",   "shares": [{"user_id": 1, "share_paise": 12000}, ...]}
+  // or    {"type": "percent", "shares": [{"user_id": 1, "percent_bp": 2500}, ...]}
+}
+```
+
+This is the day the earlier days meet. Adding an expense goes through all of them:
+
+```
+POST /groups/5/expenses
+   │
+   ├─ get_current_user       logged in?                        no ──▶ 401   (Day 2)
+   ├─ get_group_for_member   in group 5?                       no ──▶ 404   (Day 3)
+   ├─ ExpenseInput           is the form the right shape?      no ──▶ 422
+   └─ build_splits           do the numbers add up?            no ──▶ 422   (Day 4)
+                             is everyone named in the group?   no ──▶ 422
+        │
+        └──▶ one commit: the expense and all its splits
+```
+
+### Files
+
+| File | What it does |
+|---|---|
+| `app/routers/expenses.py` | The four endpoints. `build_splits` calls the split engine and checks that everyone is in the group; add and edit share it. `get_expense_to_change` finds the expense and checks permission; edit and delete share it. |
+| `app/schemas.py` | `ExpenseInput` (the form), the three split shapes, and `ExpenseOut` (the reply). |
+| `app/models.py` | New column `expense_splits.percent_bp`, and splits now always load in user id order. |
+| `app/deps.py` | `IdInUrl`, the "is this id possible?" rule from Day 3, given a name so that expense ids can use it too. |
+| `tests/test_expenses.py` | The endpoints from the outside: good forms, 21 bad ones, and everyone who shouldn't get in. |
+
+**Choosing between the three split shapes.** `Field(discriminator="type")` tells Pydantic to read
+`type` first and then check the data against only that shape. So `{"type": "exact", "user_ids": [1]}`
+gets one clear error ("shares is missing") and not a list of complaints from all three shapes.
+
+### Why it was designed this way
+
+**The server works out the shares, never the browser.** The frontend sends what was typed, and the API
+calculates. Anyone can send any request with a tool like `curl`, so a total that only the browser
+checked isn't checked at all.
+
+**Edit is `PUT` (send everything), not `PATCH` (send what changed).** Changing only the amount of an
+exact split would leave shares that no longer add up. With the whole form there is always enough to
+check, and the code for adding and editing is nearly the same.
+
+**`403` here, though Day 3 used `404`.** On Day 3 the answer had to hide whether a group exists.
+Here the person is a member and can already see the expense in the list, so there is nothing to hide
+and a clear reason is more useful. People outside the group still get `404`.
+
+**Why not let every member edit?** Then someone who owes money could delete the expense that says so.
+The payer is allowed as well as the adder because it is their money, even if a friend typed it in.
+
+**The order of SQL in an edit.** An edit throws away the old splits and saves new ones. SQLAlchemy
+normally sends `INSERT`s before `DELETE`s, so the new row for Aman would clash with his old one
+(`uq_split_expense_user` allows one per expense). `db.flush()` sends the `DELETE`s first. A flush is
+not a commit: it sends the SQL, but everything can still be undone. So if the server dies half-way,
+the old splits are still there.
+
+**Two people editing at once.** Aman and Riya press Save on the same expense together. Without
+protection, each request deletes the splits it can see and adds its own, and the expense can end up
+with one person's amount and both people's shares. `.with_for_update()` adds `FOR UPDATE` to the SQL,
+which **locks the row**: the second request waits until the first commits, then replaces it cleanly.
+Tested on a real PostgreSQL with six edits at once, 40 times over:
+
+| | Shares didn't add up to the amount | Requests that crashed |
+|---|---|---|
+| Without the lock | 37 of 40 expenses | 123 of 240 |
+| With the lock | 0 of 40 | 0 of 240 |
+
+**Why store the percentage too?** ₹10 split 33.33% / 66.67% is saved as 333 and 667 paise. Working
+backwards from those gives 33.3% and 66.7%, not what was typed, and the edit form would show the wrong
+numbers. Balances never read this column; `share_paise` alone decides who owes what.
+
+**Strict numbers.** Pydantic is normally helpful and turns `"100"`, `100.0` and even `true` into a
+whole number. For money we want to hear about it, so `strict=True` refuses all three. The largest
+amount is ₹1 crore, because PostgreSQL's `INTEGER` stops at about ₹2.1 crore and would crash.
+
+**The list takes the same number of queries at any length.** Loading the splits of each expense
+separately would be the N+1 problem from Day 3. `selectinload` fetches them all with one extra query:
+`... WHERE expense_id IN (1, 2, 3, ...)`. A test counts the queries with 1 expense and with 6.
+
+**Ids in the reply, not names.** The group screen already has its members from `GET /groups/{id}`, so
+repeating names in every split would be wasted data.
+
+**Times always carry their time zone.** SQLite forgets that our times are UTC. A browser would then
+read them as Indian time and be 5½ hours out. `as_utc` puts the label back.
+
+### How the tests build confidence
+
+Twelve lines were broken one at a time, as on Day 4. Eleven were caught. The twelfth, the check for
+the same person listed twice, was not: the test's numbers were wrong for another reason too, so it
+passed without that check. The test was fixed. Finding tests like that is what this exercise is for.
+
+### Known limits (be honest about these if asked)
+
+- SQLite ignores `FOR UPDATE`, so the test for the lock only runs on PostgreSQL. Since Day 7, GitHub
+  Actions does that on every push.
+- When two people edit at once, the last one to save wins, and the first isn't told. Sending
+  `updated_at` back with the form and refusing an old one would fix it.
+- There is no history: a deleted expense is gone. The activity feed is planned for Day 17.
+- The list sends every expense at once. That is fine for hundreds; thousands would need pages.
+
+### Try it
+
+On `/docs`: sign up, **Authorize**, create a group, and `POST` the form above with
+your own user id. Change one share of an exact split so that the total is wrong, and read the error.
+
+### Interview questions for Day 5
+1. **Why does editing lock the row, and what could go wrong without it?**
+   Two simultaneous edits could each delete the old splits and add their own, leaving shares that
+   don't add up to the amount. `SELECT ... FOR UPDATE` makes the second wait for the first.
+2. **What is the difference between `flush()` and `commit()`?**
+   `flush` sends the pending SQL but keeps the transaction open, so it can still be undone. `commit`
+   makes it permanent and visible to others. Edit flushes so the old splits go before the new arrive.
+3. **Why does changing someone else's expense give 403, but opening someone else's group give 404?**
+   A member can already see the expense, so `403` reveals nothing new. `403` on a group would tell an
+   outsider that it exists.
+4. **Why `PUT` and not `PATCH` for editing?**
+   The amount and the shares must agree, so they have to be checked together. `PUT` always sends both.
+5. **The frontend will check that shares add up. Why check again on the server?**
+   Requests don't have to come from our frontend. Checks in the browser are for convenience; checks on
+   the server are what actually protect the data.
+
+---
+
+## Day 6 — Balances: who owes whom
+
+### What was built
+
+| Endpoint | Input | Output |
+|---|---|---|
+| `GET /groups/{id}/balances` | nothing | every member's net balance, and the list of debts between people |
+
+```jsonc
+{
+  "members": [
+    {"user_id": 1, "net_paise": 17000},    // positive: gets ₹170 back
+    {"user_id": 2, "net_paise": -7000},    // negative: owes ₹70
+    {"user_id": 3, "net_paise": -10000}
+  ],
+  "debts": [
+    {"from_user_id": 2, "to_user_id": 1, "amount_paise": 7000},
+    {"from_user_id": 3, "to_user_id": 1, "amount_paise": 10000}
+  ]
+}
+```
+
+The two lists answer different questions. `members` answers "how am I doing in this group overall?"
+`debts` answers "and who exactly is that with?"
+
+### Files
+
+| File | What it does |
+|---|---|
+| `app/balances.py` | The maths, as two pure functions: `net_balances` and `who_owes_whom`. |
+| `app/routers/balances.py` | The endpoint. `load_paid_for` runs the SQL, then the two functions do the rest. |
+| `app/schemas.py` | The reply: `MemberBalance`, `DebtOut`, and `BalancesOut`, which holds both lists. |
+| `tests/test_balances.py` | The maths on plain numbers first, then the endpoint. |
+| `tests/expense_helpers.py` | `add(...)`, `exact(...)` and friends, moved out of `test_expenses.py` so both files can use them. The `people` fixture moved to `conftest.py` for the same reason. |
+
+### How it works, with the numbers above
+
+Aman paid ₹300 for all three. Riya paid ₹60 for herself and Aman.
+
+**Step 1: the database adds up the splits** by who paid and whose share it was:
+
+```sql
+SELECT expenses.paid_by_id, expense_splits.user_id, sum(expense_splits.share_paise)
+FROM expenses JOIN expense_splits ON expense_splits.expense_id = expenses.id
+WHERE expenses.group_id = :group
+GROUP BY expenses.paid_by_id, expense_splits.user_id
+```
+
+The result is a small table called `paid_for`. Read a row as "Aman has paid ₹100 of Riya's share":
+
+| Paid by | for Aman | for Riya | for Karan |
+|---|---|---|---|
+| Aman | 100 | 100 | 100 |
+| Riya | 30 | 30 | 0 |
+
+**Step 2: net balances.** For each cell, the payer goes up and the person goes down by that amount.
+Aman: up 300, down 100 and 30, which is **+170**. Riya: up 60, down 100 and 30, which is **−70**.
+Karan: down 100, which is **−100**. Total: 0.
+
+**Step 3: debts.** Take a pair of people and compare the two cells that face each other. Aman paid 100
+for Riya and Riya paid 30 for Aman, so Riya owes Aman **70**. One arrow per pair, never two.
+
+### Why it was designed this way
+
+**The sum is zero by construction.** Every amount is added to one person and subtracted from another,
+so the total cannot move away from zero. That needs whole numbers (Day 1) and shares that add up
+exactly (Day 4). With floats it would only be nearly true.
+
+**Balances are worked out, not stored.** A `balance` column on each member would be faster to read, but
+every add, edit and delete would have to update it correctly, and one bug would leave it wrong for
+good. Calculated from the expenses, it can't disagree with them. Day 14 adds a Redis cache for speed,
+and a cache can always be thrown away and worked out again.
+
+**The database does the adding.** Loading every expense into Python to sum them would move thousands
+of rows over the network. `GROUP BY` sends back at most one row per pair of people: 5 friends means 25
+rows at most, after 10 expenses or after 10,000. A test checks that the number of queries stays the
+same too.
+
+**The payer's own share needs no special case.** Aman's ₹100 for himself is added to him and
+subtracted from him. In `who_owes_whom` the cell facing (Aman, Aman) is itself, so it cancels too. The
+first version had an extra `if` for this. Deleting it on purpose broke no test, which showed that it
+did nothing, so it was removed.
+
+**Debts follow the real expenses; they are not shortened.** If Karan owes Riya ₹100 and Riya owes Aman
+₹100, both are listed, though one payment from Karan to Aman would settle everything. Day 8's
+Settle-Up plan does that shortening. This list stays as it is, because people want to see *why* they
+owe something, and Karan may never have shared a meal with Aman.
+
+**Expenses are read before members.** Suppose Dev joins, and is put in an expense, between our two
+queries. Reading members first would give a list without Dev and then an expense with him: a crash
+(`KeyError`). In this order, anyone who appears in an expense is certain to be in the member list.
+
+### How the tests build confidence
+
+1000 random ledgers are checked for two things: the balances sum to zero, and **if everyone paid
+exactly the debts listed, everyone would end at zero**. The second one ties the two functions together,
+so a mistake in either shows up.
+
+### Known limits (be honest about these if asked)
+
+- Recording a real payment isn't possible yet, so a debt only disappears if the expense is changed.
+  That is Day 9.
+- Every request calculates again. For a hostel group this takes milliseconds; Day 14 adds the cache.
+
+### Interview questions for Day 6
+1. **Why do the balances always add up to exactly zero?**
+   Each paisa is added to the payer and subtracted from the person it was for. The shares add up to the
+   expense exactly, and whole numbers have no rounding error.
+2. **What is the difference between a net balance and a debt here?**
+   A net balance is one number per person against the whole group. A debt is between two people. Riya
+   can have a net balance of zero and still owe Aman, if Karan owes her the same amount.
+3. **Why not store each person's balance in a column?**
+   It would be a second copy of the truth that every write must keep correct. Calculating it means it
+   can't go wrong. If reading gets slow, a cache is safer, because it can be deleted and rebuilt.
+4. **What does `GROUP BY paid_by_id, user_id` do?**
+   It puts splits with the same payer and the same person into one pile, and `sum` adds up each pile.
+   The result has one row per pair, however many expenses there are.
+5. **What is the time complexity of `who_owes_whom`?**
+   With p entries in `paid_for`, O(p log p): one pass, with a dictionary lookup each, then a sort. For
+   n people p is at most n².
+
+---
+
+## Day 7 — Migrations, PostgreSQL and demo data
+
+### What was built
+
+| Command (from `backend/`) | What it does |
+|---|---|
+| `alembic upgrade head` | Creates the tables, or brings an existing database up to date |
+| `python -m app.seed` | Adds four demo people, two groups and seven expenses |
+| `TEST_DATABASE_URL=... pytest` | Runs the same tests on a real PostgreSQL |
+
+### The problem migrations solve
+
+Until today the app called `create_all()` at startup. That creates tables that are *missing*, and never
+touches one that exists. So on Day 5, when `expense_splits` got a new column, the only way forward was
+to delete the database. On a laptop that is fine. With real expenses in it, it is not.
+
+A **migration** is a small file that says how to get from one version of the tables to the next. They
+run in order, each one once:
+
+```
+empty database ──0001──▶ the tables of today ──0002──▶ with settlements (Day 9) ──▶ ...
+```
+
+Alembic keeps one tiny table of its own, `alembic_version`, holding the id of the last migration that
+ran. `upgrade head` reads it and runs only what comes after.
+
+### Files
+
+| File | What it does |
+|---|---|
+| `alembic.ini` | Tells Alembic where the migrations are. |
+| `migrations/env.py` | Runs on every `alembic` command. Connects to the database and says which models to compare with. |
+| `migrations/versions/0001_create_tables.py` | The first migration. `upgrade()` creates the five tables and `downgrade()` removes them. |
+| `migrations/script.py.mako` | The template that new migration files are made from. |
+| `app/seed.py` | The demo data. |
+| `app/db.py` | Names for all constraints, and the PostgreSQL connection settings. |
+| `app/config.py` | Accepts a PostgreSQL URL in any of the usual spellings. |
+| `app/main.py` | Shorter: it no longer creates tables. |
+| `.github/workflows/backend.yml` | Starts a PostgreSQL and runs the tests on both databases. |
+| `tests/test_migrations.py` | Checks that the migrations and the models agree. |
+
+**Adding a migration later:** change `models.py`, run
+`alembic revision --autogenerate -m "add settlements"`, **read the file it wrote**, then
+`alembic upgrade head`. Alembic compares the models with the database and writes the difference. It is
+a draft: it can't tell renaming a column from deleting one and adding another, and that loses data.
+
+### Why it was designed this way
+
+**The app doesn't migrate itself at startup.** Two copies of the server starting together would both
+try. It is a separate step, run once before the new version starts.
+
+**Two descriptions of the tables, and a test that they match.** The models describe the tables for
+Python; the migrations build them in real databases. If someone edits one and forgets the other, the
+tests would pass while production breaks. `test_migrations_build_exactly_what_the_models_describe`
+builds a database from the migrations, compares it with the models and expects no difference. Alembic's
+comparison skips `CHECK` constraints, so a second test covers those.
+
+**Every constraint has a name we chose.** To change or drop a constraint, a migration has to name it.
+PostgreSQL would invent names and SQLite gives none. `NAMING_CONVENTION` in `db.py` is a pattern:
+the foreign key of `expenses.group_id` is always `fk_expenses_group_id`.
+
+**The database URL is fixed up in one place.** Supabase shows `postgresql://...`. SQLAlchemy reads that
+as "use the old `psycopg2` driver", which isn't installed; ours is `psycopg` 3. `config.py` rewrites the
+beginning, so the URL can be pasted exactly as it is shown.
+
+**No prepared statements.** To save time, `psycopg` asks the server to remember ("prepare") a query it
+sees often. Supabase can put a **connection pooler** in between, which may send the next transaction to
+another server process, where nothing was remembered, and the query fails. `prepare_threshold=None`
+switches this off.
+
+**The seed goes through the real form.** It builds an `ExpenseInput` and calls the same `build_splits` as
+the API, so demo data can't break a rule that real data must follow. Everything is saved by one commit:
+all of it or none.
+
+**The seed is careful.** It does nothing if the demo people exist, so running it twice is safe. It
+refuses when `ENVIRONMENT=production`, because the demo password is in this public repository. The
+addresses end in `example.com`, which is reserved for examples, so they can't belong to anyone.
+
+**Tests can run on PostgreSQL.** SQLite is quick but forgives a lot: Days 3 and 5 both found problems that
+only PostgreSQL shows. The same tests now run on both. Each one starts by emptying the database, so
+`conftest.py` first checks that its name ends in `_test`. It must never be possible to empty the real
+one by pasting the wrong URL. The row lock from Day 5 finally has an automatic test too: take the lock
+away and it fails.
+
+### A bug worth remembering
+
+All the tests passed, but running `alembic upgrade head` twice by hand on SQLite crashed with
+*"table users already exists"*. The cause was one line in `env.py`:
+
+1. SQLite needs `PRAGMA foreign_keys=OFF` before a migration. It changes a table by copying it and
+   dropping the original, and with foreign keys on, that drop deletes the rows of other tables as well.
+   (Tried on the demo data: changing `groups` emptied the expenses.)
+2. Running that line quietly opened a transaction.
+3. Alembic saw an open transaction, took it for ours, and left the commit to us. Nobody committed.
+4. The tables stayed, but the note "0001 has run" was lost. So the next run started from the beginning.
+
+The tests missed it because they looked through the *same connection*, which can see its own
+uncommitted work. The new test opens a second connection, as a second command would. The fix is one
+`connection.commit()`.
+
+### Known limits (be honest about these if asked)
+
+- If you forget `alembic upgrade head`, requests fail with "no such table". On Render it will be part
+  of the start command (Day 20).
+- `downgrade()` on the first migration deletes everything. It exists for development; in production the
+  way to undo a mistake is usually a new migration that goes forward.
+
+### Try it
+
+Delete `backend/hostelsplit.db` one last time, because the old one was made without migrations. Then:
+
+```bash
+cd backend
+pip install -r requirements-dev.txt   # Alembic is new
+alembic upgrade head
+python -m app.seed
+uvicorn app.main:app --reload
+```
+
+On `/docs`, **Authorize** as `aman@example.com` with `hostel-demo` and open `GET /groups/1/balances`.
+
+### Interview questions for Day 7
+1. **What is a migration, and why isn't `create_all()` enough?**
+   A versioned step that changes the tables of an existing database. `create_all()` only creates
+   missing tables; it can't add a column to one that is there.
+2. **How does Alembic know which migrations to run?**
+   Each file names the one before it, which makes a chain. The `alembic_version` table holds the id of
+   the last one that ran, and `upgrade head` runs the rest in order.
+3. **Can you trust `--autogenerate`?**
+   As a first draft. It misses `CHECK` constraints and sees a renamed column as one dropped and one
+   added. So read it, and have a test that compares the result with the models.
+4. **What is a connection pooler, and why did it affect our settings?**
+   It sits in front of PostgreSQL and shares a few real connections among many clients. One client's
+   transactions can land on different connections, so anything remembered on a connection, like a
+   prepared statement, can't be relied on.
+5. **Why run the tests on both SQLite and PostgreSQL?**
+   SQLite needs no setup and gives an answer in seconds while coding. PostgreSQL is what production
+   uses, and it is stricter: number sizes, null characters in text and row locks only show up there.
+
+---
+
+## Day 8 — The Settle-Up plan
+
+### What was built
+
+`GET /groups/{id}/balances` has a third list, `settle_up`: the payments that clear every debt.
+
+```jsonc
+"settle_up": [
+  {"from_user_id": 3, "to_user_id": 4, "amount_paise": 1400},
+  {"from_user_id": 2, "to_user_id": 1, "amount_paise": 800}
+]
+```
+
+That example is from the tests. Four friends had a debt between every two of them, six in all. Two
+payments settle everything.
+
+### Files
+
+| File | What it does |
+|---|---|
+| `app/settle_up.py` | One pure function: balances in, payments out. |
+| `app/routers/balances.py` | Passes the net balances it already had to `settle_up`. |
+| `tests/test_settle_up.py` | Examples by hand, then 2000 random groups, then a comparison with the true minimum. |
+
+### How it works
+
+Only the **net balances** matter. If Riya owes ₹100 and is owed ₹100, she is at zero and can be left out.
+
+The algorithm is **greedy**: at each step it does what looks best right now, without planning ahead.
+Whoever owes the most pays whoever is owed the most, as much as possible. Repeat.
+
+| Step | Balances (A, B, C, D) | Payment |
+|---|---|---|
+| start | +700, +200, −600, −300 | C → A 600 |
+| 1 | +100, +200, 0, −300 | D → B 200 |
+| 2 | +100, 0, 0, −100 | D → A 100 |
+| 3 | 0, 0, 0, 0 | done |
+
+**Why at most n − 1 payments for n people?** Each payment is the smaller of the two amounts, so it
+brings at least one of the two people to zero, and that person is finished. The last payment finishes
+two people at once, because the total is zero.
+
+**What the heaps are for.** Every step needs the largest debtor and the largest creditor. A **heap** is a
+list arranged so that the smallest item is always at the front; taking it out or adding one costs
+O(log n). Python's `heapq` only has "smallest first", and we want the largest. So amounts are stored as
+negative numbers: −600 is smaller than −300. Total: O(n log n). A group of 10,000 takes about 0.01 s.
+
+### Why it was designed this way
+
+**It isn't always the fewest possible payments, and we say so.** Take −20, −40, −30, +50, +40. The best
+plan sees that 40 matches 40 and that 20 + 30 matches 50: three payments. Greedy starts with
+40 → 50, misses the match and needs four. Finding the true minimum means looking for groups of people
+whose balances happen to cancel, which is an **NP-hard** problem: no known method is fast for every
+large group.
+
+How much does that cost? We compared with the true minimum, found by trying everything:
+
+| People | Plans that needed one extra payment (whole rupees up to 20) | Random paise amounts |
+|---|---|---|
+| 4 | 0% | 0% |
+| 5 | 2% | 0% |
+| 6 | 8% | 0% |
+| 7 | 17% | 0% |
+
+(1000 random groups each. Never more than one extra.) With real amounts it is rare for balances to
+cancel exactly, so greedy is nearly always as good.
+
+**Why not simply follow the `debts` list?** Paying every debt also works, but it can take up to
+n(n − 1)/2 payments: 45 for ten friends. The plan needs at most 9.
+
+**It is part of `/balances`, not a separate endpoint.** All three lists come from the same numbers, read
+at the same moment. With two requests, an expense added in between would show a plan that doesn't
+match the balances above it.
+
+**It refuses balances that don't sum to zero.** That can't happen today. If a later bug caused it, a plan
+that looks fine but is wrong would be worse than an error.
+
+**Ties go by user id.** Otherwise the plan could change each time the page is opened, while two people
+are already paying.
+
+### How the tests build confidence
+
+A **property test** doesn't check one example; it checks a rule that must hold for any input. For
+2000 random groups: after the payments everyone is at exactly zero, there are at most n − 1 payments,
+every amount is positive, and nobody both pays and receives. Eleven lines were also broken on purpose,
+one at a time, and all eleven were caught.
+
+### Known limits (be honest about these if asked)
+
+- The plan can ask you to pay someone you never shared a meal with. That is the price of fewer
+  payments. The `debts` list still shows where the money comes from.
+- The plan is only advice. Recording that a payment was made is Day 9.
+
+### Interview questions for Day 8
+1. **Explain the settle-up algorithm.**
+   Work out net balances. Repeatedly let the largest debtor pay the largest creditor the smaller of
+   the two amounts. Two heaps give both in O(log n).
+2. **Why does it need at most n − 1 payments?**
+   Every payment brings at least one person to zero, and the last one brings two.
+3. **Is it optimal?**
+   Not always. The true minimum is NP-hard, because it means finding subsets that sum to zero. In our
+   measurements greedy was never more than one payment worse for groups of up to seven.
+4. **Why store negative numbers in the heap?**
+   `heapq` always gives the smallest item. The smallest negative number is the largest amount.
+5. **What is a property test, and why use one here?**
+   It checks rules on many random inputs. For settling up there are many correct plans, but the rule
+   "everyone ends at zero" is the same for all, so it finds cases nobody would think of writing.
+
+---
+
+## Day 9 — Settlements: "I have paid you back"
+
+### What was built
+
+| Endpoint | Who may use it | What it does |
+|---|---|---|
+| `POST /groups/{id}/settlements` | the payer or the receiver | Records a payment; the balances change at once |
+| `GET /groups/{id}/settlements` | any member | All payments, newest first |
+| `DELETE /groups/{id}/settlements/{id}` | the payer or the receiver | Undoes a payment recorded by mistake |
+
+```json
+{"from_user_id": 2, "to_user_id": 1, "amount_paise": 7000}
+```
+
+The app never moves money. People pay each other by UPI or in cash, and then write it down here.
+
+### Files
+
+| File | What it does |
+|---|---|
+| `app/models.py` | The new `Settlement` table. |
+| `migrations/versions/0002_add_settlements.py` | Adds that table to databases that already exist. The first time Day 7's work pays off. |
+| `app/routers/settlements.py` | The three endpoints. |
+| `app/routers/balances.py` | `load_paid_for` now reads settlements as well as expenses. |
+| `app/balances.py` | `_cancel_circles` is new, explained below. |
+| `app/deps.py` | `load_member_ids`, used by three routers, so it is written once. |
+| `tests/test_settlements.py` | What a payment does to balances, who may do what, what is refused. |
+
+### How a payment changes the balances
+
+Day 6 works from a table that says "this person has paid this much for that person". A settlement fits
+into the same table: when Riya gives Aman ₹70, **she has paid ₹70 for him**. So `load_paid_for` adds
+settlements to the same dictionary, and `net_balances` didn't change by a single line.
+
+`Counter` is a dictionary in which a missing entry counts as 0, so `+=` works the first time too.
+
+### The problem this uncovered: debts that go in a circle
+
+Karan owes Riya ₹100 and Riya owes Aman ₹100. The Settle-Up plan skips Riya: Karan pays Aman ₹100.
+Now everybody is at zero. But looking at each pair separately:
+
+```
+Karan ──owes──▶ Riya ──owes──▶ Aman ──owes──▶ Karan      (he paid Aman ₹100 and never owed him anything)
+```
+
+The app would tell three people who are completely settled that they all still owe ₹100. So
+`who_owes_whom` now removes circles: find one, and subtract its smallest amount from every arrow in it.
+Each person in the circle owes that much less and is owed that much less, so no net balance changes.
+
+**How `_cancel_circles` finds them.** It walks from a debtor to someone they owe, then to someone that
+person owes, and so on, keeping the path it took. This is a **depth-first search**. There are three cases:
+
+- the next person is new: add them to the path;
+- there is nobody to go to: step back. This person can't be in a circle, so never visit them again;
+- the next person is already on the path: everyone since then is a circle. Subtract, and start again.
+
+It always finishes, because every circle removes at least one arrow. A very unrealistic group, 100
+people with debts between all of them, takes about 0.05 seconds.
+
+**Why does that fix it completely?** If no circles are left, follow the arrows backwards from any debt:
+you must reach somebody who owes money and is owed none. That person's net balance isn't zero. So if
+every net balance *is* zero, there can't be any debts. A test checks this for 1000 random groups.
+
+Chains are still left alone. "Karan owes Riya, Riya owes Aman" stays two debts, as on Day 6.
+
+### Why it was designed this way
+
+**A separate table, not an expense called "payment".** An expense has a description, a split type and
+shares. A payment has none of these. Mixed together, "what did we spend this month?" would count
+every repayment as spending.
+
+**Only the two people involved may record it.** They are the only ones who know whether the money
+changed hands. If Riya records a payment she never made, Aman sees it and can remove it.
+`created_by_id` keeps who wrote it down.
+
+**Paying more than you owe is allowed.** People round up, or pay in advance. The extra simply becomes a
+debt the other way. The app records what happened; it doesn't decide what should have.
+
+**Undo is a delete, and there is no edit.** A payment is only two names and a number. Deleting a wrong
+one and adding it again is as quick as editing, and is one thing less to get wrong.
+
+**The rules are in the database too.** `CHECK` constraints refuse an amount of zero and a payment to
+yourself, even if a later bug gets past the API.
+
+### How the tests build confidence
+
+Breaking lines on purpose (as on Day 4) left two survivors:
+
+- `paid_for[...] += paise` could become `= paise` unnoticed. No test had the same person paying an
+  expense for a friend *and* paying that friend back. One was added.
+- A line that shortened the path after a circle could be replaced by a simpler one, with the same
+  result. So the simpler one is what the code now uses.
+
+The new migration was also tried on a database that already had demo data in it, and nothing was lost.
+
+### Known limits (be honest about these if asked)
+
+- If Riya and Aman both record the same payment, it counts twice. Either can delete one. The app can't
+  tell it apart from two real payments of the same amount, but the page could warn about it.
+- A deleted payment leaves no trace. The activity feed is planned for Day 17.
+
+### Try it
+
+```bash
+alembic upgrade head     # adds the new table, keeps your data
+```
+
+On `/docs`, log in as `karan@example.com` (`hostel-demo`). Open `GET /groups/1/balances`, record a
+payment from Karan (3) to Riya (2), and look at the balances again.
+
+### Interview questions for Day 9
+1. **How does a settlement change the balances?**
+   It is treated as "the payer has paid this much for the receiver", the same as an expense whose whole
+   share belongs to the receiver. The payer goes up, the receiver goes down, the sum stays zero.
+2. **Why cancel circles of debts?**
+   The Settle-Up plan sends payments between people who had no direct debt. Looking at pairs only, a
+   fully settled group would still show debts. Removing a circle changes nobody's net balance.
+3. **How do you find a circle in a graph?**
+   Depth-first search, keeping the current path. If the next person is already on the path, the part
+   since then is a circle.
+4. **Who can record or delete a payment, and why?**
+   The payer or the receiver. Others can't know whether it happened, and either of the two must be able
+   to correct a wrong entry.
+5. **Why does a new table need a migration?**
+   Existing databases have real data. The migration adds the table and leaves everything else alone, and
+   the tests check that the migrations and the models give the same tables.
+
+## Day 10 — The frontend: a login page that talks to the API
+
+### What was built
+
+A React app in `frontend/`, built with Vite, written in TypeScript and styled with Tailwind. Today it can
+sign you up, log you in, keep you logged in after a reload, and log you out. Every page from now on is
+built on these pieces.
+
+```bash
+cd frontend
+npm install
+npm run dev            # http://localhost:5173 (the backend must be running on :8000)
+```
+
+### Files
+
+| File | What it does |
+|---|---|
+| `package.json` | The libraries and the commands: `dev`, `build`, `lint`, `typecheck`, `test`. |
+| `vite.config.ts` | Turns on React and Tailwind, and sets up Vitest to run tests in a fake browser page (jsdom). |
+| `tsconfig*.json` | TypeScript settings. `strict` plus `noUncheckedIndexedAccess`: `list[0]` might be `undefined`, and TypeScript makes us say what happens then. |
+| `eslint.config.js` | Lint rules, including the React hooks rules that catch a missing dependency in `useEffect`. |
+| `.env.example` | `VITE_API_URL`, the backend's address. Vite only gives the page variables starting with `VITE_`. |
+| `src/main.tsx` | The starting point: puts `<App>` on the page inside the router and the login state. |
+| `src/App.tsx` | Every page and its address. Pages inside `<RequireAuth>` need a login. |
+| `src/api/client.ts` | `apiRequest`: the only function that calls `fetch`. Explained below. |
+| `src/api/auth.ts` | One small function per auth endpoint: `signup`, `login`, `fetchMe`. |
+| `src/api/types.ts` | TypeScript copies of the backend's response shapes (`UserOut`, `Token`). |
+| `src/auth/tokenStorage.ts` | Saves the token in `localStorage`, ignoring the errors it can throw. |
+| `src/auth/authContext.ts` | The four states a visit can be in, and the `useAuth()` hook pages use. |
+| `src/auth/AuthProvider.tsx` | Holds the state; does login, signup, logout; checks a saved token on load. |
+| `src/components/RequireAuth.tsx` | The guard: sends a logged-out visitor to `/login`. |
+| `src/components/Layout.tsx` | Header with your name and **Log out**; a phone-width column for the page. |
+| `src/components/ui.tsx` | `TextField`, `Button`, `ErrorMessage`, `Card`, so every form looks the same. |
+| `src/pages/LoginPage.tsx`, `SignupPage.tsx` | The two forms. |
+| `src/test/fakeApi.ts` | A pretend backend for tests: it replaces `fetch` and records every request. |
+| `src/test/renderApp.tsx` | Renders the whole app at a given address, with demo users. |
+| `.github/workflows/frontend.yml` | CI: lint, type check, tests and a production build on every push. |
+
+### How a request travels
+
+```
+LoginPage ──login(email, pw)──▶ AuthProvider ──login()──▶ api/auth.ts ──apiRequest──▶ fetch ──▶ FastAPI
+```
+
+`apiRequest` does four jobs so that no page has to:
+
+1. **Adds the token.** `Authorization: Bearer <token>` if one is saved. Login and signup pass
+   `withToken: false`, so an old token can't get in the way of a new login.
+2. **Sends the body the right way.** JSON for almost everything. Login is the exception: FastAPI's OAuth2
+   login expects an HTML form (`username=...&password=...`), so it sends `URLSearchParams`.
+3. **Turns errors into one sentence.** The backend answers in two ways:
+   - our own `HTTPException`s: `{"detail": "Incorrect email or password"}`, shown as they are;
+   - Pydantic's validation errors (422): `{"detail": [{"loc": ["body","password"], "msg": "..."}]}`, turned
+     into `password: String should have at least 8 characters`.
+   Anything else (an HTML error page from a proxy) gets a general message with the status code.
+   If `fetch` itself throws, no reply came back at all, so the message is "Can't reach the server".
+4. **Notices a dead token.** A 401 on a request that *carried* a token means it expired (they last 24
+   hours) or the server's secret changed. `apiRequest` calls the handler that `AuthProvider` registered,
+   and that logs out. A 401 from a wrong password carries no token, so it is just an error message.
+
+### The login state: four cases, not two
+
+```ts
+type AuthState =
+  | { status: "checking" }      // a token was saved; asking the server whose it is
+  | { status: "unreachable" }   // a token was saved, but the server didn't answer
+  | { status: "signed-out" }
+  | { status: "signed-in"; user: User };
+```
+
+This is a **discriminated union**: the `status` field says which case it is, and TypeScript only lets you
+read `state.user` after checking `status === "signed-in"`. A "logged in but no user" state can't be
+written down, so it can't happen.
+
+Why not just "logged in: yes/no"? On a reload, a saved token might be dead. Showing the groups page and
+then jumping to login would flash; showing login and then jumping in would be worse. So the app says
+"Loading…" while `GET /auth/me` answers. And if the server is down, it keeps the token and offers
+**Try again**: being offline for a minute on hostel Wi-Fi shouldn't log you out.
+
+**Login is two requests.** `POST /auth/login` returns only a token, so `GET /auth/me` then gets your name.
+If the second fails, the token is removed again: half logged in is worse than not logged in.
+
+**Signup logs you straight in** by calling `login` after `signup`. Nobody wants to type a password twice.
+
+### Why it was designed this way
+
+**One `apiRequest` instead of `fetch` everywhere.** The token, the error format and the 401 rule are each
+written once. When the bill-scan feature (Day 16) uploads a photo, only this file changes.
+
+**The token in `localStorage`.** Simple, and it survives a reload. The known weakness: any script running
+on the page could read it. An `HttpOnly` cookie can't be read by scripts, but needs the API and the site
+to share a domain (or careful cross-site cookie settings), and protection against forged requests
+(CSRF). For a hostel app with no third-party scripts, `localStorage` is a reasonable trade. Be ready to
+explain it.
+
+**The frontend checks the password length, and so does the backend.** The frontend check only saves a
+round trip. The backend check is the real one, because anyone can call the API without our page.
+
+**Vite, not Create React App.** CRA is no longer maintained. Vite starts in well under a second and
+builds a small bundle (about 86 kB gzipped today, most of it React).
+
+**Tailwind.** Styles sit next to the markup (`className="rounded-lg bg-teal-700 ..."`), so there are no
+CSS files to keep in sync, and the build keeps only the classes actually used (about 3 kB gzipped).
+
+**Mobile first.** The page is one column at most `max-w-2xl` wide. Inputs use `text-base` (16 px), because
+phones zoom in on smaller text when you tap a field.
+
+### How the tests build confidence
+
+Vitest runs each test in jsdom, a fake browser page inside Node. Testing Library finds things the way a
+person does: `getByLabelText("Email")`, `getByRole("button", { name: "Log in" })`. That doubles as an
+accessibility check: if a test can't find the field by its label, a screen reader can't either.
+
+`fakeApi` replaces `fetch`, so the tests need no server and run in about 2 seconds. Each test lists the
+routes it expects; any other request fails the test loudly instead of hanging.
+
+- `api/client.test.ts` (8 tests): token sent or left out, both error shapes, non-JSON replies, server
+  down, the 401 rule, 204 replies.
+- `auth/auth.test.tsx` (10 tests): log in, wrong password, log out, sign up then logged in, short
+  password refused without a request, email taken, reload with a good token, an expired token, server
+  down then **Try again**.
+
+The app was also run against the real backend with the demo data, in a real (headless) browser at phone
+size: wrong password, login, reload.
+
+### Known limits
+
+- Tokens last 24 hours and there is no refresh token, so after a day you log in again.
+- No "forgot password": there is no email sending yet.
+
+### Interview questions for Day 10
+1. **Where is the login token kept, and what is the risk?**
+   In `localStorage`, so it survives a reload. Any script on the page could read it (an XSS attack). An
+   `HttpOnly` cookie would hide it from scripts but needs CSRF protection and same-site setup.
+2. **How does the app know a saved token has expired?**
+   On load it calls `GET /auth/me`. Any request that carried a token and got a 401 calls a handler that
+   clears the token and shows the login page.
+3. **Why is the login state a union of four cases instead of a boolean?**
+   "Checking" and "server unreachable" are real situations on a reload. With a `status` field, TypeScript
+   only allows `state.user` when it exists.
+4. **Why does login send a form and not JSON?**
+   FastAPI's `OAuth2PasswordRequestForm` follows the OAuth2 standard, which sends `username` and
+   `password` as form fields. That is also what makes the **Authorize** button on `/docs` work.
+5. **Why validate the password length on both sides?**
+   The frontend check gives a quick message without a request. Only the backend check is trusted,
+   because anyone can call the API directly.
+
+## Day 11 — Groups in the browser
+
+### What was built
+
+| Address | What you see |
+|---|---|
+| `/` | **Your groups**: each group with its member count, newest first, and a **New group** form |
+| `/groups/5` | The group's name, its members (you are marked "(you)", the creator "created the group"), and **Add a member** by email |
+
+Creating a group opens it straight away, because adding friends is always the next thing you do.
+
+### Files
+
+| File | What it does |
+|---|---|
+| `src/api/groups.ts` | `listGroups`, `createGroup`, `getGroup`, `addMember`: one line of `apiRequest` each. |
+| `src/api/types.ts` | Adds `GroupSummary` and `GroupDetail`, copies of the backend schemas. |
+| `src/hooks/useApiData.ts` | Loads data for a page and tracks loading / error / ready. Explained below. |
+| `src/pages/GroupsPage.tsx` | The home page: `GroupList` and `CreateGroupForm`. |
+| `src/pages/GroupPage.tsx` | One group: `MemberList`, `Avatar`, `AddMemberForm`. |
+| `src/components/ui.tsx` | Adds `LoadingMessage`. |
+| `src/App.tsx` | Adds the `groups/:groupId` route. |
+| `src/pages/*.test.tsx` | 13 new tests for the two pages. |
+
+### `useApiData`: one way to load data
+
+Every page that shows server data has the same three moments: waiting, failed, arrived. The hook keeps
+them in one value, the same kind of union as the login state on Day 10:
+
+```ts
+type LoadState<T> =
+  | { status: "loading" }
+  | { status: "error"; message: string }
+  | { status: "ready"; data: T };
+```
+
+The page then writes one line per case:
+
+```tsx
+{groups.status === "loading" && <LoadingMessage />}
+{groups.status === "error" && <ErrorMessage>{groups.message}</ErrorMessage>}
+{groups.status === "ready" && <GroupList groups={groups.data} />}
+```
+
+Two details worth being able to explain:
+
+- **The `cancelled` flag.** If you leave the page before the reply arrives, the effect's clean-up sets
+  `cancelled = true` and the late reply is ignored. In development React runs every effect twice on
+  purpose (Strict Mode) to catch exactly this kind of mistake.
+- **`load` must be stable.** The effect runs again whenever `load` changes. `listGroups` is a plain module
+  function, so it never changes. On the group page, `useCallback(() => getGroup(groupId), [groupId])`
+  makes a new function only when the group id changes.
+
+The hook also returns the setter. After **Add member** the server replies with the whole updated group,
+so the page shows that reply directly instead of asking for the group again.
+
+### The group page, step by step
+
+1. `GroupPage` reads `:groupId` from the address. `/groups/abc` or `/groups/-1` is "Group not found"
+   without a request: there is no point asking the server about an id that can't exist.
+2. It renders `<GroupView key={id} groupId={id} />`. The **`key`** matters: when you go from group 5 to
+   group 6, React sees a different key and builds a fresh `GroupView`, so group 5's members or a
+   half-typed email never show up on group 6, even for a moment.
+3. A group you aren't in comes back as 404 "Group not found" from the backend (Day 3 chose 404 over 403
+   so strangers can't even learn that a group id exists). The page shows that message and a link home.
+
+### Adding a member
+
+The form sends the email as typed. The backend's `normalise_email` makes it lower case, so
+`Karan@Example.com` finds Karan. (An `<input type="email">` already drops spaces at both ends.)
+
+- **Success:** the member list updates, "Karan was added to the group." appears, and the box is cleared
+  for the next friend.
+- **No such account (404)** or **already a member (409):** the backend's own sentence is shown, and the
+  email stays in the box so a typo can be fixed.
+
+### Why it was designed this way
+
+**Buttons are disabled while the form is empty or sending.** An empty name would only come back as an
+error, and a double tap on a slow connection would create the group twice.
+
+**The server's reply is the truth.** After creating a group or adding a member, the page uses what the
+server sent back, not what it guesses. That keeps the member order (the order they joined) and the
+stored email exactly as the backend has them.
+
+**No data library yet.** Libraries like TanStack Query cache data, retry and refetch. Today there are two
+pages and the hook is 20 lines that can be explained completely. If later pages need caching, the hook
+is the one place to swap.
+
+**Accessible by default.** Errors use `role="alert"`, success and loading use `role="status"`, and the
+initial-letter avatar is `aria-hidden` because the name next to it already says who it is. The tests find
+elements by these roles and labels, so they would fail if the page stopped being usable with a screen
+reader.
+
+### How the tests build confidence
+
+- `GroupsPage.test.tsx` (6): the list in the server's order with "1 member" / "4 members", the empty
+  state, a failed load, create-then-open, a failed create keeps what you typed, a name of only spaces.
+- `GroupPage.test.tsx` (7): members with "(you)" and the creator, adding a member, the two error replies,
+  a group you aren't in, an address that isn't an id (no request sent), and opening a group link while
+  logged out: log in and you land on that group, not the home page.
+
+The pages were also tried against the real backend with the demo data, in a headless browser at phone
+size: create a group, add Riya with capital letters, add her again (409), add an unknown email (404),
+open a group id that doesn't exist.
+
+### Known limits
+
+- No removing members or renaming a group yet. The backend has no endpoint for either; removing someone
+  who still owes money needs a rule first.
+- You can only add people who already signed up. An invite link would fix this, later.
+
+### Interview questions for Day 11
+1. **What does the `cancelled` flag in `useApiData` protect against?**
+   A reply that arrives after the page has closed or the group id has changed. Without it, the old reply
+   could overwrite newer data.
+2. **Why `key={id}` on `GroupView`?**
+   A different key makes React throw the old component away and build a new one, so no state (members,
+   typed email, messages) carries over from one group to another.
+3. **Why use the server's reply after adding a member instead of adding the person locally?**
+   The server knows the member's name, the stored email and the real order. Showing its reply means
+   what you see is what is saved, with no second request.
+4. **Why does a group you're not in show "not found" rather than "forbidden"?**
+   The backend answers 404 for both, so nobody can find out which group ids exist by trying numbers.
+5. **Why is `useCallback` needed around `getGroup(groupId)`?**
+   The effect runs again whenever `load` changes. A new arrow function on every render would mean a
+   request on every render, forever. `useCallback` keeps the same function until `groupId` changes.
+
+## Day 12 — Expenses in the browser
+
+### What was built
+
+The group page now shows the group's expenses, newest first, above the members.
+
+- Each row says who paid, how much and when, and what it means **for you**: "you lent ₹200.00",
+  "you borrowed ₹499.67" or "nothing owed". Tap a row to see everyone's share.
+- **Add expense** opens a form: what it was for, the amount, who paid, and one of three splits:
+  equally (tick boxes), exact amounts, or percentages. A line under the boxes says how much is still to
+  be shared out.
+- **Edit** and **Delete** appear only on expenses you added or paid for. That is the same rule the backend
+  enforces (Day 5).
+
+### Files
+
+| File | What it does |
+|---|---|
+| `src/money.ts` | Reads "1,499.50" as 149950 paise and writes paise as "₹1,499.50". No fractions anywhere. |
+| `src/api/expenses.ts` | `listExpenses`, `addExpense`, `editExpense`, `deleteExpense`. |
+| `src/api/types.ts` | Adds `Expense`, `ExpenseShare` and `ExpenseInput`, copies of the backend schemas. |
+| `src/group/expenseDraft.ts` | The form's data and all of its rules, as plain functions with no React. |
+| `src/group/ExpenseForm.tsx` | What the form looks like. Used for adding and for editing. |
+| `src/group/ExpensesSection.tsx` | The list, one row per expense, and when to show the form. |
+| `src/group/names.ts` | Turns user ids into names: "you", "Riya", or "Riya (email)" if there are two Riyas. |
+| `src/group/Members.tsx` | The member list and Add-a-member form, moved out of `GroupPage.tsx` unchanged. |
+| `src/components/ui.tsx` | Adds `SelectField` and `RowButton`. |
+| `src/test/room214.ts` | Test helper: logged in as Aman, looking at Room 214. |
+
+### Money: text to paise without a fraction
+
+The amount box holds text. The obvious way to turn it into paise is `Number(text) * 100`, and it is wrong:
+
+```js
+1.15 * 100   // 114.99999999999999
+```
+
+`parseHundredths` never makes a fraction. A regular expression takes the text apart into the digits before
+the point and the digits after it, and the rest is whole-number arithmetic:
+
+```
+"1.15"  →  whole "1", decimals "15"  →  1 * 100 + 15  =  115
+"4.5"   →  whole "4", decimals "5" → "50"             =  450
+```
+
+`padEnd(2, "0")` is the detail to remember: "4.5" means 50 paise, not 5.
+
+Percentages also have two decimals, and the backend wants them in basis points (33.33% is 3333). It is the
+same calculation, so the same function reads both. A test writes every amount from ₹0.00 to ₹19.99 as text
+and reads it back.
+
+### The form: a draft, a check, then a request
+
+```
+ExpenseDraft  ──checkDraft──▶  { ok: true, input }     → send input to the server
+(what's typed)            └─▶  { ok: false, message }  → show the message, send nothing
+```
+
+**Why is the draft different from the request?** While you type, the amount may be "", "12." or "abc". The
+draft keeps exactly what is in the boxes, as text. `ExpenseInput` is what the server accepts, so every
+number in it is a whole number of paise. `checkDraft` is the only way from one to the other.
+
+**Three fields, one per kind of split.** `sharedBy`, `exactShares` and `percents` are stored separately, so if
+you type exact amounts, look at percentages and come back, your amounts are still there.
+
+**Editing uses the same form.** `draftFromExpense` turns a saved expense back into a draft. A test checks the
+round trip: open an expense, change nothing, and the request is the same expense again.
+
+**`splitHint` promises only what it knows.** ₹300 between three is "₹100.00 each". ₹100 between three is
+"About ₹33.33 each", because one person pays 33.34 and the server decides who (Day 4). Working that out here
+too would mean writing the rounding rule twice, and one day the two copies would disagree.
+
+### Why it was designed this way
+
+**The rules are not inside the component.** `expenseDraft.ts` has no React, so its tests are a table of
+inputs and expected sentences and run in milliseconds. The component tests then only check that the boxes
+are connected to it.
+
+**The server still checks everything.** The checks in the browser give a quicker answer. The real ones are in
+`splits.py` and `schemas.py`, because anyone can call the API without this page.
+
+**After saving, the list shows the server's reply.** The reply already contains the shares, worked out to the
+paisa, so there is no need to load the whole list again. An added expense goes on top, an edited one
+replaces its old row, a deleted one is filtered out.
+
+**`type="text"` with `inputMode="decimal"`, not `type="number"`.** Phones still show the number keypad. But a
+number box accepts "1e3", changes value when you scroll over it, and gives back an empty string for
+anything it doesn't like, so we couldn't say what was wrong.
+
+**`<details>` for the shares.** The browser opens and closes it, and it already works with a keyboard and a
+screen reader. No state to manage.
+
+### How the tests build confidence
+
+- `money.test.ts` (25): amounts that must be read, texts that must be refused ("12,50", "1e3", "-5"), and
+  the round trip.
+- `expenseDraft.test.ts` (24): all three splits, ten different mistakes and their messages, editing, hints.
+- `names.test.ts` (3) and `ExpensesSection.test.tsx` (16): the whole page with a fake backend. Adding with
+  each split, a refusal from the server keeps what you typed, edit, delete, changing your mind.
+
+It was also run against the real backend with the demo data, in a headless browser at phone size: add an
+expense split 33.33 / 33.33 / 33.34, edit it to an equal split, delete it.
+
+### Known limits
+
+- If a friend adds an expense while your page is open, you see it after reloading the page.
+- The list loads every expense at once. Fine for a hostel room; a group with thousands would need pages.
+
+### Interview questions for Day 12
+1. **How do you turn "1.15" into paise, and why not multiply by 100?**
+   Split the text at the point and do whole-number arithmetic: 1 × 100 + 15. `1.15 * 100` gives
+   114.99999999999999, because 1.15 has no exact binary form.
+2. **Why does the form have its own `ExpenseDraft` type instead of using `ExpenseInput`?**
+   Half-typed boxes aren't valid numbers. The draft holds text; `ExpenseInput` holds checked whole numbers.
+   Only `checkDraft` can make one from the other.
+3. **The backend validates everything. Why validate in the browser too?**
+   To answer at once, in words that fit the form. It isn't for safety: the API can be called without our
+   page, so only the backend's checks can be trusted.
+4. **Why does the hint say "About ₹33.33 each"?**
+   ₹100 doesn't divide by three, so someone pays a paisa more. The server decides who. Repeating that rule in
+   the browser would create a second copy that could drift apart from the first.
+5. **How does the list update after you save, without reloading?**
+   The server replies with the saved expense. The page puts that reply into its state: on top if it is new,
+   in place of the old one if it was edited.
+
+## Day 13 — Balances and settling up in the browser
+
+### What was built
+
+The group page now starts with the two questions people actually have:
+
+- **Balances:** "You get back ₹1,791.00" or "You owe ₹50.00", then the same for everyone else. Open
+  **Who owes whom** to see each debt between two people.
+- **Settle up:** the plan from Day 8 ("Karan pays you ₹1,142.50"). On your own payments there is a
+  **Record payment** button. It opens a form with the amount filled in, which you can lower if only a part
+  was paid. **Record another payment** is for payments that aren't in the plan.
+- **Payments so far:** every recorded payment, with **Undo** on the ones you made or received.
+
+After any change to expenses, payments or members, the balances and the plan are loaded again.
+
+### Files
+
+| File | What it does |
+|---|---|
+| `src/api/settlements.ts` | `getBalances`, `listSettlements`, `recordSettlement`, `undoSettlement`. |
+| `src/api/types.ts` | Adds `Balances`, `Debt`, `Settlement` and `SettlementInput`. |
+| `src/group/BalancesSection.tsx` | Shows the balances. It has no buttons and changes nothing. |
+| `src/group/SettleUpSection.tsx` | The plan, the payments so far, and when to show the form. |
+| `src/group/PaymentForm.tsx` | The form: who paid, who was paid, how much. |
+| `src/group/paymentDraft.ts` | The form's rules, as plain functions (the same idea as `expenseDraft.ts`). |
+| `src/hooks/useApiData.ts` | Adds `reload` and the `outdated` mark. Explained below. |
+| `src/pages/GroupPage.tsx` | Loads the balances and hands them to the sections. |
+| `src/dates.ts`, `src/money.ts` | `shortDate` and `readAmount`, now shared by both forms and lists. |
+
+### Who holds the balances?
+
+Three different parts of the page can change the balances: an expense, a payment, a new member. Two parts
+show them. So they are held by the component above all of them, `GroupView`:
+
+```
+GroupView  (holds the balances, and reloadBalances)
+ ├─ BalancesSection   shows them
+ ├─ SettleUpSection   shows the plan; a payment    → reloadBalances()
+ ├─ ExpensesSection   a changed expense            → reloadBalances()
+ └─ AddMemberForm     a new member                 → reloadBalances()
+```
+
+In React this is called **lifting state up**. Data goes down as props, and "something changed" comes back up
+as a function call (`onChanged`). The lists of expenses and payments stay inside their own sections, because
+nobody else needs them.
+
+### `reload`, and why old data is marked instead of removed
+
+`reload()` adds one to a counter. The counter is in the effect's dependency list, so the effect runs again.
+If two reloads overlap, the clean-up from Day 11 ignores the older reply, even if it arrives last.
+
+While the new balances are on their way, there were three options:
+
+1. Show "Loading…": the page would jump up and down after every small change.
+2. Show the old numbers as if nothing happened: for a moment the plan still says "Riya pays you ₹70" after
+   you recorded exactly that. A quick second tap would record it twice.
+3. **Chosen:** keep the old numbers on the page, but mark them `outdated`. The **Record payment** buttons are
+   off until the new plan arrives.
+
+If the reload fails, the error replaces the old numbers. A wrong balance is worse than no balance.
+
+### Why the browser doesn't work out the balances itself
+
+It has all the expenses, so it could. But then the balance rules would exist twice, in Python and in
+TypeScript. One small request after each change is a fair price for one single answer. (Expenses in the list
+do show "you lent ₹200", but that is one subtraction on one expense, not a second balance engine.)
+
+### Recording a payment
+
+- **No money moves.** The form says so. You pay by UPI or cash, then write it down.
+- **Only the two people involved** can record or undo a payment (Day 9). The page hides the buttons for
+  everyone else, and the backend refuses with 403 if someone tries anyway.
+- **Undo asks first**, because it changes what both people owe.
+- `SettlementInput` is the same type as `Debt`: who, to whom, how much. A line of the plan becomes a request
+  without being translated.
+
+### How the tests build confidence
+
+- `SettleUpSection.test.tsx` (12): the balances in words, the plan, recording all or part of a payment, a
+  refusal, undo, no buttons on other people's payments, balances loaded again after a saved expense but not
+  after a refused one. The fake backend gives **different balances after a payment**, so a test fails if
+  the page forgets to ask again.
+- `useApiData.test.tsx` (2): the `outdated` mark, and a slow old reply arriving after a newer one.
+- `paymentDraft.test.ts` (6): each mistake in the form and its message.
+
+It was also run against the real backend with the demo data: the Rishikesh trip has 6 debts and a plan of 3
+payments. Recording all three made everyone "settled up", and undoing one brought exactly that debt back.
+
+### Known limits
+
+- Two people can record the same payment, once each. The list shows both, and either person can undo one.
+- A friend's changes appear after you reload the page.
+
+### Interview questions for Day 13
+1. **Why are the balances kept in `GroupView` and not in `BalancesSection`?**
+   Expenses, payments and new members all change them, and two sections show them. State belongs in the
+   closest component above everything that uses it.
+2. **What stops a double tap from recording a payment twice?**
+   The Save button is off while the request runs. After that the plan is marked outdated and its buttons stay
+   off until the new plan arrives.
+3. **Why ask the server for the balances again instead of calculating them?**
+   So the rules exist in one place. A second copy in TypeScript could disagree with the Python one.
+4. **How does calling `reload` make the effect run again?**
+   It increases a counter that is in the effect's dependency list. React runs an effect again when a
+   dependency changes.
+5. **The plan says 3 payments but "Who owes whom" lists 6 debts. Which one is right?**
+   Both. The debts show who paid for whom. The plan reaches the same net balances with fewer payments, for
+   example by letting Karan pay Aman directly.
