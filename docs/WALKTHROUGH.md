@@ -1472,3 +1472,112 @@ expense split 33.33 / 33.33 / 33.34, edit it to an equal split, delete it.
 5. **How does the list update after you save, without reloading?**
    The server replies with the saved expense. The page puts that reply into its state: on top if it is new,
    in place of the old one if it was edited.
+
+## Day 13 — Balances and settling up in the browser
+
+### What was built
+
+The group page now starts with the two questions people actually have:
+
+- **Balances:** "You get back ₹1,791.00" or "You owe ₹50.00", then the same for everyone else. Open
+  **Who owes whom** to see each debt between two people.
+- **Settle up:** the plan from Day 8 ("Karan pays you ₹1,142.50"). On your own payments there is a
+  **Record payment** button. It opens a form with the amount filled in, which you can lower if only a part
+  was paid. **Record another payment** is for payments that aren't in the plan.
+- **Payments so far:** every recorded payment, with **Undo** on the ones you made or received.
+
+After any change to expenses, payments or members, the balances and the plan are loaded again.
+
+### Files
+
+| File | What it does |
+|---|---|
+| `src/api/settlements.ts` | `getBalances`, `listSettlements`, `recordSettlement`, `undoSettlement`. |
+| `src/api/types.ts` | Adds `Balances`, `Debt`, `Settlement` and `SettlementInput`. |
+| `src/group/BalancesSection.tsx` | Shows the balances. It has no buttons and changes nothing. |
+| `src/group/SettleUpSection.tsx` | The plan, the payments so far, and when to show the form. |
+| `src/group/PaymentForm.tsx` | The form: who paid, who was paid, how much. |
+| `src/group/paymentDraft.ts` | The form's rules, as plain functions (the same idea as `expenseDraft.ts`). |
+| `src/hooks/useApiData.ts` | Adds `reload` and the `outdated` mark. Explained below. |
+| `src/pages/GroupPage.tsx` | Loads the balances and hands them to the sections. |
+| `src/dates.ts`, `src/money.ts` | `shortDate` and `readAmount`, now shared by both forms and lists. |
+
+### Who holds the balances?
+
+Three different parts of the page can change the balances: an expense, a payment, a new member. Two parts
+show them. So they are held by the component above all of them, `GroupView`:
+
+```
+GroupView  (holds the balances, and reloadBalances)
+ ├─ BalancesSection   shows them
+ ├─ SettleUpSection   shows the plan; a payment    → reloadBalances()
+ ├─ ExpensesSection   a changed expense            → reloadBalances()
+ └─ AddMemberForm     a new member                 → reloadBalances()
+```
+
+In React this is called **lifting state up**. Data goes down as props, and "something changed" comes back up
+as a function call (`onChanged`). The lists of expenses and payments stay inside their own sections, because
+nobody else needs them.
+
+### `reload`, and why old data is marked instead of removed
+
+`reload()` adds one to a counter. The counter is in the effect's dependency list, so the effect runs again.
+If two reloads overlap, the clean-up from Day 11 ignores the older reply, even if it arrives last.
+
+While the new balances are on their way, there were three options:
+
+1. Show "Loading…": the page would jump up and down after every small change.
+2. Show the old numbers as if nothing happened: for a moment the plan still says "Riya pays you ₹70" after
+   you recorded exactly that. A quick second tap would record it twice.
+3. **Chosen:** keep the old numbers on the page, but mark them `outdated`. The **Record payment** buttons are
+   off until the new plan arrives.
+
+If the reload fails, the error replaces the old numbers. A wrong balance is worse than no balance.
+
+### Why the browser doesn't work out the balances itself
+
+It has all the expenses, so it could. But then the balance rules would exist twice, in Python and in
+TypeScript. One small request after each change is a fair price for one single answer. (Expenses in the list
+do show "you lent ₹200", but that is one subtraction on one expense, not a second balance engine.)
+
+### Recording a payment
+
+- **No money moves.** The form says so. You pay by UPI or cash, then write it down.
+- **Only the two people involved** can record or undo a payment (Day 9). The page hides the buttons for
+  everyone else, and the backend refuses with 403 if someone tries anyway.
+- **Undo asks first**, because it changes what both people owe.
+- `SettlementInput` is the same type as `Debt`: who, to whom, how much. A line of the plan becomes a request
+  without being translated.
+
+### How the tests build confidence
+
+- `SettleUpSection.test.tsx` (12): the balances in words, the plan, recording all or part of a payment, a
+  refusal, undo, no buttons on other people's payments, balances loaded again after a saved expense but not
+  after a refused one. The fake backend gives **different balances after a payment**, so a test fails if
+  the page forgets to ask again.
+- `useApiData.test.tsx` (2): the `outdated` mark, and a slow old reply arriving after a newer one.
+- `paymentDraft.test.ts` (6): each mistake in the form and its message.
+
+It was also run against the real backend with the demo data: the Rishikesh trip has 6 debts and a plan of 3
+payments. Recording all three made everyone "settled up", and undoing one brought exactly that debt back.
+
+### Known limits
+
+- Two people can record the same payment, once each. The list shows both, and either person can undo one.
+- A friend's changes appear after you reload the page.
+
+### Interview questions for Day 13
+1. **Why are the balances kept in `GroupView` and not in `BalancesSection`?**
+   Expenses, payments and new members all change them, and two sections show them. State belongs in the
+   closest component above everything that uses it.
+2. **What stops a double tap from recording a payment twice?**
+   The Save button is off while the request runs. After that the plan is marked outdated and its buttons stay
+   off until the new plan arrives.
+3. **Why ask the server for the balances again instead of calculating them?**
+   So the rules exist in one place. A second copy in TypeScript could disagree with the Python one.
+4. **How does calling `reload` make the effect run again?**
+   It increases a counter that is in the effect's dependency list. React runs an effect again when a
+   dependency changes.
+5. **The plan says 3 payments but "Who owes whom" lists 6 debts. Which one is right?**
+   Both. The debts show who paid for whom. The plan reaches the same net balances with fewer payments, for
+   example by letting Karan pay Aman directly.

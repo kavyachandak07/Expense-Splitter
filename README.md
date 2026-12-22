@@ -19,7 +19,7 @@ Log who paid, split it equally, by exact amounts or by percentage, see live bala
 - Settlements: the payer or the receiver records a payment, the balances update, and either can undo it
 - Web app: sign up, log in (you stay logged in after a reload), log out; see your groups, create one,
   and add friends to it by email; add, edit and delete expenses with any of the three splits, and see what
-  each one means for you
+  each one means for you; see the balances and the Settle-Up plan, record payments and undo them
 
 ## Features (planned)
 
@@ -109,7 +109,7 @@ frontend/
     api/         # apiRequest (the only fetch), one small function per endpoint, response types
     auth/        # login state: who is logged in, token storage
     components/  # layout, login guard, form building blocks
-    group/       # the parts of the group page: expenses, members, and the rules of the expense form
+    group/       # the parts of the group page: balances, settling up, expenses, members, and the forms' rules
     pages/       # one file per screen
     money.ts     # rupees as text <-> whole paise
     test/        # fake backend and render helpers for the tests
