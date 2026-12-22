@@ -5,6 +5,7 @@ Log who paid, split it equally, by exact amounts or by percentage, see live bala
 **Settle-Up plan** that clears every debt in a few payments: at most one fewer than there are people.
 
 > Built for Tinkering Lab IITR Winter Projects 2026. 🚧 Work in progress, see [docs/ROADMAP.md](docs/ROADMAP.md).
+> Submitted through pull requests to [kavyachandak07/Expense-Splitter](https://github.com/kavyachandak07/Expense-Splitter).
 
 ## AI use
 
