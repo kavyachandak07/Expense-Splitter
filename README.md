@@ -46,3 +46,8 @@ The README allows any stack, so I'm using:
 - Deployed web app with user accounts, groups, and equal/exact/percentage splits
 - Working Settle-Up flow that minimizes payments and records settlements
 - README, project notes (tools used, what broke, what I learned) and a 2-minute demo video
+
+## AI use
+
+This proposal, and most of the code, tests and documentation for the project, was written by Claude (Anthropic's AI
+assistant) at my direction. I chose the project and am responsible for it.
