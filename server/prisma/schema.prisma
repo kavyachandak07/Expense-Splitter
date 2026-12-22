@@ -1,0 +1,210 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id           String @id @default(uuid()) @db.Uuid
+  name         String @db.VarChar(80)
+  email        String @unique @db.VarChar(254)
+  passwordHash String @db.VarChar(255)
+
+  emailVerifiedAt DateTime?
+
+  emailVerificationTokens EmailVerificationToken[]
+
+  nameLastChangedAt DateTime?
+
+  nameHistory UserNameHistory[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  createdGroups    Group[]       @relation("GroupCreator")
+  groupMemberships GroupMember[]
+
+  paidExpenses    Expense[]      @relation("ExpensePayer")
+  createdExpenses Expense[]      @relation("ExpenseCreator")
+  expenseSplits   ExpenseSplit[]
+
+  sentSettlements     Settlement[] @relation("SettlementPayer")
+  receivedSettlements Settlement[] @relation("SettlementReceiver")
+  recordedSettlements Settlement[] @relation("SettlementRecorder")
+
+  expenseAuditLogs ExpenseAuditLog[]
+}
+
+enum GroupRole {
+  ADMIN
+  MEMBER
+}
+
+enum SplitType {
+  EQUAL
+  EXACT
+  PERCENTAGE
+}
+
+model Group {
+  id          String  @id @default(uuid()) @db.Uuid
+  name        String  @db.VarChar(100)
+  description String? @db.VarChar(500)
+
+  createdById String @db.Uuid
+  createdBy   User   @relation("GroupCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  members GroupMember[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  expenses Expense[]
+
+  settlements Settlement[]
+
+  @@index([createdById])
+}
+
+model GroupMember {
+  groupId String @db.Uuid
+  userId  String @db.Uuid
+
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  role     GroupRole @default(MEMBER)
+  joinedAt DateTime  @default(now())
+
+  @@id([groupId, userId])
+  @@index([userId])
+}
+
+model Expense {
+  id          String    @id @default(uuid()) @db.Uuid
+  description String    @db.VarChar(200)
+  totalAmount Int
+  splitType   SplitType
+
+  groupId     String @db.Uuid
+  paidById    String @db.Uuid
+  createdById String @db.Uuid
+
+  group     Group @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  paidBy    User  @relation("ExpensePayer", fields: [paidById], references: [id], onDelete: Restrict)
+  createdBy User  @relation("ExpenseCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  splits ExpenseSplit[]
+
+  expenseDate DateTime  @default(now())
+  archivedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  auditLogs ExpenseAuditLog[]
+
+  @@index([groupId, expenseDate])
+  @@index([paidById])
+  @@index([createdById])
+}
+
+model ExpenseSplit {
+  expenseId String @db.Uuid
+  userId    String @db.Uuid
+
+  expense Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  amount        Int
+  percentageBps Int?
+
+  @@id([expenseId, userId])
+  @@index([userId])
+}
+
+model Settlement {
+  id String @id @default(uuid()) @db.Uuid
+
+  groupId      String @db.Uuid
+  paidById     String @db.Uuid
+  receivedById String @db.Uuid
+  recordedById String @db.Uuid
+
+  group Group @relation(fields: [groupId], references: [id], onDelete: Restrict)
+
+  paidBy     User @relation("SettlementPayer", fields: [paidById], references: [id], onDelete: Restrict)
+  receivedBy User @relation("SettlementReceiver", fields: [receivedById], references: [id], onDelete: Restrict)
+  recordedBy User @relation("SettlementRecorder", fields: [recordedById], references: [id], onDelete: Restrict)
+
+  amount Int
+  note   String? @db.VarChar(200)
+
+  settledAt DateTime @default(now())
+  createdAt DateTime @default(now())
+
+  @@index([groupId, settledAt])
+  @@index([paidById])
+  @@index([receivedById])
+}
+
+enum ExpenseAuditAction {
+  CREATED
+  UPDATED
+  ARCHIVED
+}
+
+model ExpenseAuditLog {
+  id String @id @default(uuid()) @db.Uuid
+
+  expenseId String @db.Uuid
+  actorId   String @db.Uuid
+
+  expense Expense @relation(fields: [expenseId], references: [id], onDelete: Restrict)
+  actor   User    @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  action ExpenseAuditAction
+
+  // Snapshot of the expense before and after the operation.
+  previousData Json?
+  newData      Json?
+
+  createdAt DateTime @default(now())
+
+  @@index([expenseId, createdAt])
+  @@index([actorId, createdAt])
+}
+
+model UserNameHistory {
+  id String @id @default(uuid()) @db.Uuid
+
+  userId String @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  previousName String @db.VarChar(80)
+  newName      String @db.VarChar(80)
+
+  changedAt DateTime @default(now())
+
+  @@index([userId, changedAt])
+}
+
+model EmailVerificationToken {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  tokenHash String   @unique @db.VarChar(255)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
