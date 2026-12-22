@@ -2,9 +2,12 @@ import { useCallback } from "react";
 import { Link, useParams } from "react-router";
 
 import { getGroup } from "../api/groups";
+import { getBalances } from "../api/settlements";
 import { ErrorMessage, LoadingMessage } from "../components/ui";
+import { BalancesSection } from "../group/BalancesSection";
 import { ExpensesSection } from "../group/ExpensesSection";
 import { AddMemberForm, MemberList } from "../group/Members";
+import { SettleUpSection } from "../group/SettleUpSection";
 import { useApiData } from "../hooks/useApiData";
 
 /**
@@ -25,6 +28,9 @@ export function GroupPage() {
 function GroupView({ groupId }: { groupId: number }) {
   const load = useCallback(() => getGroup(groupId), [groupId]);
   const [group, setGroup] = useApiData(load);
+  // Balances live here, not in a section, because expenses, payments and new members all change them.
+  const loadBalances = useCallback(() => getBalances(groupId), [groupId]);
+  const [balances, , reloadBalances] = useApiData(loadBalances);
 
   if (group.status === "loading") {
     return <LoadingMessage />;
@@ -44,12 +50,17 @@ function GroupView({ groupId }: { groupId: number }) {
         <BackLink />
         <h1 className="mt-2 text-2xl font-semibold break-words">{group.data.name}</h1>
       </div>
-      <ExpensesSection group={group.data} />
+      <BalancesSection balances={balances} members={group.data.members} />
+      <SettleUpSection group={group.data} balances={balances} onChanged={reloadBalances} />
+      <ExpensesSection group={group.data} onChanged={reloadBalances} />
       <MemberList group={group.data} />
       <AddMemberForm
         groupId={groupId}
         // The server replies with the whole updated group, so show that: no second request.
-        onAdded={(updated) => setGroup({ status: "ready", data: updated })}
+        onAdded={(updated) => {
+          setGroup({ status: "ready", data: updated });
+          reloadBalances(); // the new member appears there too, with nothing owed
+        }}
       />
     </div>
   );

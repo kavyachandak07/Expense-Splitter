@@ -6,7 +6,7 @@
  */
 
 import type { Expense, ExpenseInput, SplitType, User } from "../api/types";
-import { formatRupees, hundredthsToText, MAX_AMOUNT_PAISE, parseHundredths } from "../money";
+import { formatRupees, hundredthsToText, parseHundredths, readAmount } from "../money";
 
 const FULL_PERCENT = 100_00; // 100% in basis points
 
@@ -65,10 +65,8 @@ export function checkDraft(draft: ExpenseDraft): DraftResult {
   const description = draft.description.trim();
   if (description === "") return problem("Say what the expense was for");
 
-  const amount = parseHundredths(draft.amount);
-  if (amount === null) return problem("Enter the amount in rupees, like 250 or 99.50");
-  if (amount === 0) return problem("The amount must be more than zero");
-  if (amount > MAX_AMOUNT_PAISE) return problem(`The amount can be at most ${formatRupees(MAX_AMOUNT_PAISE)}`);
+  const amount = readAmount(draft.amount);
+  if (typeof amount === "string") return problem(amount);
 
   const split = checkSplit(draft, amount);
   if (typeof split === "string") return problem(split);

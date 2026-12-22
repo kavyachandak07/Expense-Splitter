@@ -21,6 +21,15 @@ export function parseHundredths(text: string): number | null {
   return Number(whole) * 100 + Number(decimals);
 }
 
+/** Reads an amount box: the amount in paise, or a sentence saying what is wrong with it. */
+export function readAmount(text: string): number | string {
+  const amount = parseHundredths(text);
+  if (amount === null) return "Enter the amount in rupees, like 250 or 99.50";
+  if (amount === 0) return "The amount must be more than zero";
+  if (amount > MAX_AMOUNT_PAISE) return `The amount can be at most ${formatRupees(MAX_AMOUNT_PAISE)}`;
+  return amount;
+}
+
 /** 12340 → "123.40" and 12300 → "123": what to put back in a text box when editing. */
 export function hundredthsToText(hundredths: number): string {
   const whole = Math.floor(hundredths / 100);

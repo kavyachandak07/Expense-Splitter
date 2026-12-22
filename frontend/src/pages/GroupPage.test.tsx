@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { fakeApi } from "../test/fakeApi";
 import { aman, karan, renderApp, riya, startLoggedIn } from "../test/renderApp";
-import { openRoom214, room214 } from "../test/room214";
+import { openRoom214, room214, room214Routes } from "../test/room214";
 
 async function memberNames(): Promise<string[]> {
   const heading = await screen.findByRole("heading", { name: /Members/ });
@@ -35,7 +35,7 @@ describe("the group page", () => {
     expect(await memberNames()).toEqual(["Riya", "Aman(you)", "Karan"]);
     expect(screen.getByLabelText("Their email")).toHaveValue("");
     // An email input drops the spaces by itself; the server makes it lower case.
-    expect(api.calls.at(-1)!.body).toEqual({ email: "Karan@Example.com" });
+    expect(api.lastChange()!.body).toEqual({ email: "Karan@Example.com" });
   });
 
   it("explains when there is no account with that email", async () => {
@@ -87,8 +87,7 @@ describe("the group page", () => {
     fakeApi({
       "POST /auth/login": { body: { access_token: "fresh-token", token_type: "bearer" } },
       "GET /auth/me": { body: aman },
-      "GET /groups/5": { body: room214 },
-      "GET /groups/5/expenses": { body: [] },
+      ...room214Routes,
     });
     const { user } = renderApp("/groups/5"); // a link a friend sent, opened while logged out
 

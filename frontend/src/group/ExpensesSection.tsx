@@ -7,13 +7,20 @@ import { errorText } from "../api/client";
 import type { Expense, GroupDetail } from "../api/types";
 import { useCurrentUser } from "../auth/authContext";
 import { Button, Card, ErrorMessage, LoadingMessage, RowButton } from "../components/ui";
+import { shortDate } from "../dates";
 import { useApiData } from "../hooks/useApiData";
 import { formatRupees, hundredthsToText } from "../money";
 import { draftFromExpense, emptyDraft } from "./expenseDraft";
 import { ExpenseForm } from "./ExpenseForm";
 import { capitalised, makeNameOf } from "./names";
 
-export function ExpensesSection({ group }: { group: GroupDetail }) {
+interface ExpensesSectionProps {
+  group: GroupDetail;
+  /** Called after an expense was added, edited or deleted, because the balances change with it. */
+  onChanged: () => void;
+}
+
+export function ExpensesSection({ group, onChanged }: ExpensesSectionProps) {
   const me = useCurrentUser();
   const load = useCallback(() => listExpenses(group.id), [group.id]);
   const [expenses, setExpenses] = useApiData(load);
@@ -22,6 +29,7 @@ export function ExpensesSection({ group }: { group: GroupDetail }) {
   /** Shows a change the server has confirmed, without asking for the whole list again. */
   function updateList(change: (list: Expense[]) => Expense[]) {
     setExpenses((state) => (state.status === "ready" ? { ...state, data: change(state.data) } : state));
+    onChanged();
   }
 
   return (
@@ -171,8 +179,4 @@ function MyPart({ expense, myId }: { expense: Expense; myId: number }) {
       <span className="block font-semibold">{formatRupees(Math.abs(net))}</span>
     </span>
   );
-}
-
-function shortDate(isoDate: string): string {
-  return new Date(isoDate).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 }

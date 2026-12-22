@@ -49,7 +49,9 @@ export function fakeApi(routes: Record<string, Route>) {
   });
 
   vi.stubGlobal("fetch", fetchMock);
-  return { calls };
+  /** The latest request that changed something. Pages often load data again right after one. */
+  const lastChange = () => calls.findLast((call) => call.method !== "GET");
+  return { calls, lastChange };
 }
 
 function parseBody(body: RequestInit["body"]): unknown {

@@ -62,3 +62,28 @@ export interface ExpenseInput {
     | { type: "exact"; shares: { user_id: number; share_paise: number }[] }
     | { type: "percent"; shares: { user_id: number; percent_bp: number }[] };
 }
+
+/** One arrow: `from` owes `to`, or should pay `to` (DebtOut). */
+export interface Debt {
+  from_user_id: number;
+  to_user_id: number;
+  amount_paise: number;
+}
+
+/** Everything the balances part of the page needs (BalancesOut). */
+export interface Balances {
+  /** Positive: gets money back. Negative: owes money. */
+  members: { user_id: number; net_paise: number }[];
+  debts: Debt[];
+  settle_up: Debt[];
+}
+
+/** What the payment form sends (SettlementInput). It has the same three fields as a debt. */
+export type SettlementInput = Debt;
+
+/** One recorded payment (SettlementOut). */
+export interface Settlement extends Debt {
+  id: number;
+  created_by_id: number;
+  created_at: string;
+}

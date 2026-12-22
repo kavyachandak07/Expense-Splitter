@@ -101,7 +101,7 @@ describe("adding an expense", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     await screen.findByText("Canteen dinner");
-    expect(api.calls.at(-1)!.body).toEqual({
+    expect(api.lastChange()!.body).toEqual({
       description: "Canteen dinner",
       amount_paise: 30000,
       paid_by_id: aman.id,
@@ -129,7 +129,7 @@ describe("adding an expense", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     await screen.findByText("Canteen dinner"); // the server's reply is what gets shown
-    expect(api.calls.at(-1)!.body).toMatchObject({
+    expect(api.lastChange()!.body).toMatchObject({
       paid_by_id: riya.id,
       split: { type: "equal", user_ids: [riya.id, aman.id] },
     });
@@ -154,7 +154,7 @@ describe("adding an expense", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     await screen.findByText("Canteen dinner");
-    expect(api.calls.at(-1)!.body).toMatchObject({
+    expect(api.lastChange()!.body).toMatchObject({
       split: {
         type: "exact",
         shares: [
@@ -178,7 +178,7 @@ describe("adding an expense", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     await screen.findByText("Room heater");
-    expect(api.calls.at(-1)!.body).toMatchObject({
+    expect(api.lastChange()!.body).toMatchObject({
       amount_paise: 149900,
       split: {
         type: "percent",
@@ -229,7 +229,7 @@ describe("changing an expense", () => {
 
     expect(await screen.findByText("Canteen lunch")).toBeInTheDocument();
     expect(screen.queryByText("Canteen dinner")).not.toBeInTheDocument();
-    expect(api.calls.at(-1)).toMatchObject({
+    expect(api.lastChange()).toMatchObject({
       method: "PUT",
       body: { description: "Canteen lunch", amount_paise: 30000, split: { user_ids: [aman.id, riya.id] } },
     });
