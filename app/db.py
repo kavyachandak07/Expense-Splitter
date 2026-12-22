@@ -21,10 +21,11 @@ CREATE TABLE IF NOT EXISTS users (
 );
 
 CREATE TABLE IF NOT EXISTS sessions (
-  token TEXT PRIMARY KEY,
-  user_id INTEGER NOT NULL REFERENCES users(id),
-  created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    token TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
+
 CREATE TABLE IF NOT EXISTS groups (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
@@ -44,20 +45,34 @@ CREATE TABLE IF NOT EXISTS expenses (
     description TEXT NOT NULL,
     amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
     paid_by INTEGER NOT NULL REFERENCES users(id),
-    split_type TEXT NOT NULL
+    split_type TEXT NOT NULL,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS splits (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    expense_id INTEGER NOT NULL REFERENCES expenses(id) ON DELETE CASCADE,
+    expense_id INTEGER NOT NULL REFERENCES expenses(id)
+        ON DELETE CASCADE,
     user_id INTEGER NOT NULL REFERENCES users(id),
-    share_paise INTEGER NOT NULL
+    share_paise INTEGER NOT NULL,
+    input_value INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS settlements (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    group_id INTEGER NOT NULL REFERENCES groups(id),
+    from_user INTEGER NOT NULL REFERENCES users(id),
+    to_user INTEGER NOT NULL REFERENCES users(id),
+    amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
 """
 
 
 def init_db():
     conn = connect()
-    conn.executescript(SCHEMA)
-    conn.commit()
-    conn.close()
+    try:
+        conn.executescript(SCHEMA)
+        conn.commit()
+    finally:
+        conn.close()
