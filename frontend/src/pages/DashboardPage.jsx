@@ -4,6 +4,9 @@ import { ArrowRight, Plus, Users } from "lucide-react";
 import { apiRequest } from "../api/client";
 import CreateGroupModal from "../components/CreateGroupModal";
 import Navbar from "../components/Navbar";
+import { GROUP_CATEGORIES, PENDING_INVITE_KEY } from "../utils/validation";
+
+const FILTER_TABS = ["All", ...GROUP_CATEGORIES];
 
 export default function DashboardPage() {
   const navigate = useNavigate();
@@ -11,10 +14,23 @@ export default function DashboardPage() {
   const [loadingGroups, setLoadingGroups] = useState(true);
   const [fetchError, setFetchError] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
+  const [selectedCategory, setSelectedCategory] = useState("All");
 
   const [inviteCode, setInviteCode] = useState("");
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState("");
+  const [joinHint, setJoinHint] = useState("");
+
+  useEffect(() => {
+    const pending = sessionStorage.getItem(PENDING_INVITE_KEY);
+    if (pending) {
+      setInviteCode(pending);
+      setJoinHint(
+        `Invite code ${pending} pre-filled. Click Join with Code to confirm.`
+      );
+      sessionStorage.removeItem(PENDING_INVITE_KEY);
+    }
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -45,6 +61,7 @@ export default function DashboardPage() {
       id: createdGroup.id,
       name: createdGroup.name,
       description: createdGroup.description,
+      category: createdGroup.category || "Other",
       invite_code: createdGroup.invite_code,
       created_by: createdGroup.created_by,
       created_at: createdGroup.created_at,
@@ -52,6 +69,11 @@ export default function DashboardPage() {
     };
     setGroups((prev) => [summary, ...prev]);
   }
+
+  const filteredGroups =
+    selectedCategory === "All"
+      ? groups
+      : groups.filter((g) => g.category === selectedCategory);
 
   async function handleJoinByCode(event) {
     event.preventDefault();
@@ -101,7 +123,7 @@ export default function DashboardPage() {
 
           <form
             onSubmit={handleJoinByCode}
-            className="flex flex-col sm:flex-row sm:items-center gap-2"
+            className="flex flex-col items-start lg:items-end gap-1.5"
           >
             <div className="flex items-center gap-2">
               <input
@@ -121,21 +143,43 @@ export default function DashboardPage() {
                 {joining ? "Joining..." : "Join with Code"}
               </button>
             </div>
-            {joinError && (
-              <p className="text-xs text-rose-600 sm:ml-2">{joinError}</p>
+            {joinHint && !joinError && (
+              <p className="text-xs text-emerald-700">{joinHint}</p>
             )}
+            {joinError && <p className="text-xs text-rose-600">{joinError}</p>}
           </form>
         </section>
 
         {/* Groups grid */}
         <section>
-          <div className="flex items-center justify-between mb-4">
-            <h1 className="text-lg font-semibold text-slate-900">
-              Your Groups
-            </h1>
-            <span className="text-sm text-slate-500 tabular-nums">
-              {groups.length} {groups.length === 1 ? "group" : "groups"}
-            </span>
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+            <div className="flex items-center gap-2.5">
+              <h1 className="text-lg font-semibold text-slate-900">
+                Your Groups
+              </h1>
+              <span className="text-sm text-slate-500 tabular-nums">
+                ({filteredGroups.length})
+              </span>
+            </div>
+
+            {groups.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {FILTER_TABS.map((tab) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    onClick={() => setSelectedCategory(tab)}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+                      selectedCategory === tab
+                        ? "bg-slate-900 text-white"
+                        : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-100"
+                    }`}
+                  >
+                    {tab}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           {loadingGroups ? (
@@ -165,9 +209,13 @@ export default function DashboardPage() {
                 <span>Create your first group</span>
               </button>
             </div>
+          ) : filteredGroups.length === 0 ? (
+            <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-sm text-slate-500">
+              No groups in {selectedCategory}.
+            </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {groups.map((group) => (
+              {filteredGroups.map((group) => (
                 <Link
                   key={group.id}
                   to={`/groups/${group.id}`}
@@ -182,8 +230,11 @@ export default function DashboardPage() {
                         {group.invite_code}
                       </span>
                     </div>
+                    <span className="mt-2 inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
+                      {group.category}
+                    </span>
                     {group.description && (
-                      <p className="text-sm text-slate-500 mt-1.5 line-clamp-2">
+                      <p className="text-sm text-slate-500 mt-2 line-clamp-2">
                         {group.description}
                       </p>
                     )}

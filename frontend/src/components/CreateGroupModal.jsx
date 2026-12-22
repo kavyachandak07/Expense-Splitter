@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { X } from "lucide-react";
 import { apiRequest } from "../api/client";
+import { GROUP_CATEGORIES } from "../utils/validation";
 
 export default function CreateGroupModal({ onClose, onCreated }) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [category, setCategory] = useState("Other");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
@@ -24,6 +26,7 @@ export default function CreateGroupModal({ onClose, onCreated }) {
         body: JSON.stringify({
           name: name.trim(),
           description: description.trim() || null,
+          category,
         }),
       });
       onCreated(created);
@@ -84,6 +87,27 @@ export default function CreateGroupModal({ onClose, onCreated }) {
               placeholder="Bhawan Mess"
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600"
             />
+          </div>
+
+          <div>
+            <label
+              htmlFor="group-category"
+              className="block text-sm font-medium text-slate-700 mb-1"
+            >
+              Category
+            </label>
+            <select
+              id="group-category"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600"
+            >
+              {GROUP_CATEGORIES.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div>

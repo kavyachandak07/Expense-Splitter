@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { PENDING_INVITE_KEY, validateUpiId } from "../utils/validation";
 
 export default function SignupPage() {
   const { user, loading, signup } = useAuth();
   const navigate = useNavigate();
+  const pendingCode = sessionStorage.getItem(PENDING_INVITE_KEY);
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -30,13 +32,19 @@ export default function SignupPage() {
       return;
     }
 
+    const upiCheck = validateUpiId(upiId);
+    if (!upiCheck.valid) {
+      setError(upiCheck.error);
+      return;
+    }
+
     setSubmitting(true);
     try {
       await signup({
         name: name.trim(),
         email: email.trim(),
         password,
-        upi_id: upiId,
+        upi_id: upiCheck.value,
       });
       navigate("/dashboard", { replace: true });
     } catch (err) {
@@ -64,6 +72,13 @@ export default function SignupPage() {
         <h2 className="text-base font-semibold text-slate-900 mb-4">
           Create your account
         </h2>
+
+        {pendingCode && (
+          <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-800">
+            Create an account to join group{" "}
+            <span className="font-mono font-semibold">{pendingCode}</span>
+          </div>
+        )}
 
         {error && (
           <div

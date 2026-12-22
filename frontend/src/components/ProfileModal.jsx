@@ -2,6 +2,7 @@ import { useState } from "react";
 import { X } from "lucide-react";
 import { apiRequest } from "../api/client";
 import { useAuth } from "../context/AuthContext";
+import { validateUpiId } from "../utils/validation";
 
 export default function ProfileModal({ onClose }) {
   const { user, setUser } = useAuth();
@@ -21,13 +22,19 @@ export default function ProfileModal({ onClose }) {
       return;
     }
 
+    const upiCheck = validateUpiId(upiId);
+    if (!upiCheck.valid) {
+      setError(upiCheck.error);
+      return;
+    }
+
     setSaving(true);
     try {
       const updated = await apiRequest("/auth/me", {
         method: "PATCH",
         body: JSON.stringify({
           name: name.trim(),
-          upi_id: upiId.trim() || null,
+          upi_id: upiCheck.value,
         }),
       });
       setUser(updated);

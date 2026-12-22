@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { PENDING_INVITE_KEY } from "../utils/validation";
 
 export default function LoginPage() {
   const { user, loading, login } = useAuth();
   const navigate = useNavigate();
+  const pendingCode = sessionStorage.getItem(PENDING_INVITE_KEY);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -53,6 +55,13 @@ export default function LoginPage() {
         <h2 className="text-base font-semibold text-slate-900 mb-4">
           Log in to your account
         </h2>
+
+        {pendingCode && (
+          <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-800">
+            Sign in to join group{" "}
+            <span className="font-mono font-semibold">{pendingCode}</span>
+          </div>
+        )}
 
         {error && (
           <div

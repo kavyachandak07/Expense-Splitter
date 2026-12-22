@@ -34,6 +34,9 @@ class Group(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     name: Mapped[str] = mapped_column(String(100), nullable=False)
     description: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    category: Mapped[str] = mapped_column(
+        String(30), nullable=False, default="Other", server_default="Other"
+    )
     # Short 6-char code lets hostel mates join a group directly without manual invites.
     invite_code: Mapped[str] = mapped_column(String(6), unique=True, index=True, nullable=False)
     created_by: Mapped[int] = mapped_column(

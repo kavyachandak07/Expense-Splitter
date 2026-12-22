@@ -3,13 +3,13 @@ from datetime import datetime, timedelta, timezone
 import jwt
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, delete, event
 from sqlalchemy.orm import sessionmaker
 
 from app.config import settings
 from app.database import Base, get_db
 from app.main import app
-from app.models import Group, User
+from app.models import Group, GroupMember, User
 from app.routers.groups import INVITE_CODE_ALPHABET, generate_invite_code
 from app.security import ALGORITHM
 
@@ -288,3 +288,157 @@ def test_cors_allows_vite_origins(client: TestClient):
     )
     assert res.status_code == 200
     assert res.headers.get("access-control-allow-origin") == "http://localhost:5173"
+
+
+def test_sqlite_foreign_key_cascade_deletes_group_members(db_session):
+    user = User(name="Aarav", email="cascade@iitr.ac.in", password_hash="x")
+    db_session.add(user)
+    db_session.flush()
+
+    group = Group(
+        name="Cascade Check",
+        category="Other",
+        invite_code="CSC234",
+        created_by=user.id,
+    )
+    db_session.add(group)
+    db_session.flush()
+
+    db_session.add(GroupMember(group_id=group.id, user_id=user.id))
+    db_session.commit()
+
+    # Core SQL DELETE bypasses ORM cascade so this verifies SQLite ON DELETE CASCADE.
+    db_session.execute(delete(Group).where(Group.id == group.id))
+    db_session.commit()
+
+    remaining = db_session.query(GroupMember).filter(GroupMember.group_id == group.id).all()
+    assert remaining == []
+
+
+def test_upi_id_validation_on_signup_and_profile_update(client: TestClient):
+    bad_signup = _signup(
+        client, "Bad UPI", "badupi@iitr.ac.in", upi_id="not-a-valid-upi"
+    )
+    assert bad_signup.status_code == 422
+    assert "Enter a valid UPI ID (e.g. name@oksbi)" in str(bad_signup.json())
+
+    good_signup = _signup(
+        client, "Good UPI", "goodupi@iitr.ac.in", upi_id="  good.user@oksbi  "
+    )
+    assert good_signup.status_code == 201
+    token = good_signup.json()["access_token"]
+    assert good_signup.json()["user"]["upi_id"] == "good.user@oksbi"
+
+    bad_patch = client.patch(
+        "/auth/me",
+        json={"upi_id": "a@b"},
+        headers=_auth_header(token),
+    )
+    assert bad_patch.status_code == 422
+    assert "Enter a valid UPI ID (e.g. name@oksbi)" in str(bad_patch.json())
+
+    clear_patch = client.patch(
+        "/auth/me",
+        json={"upi_id": "   "},
+        headers=_auth_header(token),
+    )
+    assert clear_patch.status_code == 200
+    assert clear_patch.json()["upi_id"] is None
+
+
+def test_group_categories_and_validation(client: TestClient):
+    user = _signup(client, "Aarav", "cat@iitr.ac.in").json()
+    hdr = _auth_header(user["access_token"])
+
+    default_grp = client.post("/groups", json={"name": "Default Cat"}, headers=hdr)
+    assert default_grp.status_code == 201
+    assert default_grp.json()["category"] == "Other"
+
+    mess_grp = client.post(
+        "/groups",
+        json={"name": "Wing 2 Mess", "category": "Mess / Canteen"},
+        headers=hdr,
+    )
+    assert mess_grp.status_code == 201
+    assert mess_grp.json()["category"] == "Mess / Canteen"
+
+    bad_cat = client.post(
+        "/groups",
+        json={"name": "Invalid", "category": "Gaming"},
+        headers=hdr,
+    )
+    assert bad_cat.status_code == 422
+
+    listed = client.get("/groups", headers=hdr).json()
+    assert {g["category"] for g in listed} == {"Other", "Mess / Canteen"}
+
+
+def test_regenerate_invite_code_and_leave_group(client: TestClient):
+    creator = _signup(client, "Creator", "creator@iitr.ac.in").json()
+    member = _signup(client, "Member", "member@iitr.ac.in").json()
+    outsider = _signup(client, "Outsider", "outsider@iitr.ac.in").json()
+
+    creator_hdr = _auth_header(creator["access_token"])
+    member_hdr = _auth_header(member["access_token"])
+    outsider_hdr = _auth_header(outsider["access_token"])
+
+    group = client.post(
+        "/groups",
+        json={"name": "Room 214", "category": "Room"},
+        headers=creator_hdr,
+    ).json()
+    old_code = group["invite_code"]
+
+    # Member joins with initial code
+    assert (
+        client.post(
+            "/groups/join", json={"invite_code": old_code}, headers=member_hdr
+        ).status_code
+        == 200
+    )
+
+    # Non-creator member cannot regenerate code (403)
+    assert (
+        client.post(
+            f"/groups/{group['id']}/regenerate-code", headers=member_hdr
+        ).status_code
+        == 403
+    )
+
+    # Creator regenerates code; old code becomes invalid
+    regen = client.post(
+        f"/groups/{group['id']}/regenerate-code", headers=creator_hdr
+    )
+    assert regen.status_code == 200
+    new_code = regen.json()["invite_code"]
+    assert new_code != old_code
+    assert (
+        client.post(
+            "/groups/join", json={"invite_code": old_code}, headers=outsider_hdr
+        ).status_code
+        == 404
+    )
+
+    # Creator cannot leave while another member is still in the group (400)
+    blocked_leave = client.delete(
+        f"/groups/{group['id']}/leave", headers=creator_hdr
+    )
+    assert blocked_leave.status_code == 400
+    assert (
+        blocked_leave.json()["detail"]
+        == "You cannot leave while other members are in the group."
+    )
+
+    # Regular member leaves cleanly (200)
+    member_leave = client.delete(
+        f"/groups/{group['id']}/leave", headers=member_hdr
+    )
+    assert member_leave.status_code == 200
+    assert client.get(f"/groups/{group['id']}", headers=member_hdr).status_code == 403
+
+    # Sole remaining creator leaving deletes the group cleanly
+    sole_leave = client.delete(
+        f"/groups/{group['id']}/leave", headers=creator_hdr
+    )
+    assert sole_leave.status_code == 200
+    assert client.get(f"/groups/{group['id']}", headers=creator_hdr).status_code == 404

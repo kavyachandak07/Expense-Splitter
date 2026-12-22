@@ -73,6 +73,7 @@ def _serialize_group_detail(group: Group) -> GroupDetailOut:
         id=group.id,
         name=group.name,
         description=group.description,
+        category=group.category,
         invite_code=group.invite_code,
         created_by=group.created_by,
         created_at=group.created_at,
@@ -105,6 +106,7 @@ def create_group(
     group = Group(
         name=payload.name,
         description=payload.description,
+        category=payload.category,
         invite_code=generate_invite_code(db),
         created_by=current_user.id,
     )
@@ -139,6 +141,7 @@ def list_groups(
             id=group.id,
             name=group.name,
             description=group.description,
+            category=group.category,
             invite_code=group.invite_code,
             created_by=group.created_by,
             created_at=group.created_at,
@@ -199,3 +202,51 @@ def add_member_by_email(
         )
 
     return _add_member_and_return(db, group, target_user.id)
+
+
+@router.post("/{group_id}/regenerate-code", response_model=GroupDetailOut)
+def regenerate_invite_code(
+    group_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    group = _get_group_for_member(db, group_id, current_user.id)
+    if group.created_by != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the group creator can reset the invite code",
+        )
+
+    group.invite_code = generate_invite_code(db)
+    db.commit()
+    db.expire(group, ["memberships"])
+    updated = _load_group_with_members(db, group.id)
+    return _serialize_group_detail(updated)
+
+
+@router.delete("/{group_id}/leave")
+def leave_group(
+    group_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    group = _get_group_for_member(db, group_id, current_user.id)
+    # Week 2 will also block leaving when the member has a non-zero net balance.
+    member_count = len(group.memberships)
+
+    if group.created_by == current_user.id and member_count > 1:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="You cannot leave while other members are in the group.",
+        )
+
+    if member_count == 1:
+        # Deleting the group cascades to the remaining GroupMember row.
+        db.delete(group)
+        db.commit()
+        return {"detail": "Group deleted"}
+
+    membership = next(m for m in group.memberships if m.user_id == current_user.id)
+    db.delete(membership)
+    db.commit()
+    return {"detail": "Left group"}

@@ -1,6 +1,11 @@
+import re
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+
+UPI_ID_REGEX = re.compile(r"^[a-zA-Z0-9._-]{2,256}@[a-zA-Z0-9]{2,64}$")
+GroupCategory = Literal["Room", "Mess / Canteen", "Trip", "Club", "Other"]
 
 
 def _normalize_email(value: EmailStr | str) -> str:
@@ -12,6 +17,15 @@ def _clean_optional_text(value: str | None) -> str | None:
         return None
     cleaned = value.strip()
     return cleaned or None
+
+
+def _validate_upi_id(value: str | None) -> str | None:
+    cleaned = _clean_optional_text(value)
+    if cleaned is None:
+        return None
+    if not UPI_ID_REGEX.match(cleaned):
+        raise ValueError("Enter a valid UPI ID (e.g. name@oksbi)")
+    return cleaned
 
 
 def _require_non_blank(value: str, field_name: str) -> str:
@@ -44,7 +58,7 @@ class UserCreate(BaseModel):
     @field_validator("upi_id")
     @classmethod
     def validate_upi_id(cls, v: str | None) -> str | None:
-        return _clean_optional_text(v)
+        return _validate_upi_id(v)
 
 
 class UserLogin(BaseModel):
@@ -71,7 +85,7 @@ class UserUpdate(BaseModel):
     @field_validator("upi_id")
     @classmethod
     def validate_upi_id(cls, v: str | None) -> str | None:
-        return _clean_optional_text(v)
+        return _validate_upi_id(v)
 
 
 class UserOut(BaseModel):
@@ -94,6 +108,7 @@ class AuthResponse(BaseModel):
 class GroupCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
     description: str | None = Field(default=None, max_length=255)
+    category: GroupCategory = "Other"
 
     @field_validator("name")
     @classmethod
@@ -139,6 +154,7 @@ class GroupOut(BaseModel):
     id: int
     name: str
     description: str | None
+    category: str
     invite_code: str
     created_by: int
     created_at: datetime

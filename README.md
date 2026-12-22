@@ -1,79 +1,82 @@
 # IIT-R Hostel Expense Splitter
 
-**Status:** Planning / Blueprint phase (no application code written yet)
+**Tagline:** Split the bill, not the friendship.
 
-A lightweight, mobile-first Splitwise-style web app planned for IIT Roorkee hostel life—tracking shared bills for room expenses, Bhawan mess/canteen runs, trips, and club events.
+**Status:** Week 1 complete (Auth, Groups, Invite Links & Schema). Expenses and settlements are coming in Week 2 and Week 3.
 
-I am building this as a 4-week learning project to pick up full-stack web development from scratch (frontend, backend APIs, relational database design, and deployment) while making something my friends and I can actually use.
-
----
-
-## Problem & Goal
-
-When 4–5 friends split food, travel, or room bills over a semester or a weekend trip, keeping track of who paid what in WhatsApp messages or notes quickly turns into a mess. 
-
-The goal is a fast web app where a group can:
-1. Log shared bills with **Equal**, **Exact-amount**, or **Percentage** splits.
-2. See live net balances for each member (`total paid - total share owed`).
-3. Generate a **Settle-Up plan** that reduces overlapping debts down to the minimum number of transfers.
-4. Record settlements once someone pays back.
+A fast, mobile-first Splitwise web app built for IIT Roorkee hostel life—tracking shared bills across Bhawan rooms, mess/canteen tables, weekend trips, and club events.
 
 ---
 
-## Planned Tech Stack
+## What Works in Week 1
 
-| Layer | Planned Choice | Reason |
-| :--- | :--- | :--- |
-| Frontend | React (Vite) + Tailwind CSS | Component-based UI with fast local builds and mobile-first styling. |
-| Backend | Python + FastAPI | Clean syntax, built-in request validation (Pydantic), and auto-generated API docs. |
-| Database | SQLite + SQLAlchemy (local) -> PostgreSQL / Supabase (deploy) | Zero setup locally in Week 1, with an ORM layer so migrating to Postgres in Week 4 stays straightforward. |
-| Auth | JWT + salted password hashing (`bcrypt`) | Stateless authentication between the React frontend and FastAPI backend. |
-
----
-
-## Planned Architecture & Design Notes
-
-### 1. Relational Schema (4 Core Tables + Join Table)
-- **Users:** Account details (`id`, `name`, `email`, password hash).
-- **Groups:** Shared ledgers such as *"Bhawan Mess"* or *"Rishikesh Trip"*.
-- **GroupMembers:** Join table linking `Users` and `Groups` (many-to-many) with a unique constraint per `(group_id, user_id)`.
-- **Expenses:** Individual bills (`group_id`, `paid_by_user_id`, `amount_paise`, `split_type`, `description`).
-- **Splits:** Each participant's share for an expense (`expense_id`, `user_id`, `owed_paise`).
-
-### 2. Integer Paise Instead of Floats
-All monetary values will be stored as **integer paise** (for example, `₹100.50` stored as `10050`) rather than floating-point numbers. Binary floats introduce tiny rounding errors (`0.1 + 0.2 != 0.3`), which can cause group ledgers not to balance to zero. Remainder paise from uneven equal splits will be assigned deterministically so `sum(splits) == expense total` always holds.
-
-### 3. Greedy Debt Simplification
-Instead of making 4 people send 6 separate payments, the Settle-Up feature will compute each person's net balance and use a greedy algorithm (sorting/heaps matching the largest debtor with the largest creditor) to minimize the number of transactions needed to zero out the group.
+- **JWT Auth & Profile:** Signup, login, session persistence (`GET /auth/me`), and `PATCH /auth/me` to update display name or UPI ID.
+- **UPI ID Validation:** Shared client and Pydantic regex validation (`name@bankhandle`) with clear inline error feedback.
+- **Groups & Categories:** Create groups under `Room`, `Mess / Canteen`, `Trip`, `Club`, or `Other`, and filter them on the dashboard.
+- **Invite Codes & Shareable Links:** Collision-checked 6-character codes (excluding ambiguous `0/O/1/I/L`), one-click **Copy link** (`/join/:code`) with `sessionStorage` auto-fill, creator-only **Reset code**, and **Leave group** rules.
+- **Relational Schema & SQLite FK Enforcement:** `users`, `groups`, `group_members`, `expenses`, and `expense_splits` in SQLAlchemy 2.0 with integer paise columns, `CHECK` constraints, and `PRAGMA foreign_keys=ON` for cascade deletes.
 
 ---
 
-## 4-Week Roadmap
+## Tech Stack
 
-- **Week 1 — Web & Database Basics (Up Next / In Progress)**
-  - Set up the `/frontend` and `/backend` project structure.
-  - Define the `Users`, `Groups`, `GroupMembers`, `Expenses`, and `Splits` tables in SQLAlchemy.
-  - Build JWT-based signup/login and a dashboard to create groups and add members by email.
-- **Week 2 — Expense Tracking (Planned)**
-  - Build the "Add Expense" flow supporting Equal, Exact, and Percentage splits in integer paise.
-  - Add group expense history (view, edit, delete) and live balance calculations.
-- **Week 3 — Settle-Up Algorithm & UX (Planned)**
-  - Implement the greedy debt-simplification algorithm to minimize cash flow.
-  - Add a "Record Settlement" flow and polish the mobile UI.
-- **Week 4 — Hostel Testing, Stretch Goals & Deployment (Planned)**
-  - Test with 3–4 friends on real canteen/trip bills and fix edge-case bugs.
-  - Optional stretch: `upi://pay?...` payment links or CSV export.
-  - Deploy live (Vercel + Render/Supabase) and record a 2-minute demo video.
+- **Frontend:** React, Vite, Tailwind CSS, React Router, Lucide icons
+- **Backend:** Python, FastAPI, SQLAlchemy 2.0, Pydantic v2, `bcrypt`, `PyJWT`
+- **Database:** SQLite locally (`backend/splitwise.db`), structured to swap to PostgreSQL / Supabase in Week 4
 
 ---
 
-## Planned Repository Layout
+## Local Setup & Run Commands
 
-```text
-.
-├── backend/    # (Planned) FastAPI app, SQLAlchemy models, auth & group/expense routes
-├── frontend/   # (Planned) React + Vite + Tailwind CSS client
-└── docs/       # (Planned) Weekly study notes and architecture write-ups
+### 1. Backend (`http://127.0.0.1:8000`)
+
+Open a PowerShell terminal in `backend/`:
+
+```powershell
+cd backend
+python -m venv .venv
+.\.venv\Scripts\pip.exe install -r requirements.txt
+Copy-Item .env.example .env -ErrorAction SilentlyContinue
+.\.venv\Scripts\python.exe seed.py
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-Setup instructions and local run commands will be added here once Week 1 scaffolding is in place.
+Run backend tests:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -v
+```
+
+API docs are available at `http://127.0.0.1:8000/docs`.
+
+### 2. Frontend (`http://localhost:5173`)
+
+Open a second PowerShell terminal in `frontend/`:
+
+```powershell
+cd frontend
+Copy-Item .env.example .env -ErrorAction SilentlyContinue
+npm install
+npm run dev
+```
+
+*Note for Windows PowerShell:* If `npm` fails because `npm.ps1` is blocked by execution policy, use `npm.cmd install` and `npm.cmd run dev` instead.
+
+---
+
+## Demo Credentials (`seed.py`)
+
+Running `seed.py` creates 4 sample accounts (all using password `DemoPass123`) and 3 sample groups (`Wing 2 Mess`, `Room 214 Essentials`, `Rishikesh Weekend Trip`):
+
+| Name | Email | Password | UPI ID |
+| :--- | :--- | :--- | :--- |
+| Aarav Sharma | `aarav@iitr.ac.in` | `DemoPass123` | `aarav@oksbi` |
+| Ananya Verma | `ananya@iitr.ac.in` | `DemoPass123` | `ananya@okicici` |
+| Rohan Gupta | `rohan@iitr.ac.in` | `DemoPass123` | `rohan@ybl` |
+| Meera Nair | `meera@iitr.ac.in` | `DemoPass123` | *(none — demonstrates "No UPI yet")* |
+
+---
+
+## Coming in Week 2
+
+- Logging expenses with **Equal**, **Exact**, and **Percentage** splits stored in integer paise, plus expense history (edit/delete) and live per-member net balance calculations.
