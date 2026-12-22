@@ -3,16 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { fakeApi } from "../test/fakeApi";
 import { aman, karan, renderApp, riya, startLoggedIn } from "../test/renderApp";
-
-const room214 = { id: 5, name: "Room 214", created_by_id: 2, members: [riya, aman] };
-
-/** Logged in as Aman, looking at Room 214, with any extra routes the test needs. */
-function openRoom214(extraRoutes = {}) {
-  startLoggedIn();
-  const api = fakeApi({ "GET /auth/me": { body: aman }, "GET /groups/5": { body: room214 }, ...extraRoutes });
-  const { user } = renderApp("/groups/5");
-  return { api, user };
-}
+import { openRoom214, room214 } from "../test/room214";
 
 async function memberNames(): Promise<string[]> {
   const heading = await screen.findByRole("heading", { name: /Members/ });
@@ -97,6 +88,7 @@ describe("the group page", () => {
       "POST /auth/login": { body: { access_token: "fresh-token", token_type: "bearer" } },
       "GET /auth/me": { body: aman },
       "GET /groups/5": { body: room214 },
+      "GET /groups/5/expenses": { body: [] },
     });
     const { user } = renderApp("/groups/5"); // a link a friend sent, opened while logged out
 

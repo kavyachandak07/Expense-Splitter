@@ -28,3 +28,37 @@ export interface GroupDetail {
   created_by_id: number;
   members: User[];
 }
+
+export type SplitType = "equal" | "exact" | "percent";
+
+/** One person's part of a saved expense (SplitOut). */
+export interface ExpenseShare {
+  user_id: number;
+  share_paise: number;
+  /** Basis points: 2500 is 25%. Only set when the expense was split by percentage. */
+  percent_bp: number | null;
+}
+
+/** One saved expense (ExpenseOut). People are ids; the group has their names. */
+export interface Expense {
+  id: number;
+  description: string;
+  amount_paise: number;
+  paid_by_id: number;
+  split_type: SplitType;
+  splits: ExpenseShare[];
+  created_by_id: number;
+  created_at: string;
+  updated_at: string;
+}
+
+/** What the expense form sends, for a new expense and for an edited one (ExpenseInput). */
+export interface ExpenseInput {
+  description: string;
+  amount_paise: number;
+  paid_by_id: number;
+  split:
+    | { type: "equal"; user_ids: number[] }
+    | { type: "exact"; shares: { user_id: number; share_paise: number }[] }
+    | { type: "percent"; shares: { user_id: number; percent_bp: number }[] };
+}
