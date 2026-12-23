@@ -16,6 +16,8 @@ Log who paid, split it equally, by exact amounts or by percentage, see live bala
 - Balances: what each member is owed or owes, and who owes whom, worked out live from the expenses
 - Settle-Up plan: the largest debtor pays the largest creditor until everyone is at zero (6 debts between
   4 friends become 2 payments)
+- Balance cache (optional): with Redis, balances are only added up again after something changed, and the app
+  keeps working if Redis is down
 - Settlements: the payer or the receiver records a payment, the balances update, and either can undo it
 - Web app: sign up, log in (you stay logged in after a reload), log out; see your groups, create one,
   and add friends to it by email; add, edit and delete expenses with any of the three splits, and see what
@@ -51,7 +53,8 @@ in the `username` field), or create your own account with `POST /auth/signup`.
 In production, set `ENVIRONMENT=production` and a `JWT_SECRET`; the API refuses to start without it.
 See [`.env.example`](backend/.env.example) for every setting.
 
-To use PostgreSQL instead of a local SQLite file, put its URL in `DATABASE_URL`.
+To use PostgreSQL instead of a local SQLite file, put its URL in `DATABASE_URL`. To keep balances in Redis,
+put its URL in `REDIS_URL`; without it the app works the same.
 
 If you ran the app before migrations were added, delete `backend/hostelsplit.db` once. After that,
 `alembic upgrade head` brings an existing database up to date without losing anything.
@@ -99,6 +102,7 @@ backend/
     splits.py    # split engine: equal, exact and percentage shares
     balances.py  # balance maths: net balances and who owes whom
     settle_up.py # the Settle-Up plan
+    cache.py     # finished balances in Redis (optional)
     seed.py      # demo data for development
     deps.py      # shared dependencies: DB session, logged-in user, group membership check
     routers/     # API endpoints, one file per feature (auth, groups, expenses, settlements, balances)

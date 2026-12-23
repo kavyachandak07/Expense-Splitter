@@ -40,7 +40,7 @@ Status legend: `[x]` done · `[ ]` pending
 - [x] **Day 11 (21 Dec):** Frontend — groups list, create group, add members
 - [x] **Day 12 (22 Dec):** Frontend — group page: expense list + Add Expense form (equal/exact/percent)
 - [x] **Day 13 (22 Dec):** Frontend — balances view + Settle-Up plan + Record Settlement
-- [ ] **Day 14 (23 Dec):** Redis balance cache with invalidation, tests (fakeredis)
+- [x] **Day 14 (23 Dec):** Redis balance cache with invalidation, tests (fakeredis)
 
 ### Week 3 — "Tinker Twist" features
 - [ ] **Day 15 (23 Dec):** UPI deep link (`upi://pay?...`) for each settle-up transfer + QR code

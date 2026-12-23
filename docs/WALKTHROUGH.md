@@ -1581,3 +1581,126 @@ payments. Recording all three made everyone "settled up", and undoing one brough
 5. **The plan says 3 payments but "Who owes whom" lists 6 debts. Which one is right?**
    Both. The debts show who paid for whom. The plan reaches the same net balances with fewer payments, for
    example by letting Karan pay Aman directly.
+
+## Day 14 — A Redis cache for balances
+
+### What was built
+
+The balances of a group are saved in **Redis**, a store that keeps its data in memory. The first visit works
+them out from the database and saves the result. Later visits, by anyone in the group, get the saved copy until
+something changes. The reply says which one happened: `X-Cache: miss` or `X-Cache: hit` (look in the browser's
+Network tab).
+
+Redis is optional. Without `REDIS_URL` the app behaves exactly as before.
+
+### Files
+
+| File | What it does |
+|---|---|
+| `app/cache.py` | `BalanceCache` with two methods, `get` and `save`, and the function that connects to Redis. |
+| `app/models.py` | `Group.balance_version`, and `Group.balances_changed()`, which adds one to it. |
+| `migrations/versions/0003_…py` | Adds that column to databases that already exist. |
+| `app/routers/balances.py` | Asks the cache first. The calculation moved into `work_out_balances`. |
+| `app/routers/expenses.py`, `settlements.py`, `groups.py` | Each change calls `group.balances_changed()` before its commit. |
+| `app/config.py` | Reads `REDIS_URL`, and refuses to start with an address of the wrong kind. |
+| `tests/test_cache.py` | Uses `fakeredis`, a pretend Redis inside the test. |
+
+### How it works
+
+Making a cache is easy. The hard part is **invalidation**: never showing the saved copy once it is wrong.
+
+The usual way is to delete the key after every change. That loses this race:
+
+```
+Riya's request                         Aman's request
+reads the expenses (old)
+                                       saves a new expense
+                                       deletes the key
+saves the old balances under the key   ← wrong for everyone, until the key expires
+```
+
+It also goes wrong if Redis fails to answer at the moment of the delete.
+
+So here nothing is deleted. The key has a version number in it:
+
+```
+hostelsplit:development:balances:5:12
+            environment          │  └─ balance_version of the group
+                                 └─ group id
+```
+
+1. Every change adds one to `balance_version`, **in the same transaction** as the change itself. Both are
+   saved, or neither.
+2. A reader loads the group, which includes the version, and asks Redis for that key.
+3. After a change, the version is 13. Key 13 doesn't exist yet, so the reader works the balances out again.
+4. In the race above, Riya's request saves under version 12. Nobody asks for 12 any more, so it does no harm.
+5. Old keys disappear by themselves after an hour (`ex=KEEP_SECONDS`).
+
+The version costs no extra query to read. Every request already loads the group to check the membership.
+
+### Why it was designed this way
+
+**`Group.balance_version + 1`, not `self.balance_version + 1`.** With the class name, SQLAlchemy sends
+`SET balance_version = balance_version + 1` and the database does the adding. With `self`, Python would add to
+the number it read earlier, and two changes at the same moment could both write 13.
+
+**The membership check still comes first.** `read_balances` receives a `MemberGroup`, so outsiders get their 404
+before the cache is touched. A cache in front of the check would leak balances.
+
+**Redis may fail; the page may not.** Both methods catch `RedisError`, write a line in the log and carry on
+without the cache. The time limits are one second, because a cache that makes you wait is worse than none.
+
+**The saved text is checked when it is read.** A later version of the app may change `BalancesOut`. An entry in
+the old shape then fails `model_validate_json` and counts as a miss.
+
+### Does it help?
+
+Measured on one machine, with PostgreSQL and Redis both local (median of 200 requests):
+
+| Expenses in the group | From the database | From the cache |
+|---|---|---|
+| about 200 | 10.2 ms | 6.8 ms |
+| about 5200 | 17.5 ms | 7.3 ms |
+
+For a hostel room the difference is small, and it would be dishonest to call it more. The gain grows with the
+number of expenses, because the database has to add them all up while the cached answer stays the same size.
+On the internet it also depends on how far the server is from Redis and from the database. We have not
+measured that yet.
+
+### How the tests build confidence
+
+- Second visit is a hit with the same answer; groups don't mix; outsiders are still refused; entries expire.
+- One test per kind of change (add, edit, delete, pay, undo, new member). While building, each
+  `balances_changed()` line was removed once, and every time a test failed.
+- The race from above, step by step.
+- No Redis, a Redis that refuses connections, an entry in an old shape, two environments in one Redis.
+
+### Known limits
+
+- Whoever adds a new way to change balances must remember to call `balances_changed()`.
+- If Redis is unreachable and doesn't even refuse the connection, a request can wait a few seconds.
+- If you empty a database but not its Redis, ids and versions start again, and old balances could show for up to
+  an hour. Empty both (`FLUSHDB`).
+
+### Try it
+
+```bash
+docker run -p 6379:6379 redis                          # or any other Redis
+REDIS_URL=redis://localhost:6379/0 uvicorn app.main:app
+```
+
+### Interview questions for Day 14
+1. **What does "cache invalidation" mean, and how is it done here?**
+   Making sure nobody gets a saved answer that is no longer true. Each change raises the group's version, and the
+   version is part of the key, so the old entry is simply never asked for again.
+2. **Why not delete the key after each change?**
+   A slow reader can save old balances just after the delete. With versions it saves them under the old key.
+   And the version is in PostgreSQL, so it is right even if Redis was down during the change.
+3. **What happens when Redis is down?**
+   The error is caught and logged, and the balances come from the database. Slower, never wrong.
+4. **Why is the version raised in the same transaction as the expense?**
+   So there is never a moment with the new expense and the old version, or a new version for an expense that
+   was rolled back.
+5. **Why cache the balances and not the list of expenses?**
+   Balances need every expense and payment of the group added up, but the result is a few lines. The list would
+   be as big in Redis as in the database, so there is less to gain.
