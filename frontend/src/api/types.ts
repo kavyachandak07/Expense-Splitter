@@ -7,6 +7,8 @@ export interface User {
   id: number;
   name: string;
   email: string;
+  /** Where UPI payments to this person go, like riya@okaxis. null until they add it. */
+  upi_id: string | null;
 }
 
 export interface Token {

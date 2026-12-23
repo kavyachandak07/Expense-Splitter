@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 
 import { fetchMe, login as loginRequest, signup as signupRequest } from "../api/auth";
 import { ApiError, setUnauthorizedHandler } from "../api/client";
+import type { User } from "../api/types";
 import { AuthContext, type AuthContextValue, type AuthState } from "./authContext";
 import { clearToken, loadToken, saveToken } from "./tokenStorage";
 
@@ -69,9 +70,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const retry = useCallback(() => setState({ status: "checking" }), []);
 
+  const updateUser = useCallback((user: User) => setState({ status: "signed-in", user }), []);
+
   const value = useMemo<AuthContextValue>(
-    () => ({ state, login, signup, logout, retry }),
-    [state, login, signup, logout, retry],
+    () => ({ state, login, signup, logout, retry, updateUser }),
+    [state, login, signup, logout, retry, updateUser],
   );
   return <AuthContext value={value}>{children}</AuthContext>;
 }
