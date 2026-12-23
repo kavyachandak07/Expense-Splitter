@@ -1,0 +1,35 @@
+:root {
+  --bg-canvas: #F4F7FB;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #EFF4FF;
+
+  --blue-primary: #2563EB;
+  --blue-hover: #1D4ED8;
+  --blue-deep: #0F172A;
+  --blue-muted: #64748B;
+
+  --border-light: #E2E8F0;
+
+  --positive: #059669;
+  --negative: #DC2626;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: Inter, system-ui, -apple-system, sans-serif;
+  background: var(--bg-canvas);
+  color: var(--blue-deep);
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+input {
+  font-family: inherit;
+}
