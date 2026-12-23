@@ -1704,3 +1704,100 @@ REDIS_URL=redis://localhost:6379/0 uvicorn app.main:app
 5. **Why cache the balances and not the list of expenses?**
    Balances need every expense and payment of the group added up, but the result is a few lines. The list would
    be as big in Redis as in the database, so there is less to gain.
+
+## Day 15 — Paying by UPI: a link and a QR code
+
+### What was built
+
+- **Your account** (tap your name at the top): save the UPI ID on which friends can pay you.
+- **Pay by UPI** on each payment of the Settle-Up plan that you have to make. It shows a button that opens a UPI
+  app with the person and the exact amount filled in, and a QR code with the same content.
+- **Show UPI code** on payments that you should receive, so that a friend next to you can scan your phone.
+
+HostelSplit never touches the money and never sees a PIN. It only writes the payment form for you.
+
+### Files
+
+| File | What it does |
+|---|---|
+| `backend/app/models.py`, `migrations/versions/0004_…py` | `users.upi_id`, empty until someone fills it in. |
+| `backend/app/schemas.py` | `UpiId`: the rule for what a UPI ID looks like. `UserOut` now includes it. |
+| `backend/app/routers/auth.py` | `PUT /auth/me/upi-id` saves or removes your own. |
+| `frontend/src/upi.ts` | `upiLink`: builds the link. A plain function without React. |
+| `frontend/src/group/UpiPanel.tsx` | The button, the QR code, and what to say when there is no UPI ID. |
+| `frontend/src/pages/AccountPage.tsx` | The form for your UPI ID. |
+
+### The link
+
+```
+upi://pay?pa=riya@okaxis&pn=Riya&am=70.50&cu=INR&tn=HostelSplit%20Room%20214
+```
+
+| Field | Meaning |
+|---|---|
+| `pa` | payee address: the UPI ID that gets the money |
+| `pn` | payee name |
+| `am` | amount in rupees, with two decimals |
+| `cu` | currency, always INR |
+| `tn` | transaction note |
+
+`https://` belongs to the browser; `upi://` belongs to the UPI apps. A phone that has one opens it. This is called
+a **deep link**. A QR code is nothing more than text as a picture, so the code contains exactly this link. The
+`qrcode.react` package draws it, inside the browser: no other website learns who pays whom.
+
+The amount goes from paise to "70.50" with whole-number arithmetic, as everywhere else in the app.
+
+### Why it was designed this way
+
+**Nobody can change the payment by choosing a clever name.** Imagine a group called `Trip&am=9999`. Pasted into
+the link as it is, that would add a second amount. Two things prevent it. Names and notes keep only letters,
+digits and spaces, and are then encoded. And the backend refuses UPI IDs with characters such as `&` or `?`.
+
+**You can only set your own UPI ID.** The endpoint has no user id in it: it changes whoever is logged in. If it
+could change others, someone could redirect a friend's money to themselves.
+
+**Everyone in your groups can see your UPI ID.** That is its purpose, and the form says so.
+
+**The code disappears while the plan is outdated.** After a payment is recorded, the old amount must not be
+paid again (the same reason as for the **Record payment** button on Day 13).
+
+**Recording stays a separate step.** A UPI app doesn't report back to a website. Knowing for certain that a
+payment arrived needs a payment gateway, a business account and fees. So the page asks you to tap **Record
+payment** yourself, and the other person can undo it if it isn't true.
+
+**PUT, not POST.** "My UPI ID is now X" gives the same result however often it is sent.
+
+### How the tests build confidence
+
+- `test_upi_id.py` (20): who can see it, who can change it, 12 kinds of wrong input.
+- `upi.test.ts` (8): the exact link, amounts from one paisa to ₹10 lakh, a name and a group that try to change
+  the amount, Hindi names, emoji.
+- `UpiPanel.test.tsx` (5) and `AccountPage.test.tsx` (3): the page with a fake backend.
+- The whole app was also run in a headless browser at phone size. The QR code was read back from the screenshot
+  with OpenCV, and it was the same text as the link.
+
+**Not tested yet:** a real payment in a real UPI app. No automatic test can do that.
+
+### Known limits
+
+- UPI apps decide for themselves what they accept from a link. Some limit or refuse links that pay a private
+  person. That is why the UPI ID is also shown as text, to copy or type.
+- We can check what a UPI ID looks like, not whether it exists or whose it is. The UPI app shows the real
+  name before you enter your PIN, so the page asks you to check it.
+- On a computer without a UPI app, the button does nothing. Use the QR code there.
+
+### Interview questions for Day 15
+1. **What is a deep link, and what does `upi://pay` do?**
+   A link that opens an app instead of a web page. This one opens a UPI app with the receiver, amount and note
+   filled in. The person still has to check it and enter their PIN.
+2. **How does HostelSplit know that the payment succeeded?**
+   It doesn't. UPI apps don't report back to a website from such a link, so a person records the payment. A
+   payment gateway could confirm it, but needs a business account.
+3. **How could a group name be used for an attack here, and what stops it?**
+   A name with `&am=…` could add its own amount to the link. Names are reduced to letters, digits and spaces
+   and then encoded, and there is a test with exactly this name.
+4. **Why is the endpoint `/auth/me/upi-id` and not `/users/7/upi-id`?**
+   With an id in the address, we would have to check that it is yours, and one forgotten check would let people
+   redirect payments. With "me" there is nothing to forget.
+5. **Why is the QR code made in the browser?**
+   It is only the link as a picture, so no server is needed. An online QR service would see everyone's payments.

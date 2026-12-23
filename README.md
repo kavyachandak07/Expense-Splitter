@@ -19,13 +19,14 @@ Log who paid, split it equally, by exact amounts or by percentage, see live bala
 - Balance cache (optional): with Redis, balances are only added up again after something changed, and the app
   keeps working if Redis is down
 - Settlements: the payer or the receiver records a payment, the balances update, and either can undo it
+- Paying by UPI: save your UPI ID, and friends get a link that opens their UPI app with the amount filled in, or
+  a QR code to scan. HostelSplit moves no money; you record the payment afterwards
 - Web app: sign up, log in (you stay logged in after a reload), log out; see your groups, create one,
   and add friends to it by email; add, edit and delete expenses with any of the three splits, and see what
   each one means for you; see the balances and the Settle-Up plan, record payments and undo them
 
 ## Features (planned)
 
-- UPI payment links for each transfer
 - Snap a canteen bill → AI pre-fills the expense
 - CSV export
 
@@ -115,6 +116,7 @@ frontend/
     components/  # layout, login guard, form building blocks
     group/       # the parts of the group page: balances, settling up, expenses, members, and the forms' rules
     pages/       # one file per screen
+    upi.ts       # builds the UPI payment link
     money.ts     # rupees as text <-> whole paise
     test/        # fake backend and render helpers for the tests
 docs/

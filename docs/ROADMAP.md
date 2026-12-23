@@ -43,7 +43,7 @@ Status legend: `[x]` done · `[ ]` pending
 - [x] **Day 14 (23 Dec):** Redis balance cache with invalidation, tests (fakeredis)
 
 ### Week 3 — "Tinker Twist" features
-- [ ] **Day 15 (23 Dec):** UPI deep link (`upi://pay?...`) for each settle-up transfer + QR code
+- [x] **Day 15 (23 Dec):** UPI deep link (`upi://pay?...`) for each settle-up transfer + QR code
 - [ ] **Day 16 (24 Dec):** AI bill scan — upload a canteen bill photo, Google Gemini (free tier, model with image input) extracts items/total, pre-fills the expense form. Key read from the `GEMINI_API_KEY` environment variable (never committed); the feature is hidden when the key is missing, and tests mock the API
 - [ ] **Day 17 (24 Dec):** CSV export of group ledger; activity feed
 - [ ] **Day 18 (25 Dec):** Mobile UI polish, empty states, error handling, loading states
