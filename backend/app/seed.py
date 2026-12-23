@@ -28,6 +28,8 @@ from app.security import hash_password
 # example.com is reserved for examples, so these can never be a real person's address.
 DEMO_EMAILS = {name: f"{name.lower()}@example.com" for name in ("Aman", "Riya", "Karan", "Neha")}
 DEMO_PASSWORD = "hostel-demo"
+# No bank uses the ending "@example", so a payment to these fails. Neha has none, to show that case.
+DEMO_UPI_IDS = {name: f"{name.lower()}.demo@example" for name in ("Aman", "Riya", "Karan")}
 
 
 def seed(db: Session) -> bool:
@@ -37,7 +39,7 @@ def seed(db: Session) -> bool:
 
     password_hash = hash_password(DEMO_PASSWORD)
     people = [
-        User(name=name, email=email, password_hash=password_hash)
+        User(name=name, email=email, password_hash=password_hash, upi_id=DEMO_UPI_IDS.get(name))
         for name, email in DEMO_EMAILS.items()
     ]
     db.add_all(people)

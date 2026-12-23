@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.deps import CurrentUser, DbSession
 from app.models import User
-from app.schemas import Token, UserCreate, UserOut, normalise_email
+from app.schemas import Token, UpiIdUpdate, UserCreate, UserOut, normalise_email
 from app.security import create_access_token, hash_password, verify_password
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -51,4 +51,12 @@ def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], db: DbSession) 
 
 @router.get("/me", response_model=UserOut)
 def read_me(current_user: CurrentUser) -> User:
+    return current_user
+
+
+@router.put("/me/upi-id", response_model=UserOut)
+def set_my_upi_id(data: UpiIdUpdate, current_user: CurrentUser, db: DbSession) -> User:
+    """Only ever changes the logged-in person, so nobody can redirect somebody else's money."""
+    current_user.upi_id = data.upi_id
+    db.commit()
     return current_user
