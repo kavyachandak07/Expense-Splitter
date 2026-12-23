@@ -1776,7 +1776,10 @@ payment** yourself, and the other person can undo it if it isn't true.
 - The whole app was also run in a headless browser at phone size. The QR code was read back from the screenshot
   with OpenCV, and it was the same text as the link.
 
-**Not tested yet:** a real payment in a real UPI app. No automatic test can do that.
+**Tested by hand (23 Dec):** Vaibhav scanned the QR code of the demo trip with a UPI app on his phone, using a real
+UPI ID. The app showed the right bank-registered name and exactly ₹1,142.50. No payment was made.
+
+**Not tested yet:** a completed payment, the **Open UPI app** button on a phone, and other UPI apps.
 
 ### Known limits
 
