@@ -6,7 +6,10 @@ import {
   addGroupMember,
   removeGroupMember,
 } from '../services/groupService'
-import { getExpenses } from '../services/expenseService'
+import {
+  getExpenses,
+  createExpense,
+} from '../services/expenseService'
 
 function GroupDetails() {
   const { groupId } = useParams()
@@ -23,6 +26,13 @@ function GroupDetails() {
   const [expenses, setExpenses] = useState([])
   const [expensesLoading, setExpensesLoading] = useState(true)
   const [expensesError, setExpensesError] = useState('')
+  const [showExpenseForm, setShowExpenseForm] = useState(false)
+  const [expenseDescription, setExpenseDescription] = useState('')
+  const [expenseAmount, setExpenseAmount] = useState('')
+  const expenseSplitType = 'equal'
+  const [expensePayers, setExpensePayers] = useState([])
+  const [expenseSplits, setExpenseSplits] = useState([])
+  const [creatingExpense, setCreatingExpense] = useState(false)
 
 useEffect(() => {
   const loadGroup = async () => {
@@ -31,6 +41,17 @@ useEffect(() => {
       const response = await getGroupById(groupId)
       setGroup(response.group)
       setMembers(response.members)
+      setExpensePayers([
+        { userId: user.id, amountPaid: '' },
+      ])
+
+      setExpenseSplits(
+        response.members.map((member) => ({
+          userId: member.id,
+          amountOwed: '',
+          percentage: '',
+        }))
+      )
     } catch (err) {
       setError(err.response?.data?.message || 'Unable to fetch group details.')
     } finally {
@@ -39,7 +60,7 @@ useEffect(() => {
   }
 
   loadGroup()
-}, [groupId])
+}, [groupId, user?.id])
 
 useEffect(() => {
   const loadExpenses = async () => {
@@ -103,6 +124,76 @@ useEffect(() => {
     }
   }
 
+  const handleCreateExpense = async (event) => {
+  event.preventDefault()
+
+  try {
+    setCreatingExpense(true)
+    setExpensesError('')
+
+    const amountPattern = /^\d+(\.\d{1,2})?$/
+
+    if (!expenseAmount || !amountPattern.test(expenseAmount)) {
+      setExpensesError('Enter a valid amount with at most two decimal places.')
+      return
+    }
+
+    const totalAmount = Math.round(Number(expenseAmount) * 100)
+
+    if (!Number.isSafeInteger(totalAmount) || totalAmount <= 0) {
+      setExpensesError('Expense amount must be greater than zero.')
+      return
+    }
+
+    const payers = expensePayers.map((payer) => ({
+      userId: Number(payer.userId),
+      amountPaid: Math.round(Number(payer.amountPaid) * 100),
+    }))
+
+    if (
+      payers.some(
+        (payer) =>
+          !Number.isSafeInteger(payer.amountPaid) ||
+          payer.amountPaid <= 0
+      )
+    ) {
+      setExpensesError('Enter a valid amount paid by each payer.')
+      return
+    }
+
+    if (payers.reduce((sum, payer) => sum + payer.amountPaid, 0) !== totalAmount) {
+      setExpensesError('The total paid by all payers must equal the expense amount.')
+      return
+    }
+
+    const splits = expenseSplits.map((split) => ({
+      userId: Number(split.userId),
+    }))
+
+    await createExpense(groupId, {
+      description: expenseDescription.trim(),
+      totalAmount,
+      splitType: expenseSplitType,
+      payers,
+      splits,
+    })
+
+    setExpenseDescription('')
+    setExpenseAmount('')
+    setExpensePayers([{ userId: user.id, amountPaid: '' }])
+
+    const response = await getExpenses(groupId)
+    setExpenses(response.expenses)
+    setShowExpenseForm(false)
+  } catch (err) {
+    setExpensesError(
+      err.response?.data?.message || 'Unable to create expense.'
+    )
+  } finally {
+    setCreatingExpense(false)
+  }
+}
+
   if (loading) {
     return <p>Loading group details...</p>
   }
@@ -134,6 +225,71 @@ useEffect(() => {
       <main className="dashboard-content">
         {error && <p className="error-message">{error}</p>}
         {success && <p className="success-message">{success}</p>}
+
+        <section className="create-group-section">
+          <h2>Add an Expense</h2>
+
+          {!showExpenseForm ? (
+            <button onClick={() => setShowExpenseForm(true)}>
+              Add Expense
+            </button>
+          ) : (
+            <form className="expense-form" onSubmit={handleCreateExpense}>
+              <input
+                type="text"
+                value={expenseDescription}
+                onChange={(event) => setExpenseDescription(event.target.value)}
+                placeholder="Expense description"
+                maxLength={255}
+                required
+              />
+
+              <input
+                type="text"
+                inputMode="decimal"
+                value={expenseAmount}
+                onChange={(event) => setExpenseAmount(event.target.value)}
+                placeholder="Total amount (₹)"
+                required
+              />
+
+              <p>Split equally among all group members.</p>
+
+              <label>
+                Amount paid by you (₹)
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={expensePayers[0]?.amountPaid || ''}
+                    onChange={(event) =>
+                    setExpensePayers([
+                      {
+                        ...expensePayers[0],
+                        amountPaid: event.target.value,
+                      },
+                    ])
+                  }
+                  placeholder="Amount paid"
+                  required
+                />
+              </label>
+
+              <div className="expense-form-actions">
+                <button type="submit" disabled={creatingExpense}>
+                  {creatingExpense ? 'Adding Expense...' : 'Save Expense'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowExpenseForm(false)}
+                  disabled={creatingExpense}
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          )}
+        </section>
 
         <section className="groups-section">
           <h2>Group Information</h2>
