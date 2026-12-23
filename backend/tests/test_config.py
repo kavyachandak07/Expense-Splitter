@@ -1,4 +1,5 @@
 import pytest
+from pydantic import ValidationError
 
 from app.config import Settings
 from app.db import make_engine
@@ -20,3 +21,19 @@ def test_any_postgres_url_uses_the_driver_we_install(given):
 
 def test_sqlite_url_is_left_alone():
     assert Settings(database_url="sqlite:///./x.db").database_url == "sqlite:///./x.db"
+
+
+@pytest.mark.parametrize(
+    "url", ["redis://localhost:6379/0", "rediss://default:pw@x.upstash.io:6379"]
+)
+def test_redis_url_is_accepted(url):
+    assert Settings(redis_url=url).redis_url == url
+
+
+def test_empty_redis_url_means_no_redis():
+    assert Settings(redis_url="").redis_url is None
+
+
+def test_the_wrong_upstash_address_is_refused_at_startup():
+    with pytest.raises(ValidationError, match="rediss://"):
+        Settings(redis_url="https://x.upstash.io")

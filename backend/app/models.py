@@ -50,6 +50,8 @@ class Group(Base):
     name: Mapped[str] = mapped_column(String(100))
     created_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # Goes up by one with every change to the balances. Part of the cache key (see cache.py).
+    balance_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
     members: Mapped[list["GroupMember"]] = relationship(
         back_populates="group", cascade="all, delete-orphan"
@@ -57,6 +59,15 @@ class Group(Base):
     expenses: Mapped[list["Expense"]] = relationship(
         back_populates="group", cascade="all, delete-orphan"
     )
+
+    def balances_changed(self) -> None:
+        """Call before the commit of anything that changes this group's balances.
+
+        Being in the same transaction, the change and the new version are saved together or not
+        at all. The database does the adding ("SET balance_version = balance_version + 1"), so
+        two changes at the same moment count as two.
+        """
+        self.balance_version = Group.balance_version + 1
 
 
 class GroupMember(Base):

@@ -17,6 +17,9 @@ class Settings(BaseSettings):
     # SQLite for local development; set DATABASE_URL to a PostgreSQL URL in production.
     database_url: str = "sqlite:///./hostelsplit.db"
 
+    # Optional. Balances are kept here for a while so they are not added up on every visit.
+    redis_url: str | None = None
+
     # Comma-separated list of allowed frontend origins for CORS.
     cors_origins: str = "http://localhost:5173"
 
@@ -36,6 +39,16 @@ class Settings(BaseSettings):
         for prefix in ("postgresql://", "postgres://"):
             if url.startswith(prefix):
                 return "postgresql+psycopg://" + url.removeprefix(prefix)
+        return url
+
+    @field_validator("redis_url")
+    @classmethod
+    def _check_redis_url(cls, url: str | None) -> str | None:
+        if not url:
+            return None  # REDIS_URL= with nothing after it means "no Redis"
+        if not url.startswith(("redis://", "rediss://")):
+            # Upstash shows an https:// address too, but that is for a different kind of client.
+            raise ValueError("REDIS_URL must start with redis:// or rediss://")
         return url
 
     @model_validator(mode="after")
