@@ -4,7 +4,7 @@ import secrets
 from functools import lru_cache
 from typing import Self
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -28,6 +28,11 @@ class Settings(BaseSettings):
     jwt_secret: str = Field(default_factory=lambda: secrets.token_hex(32), min_length=32)
     access_token_expire_minutes: int = Field(default=60 * 24, gt=0)
 
+    # Optional. With a key, people can scan a bill instead of typing it in. SecretStr shows up as
+    # ********** when printed, so the key can't end up in a log by accident.
+    gemini_api_key: SecretStr | None = None
+    gemini_model: str = "gemini-3.8-flash"  # Google retires models; then change this, not the code
+
     # bcrypt work factor: each +1 doubles the time needed to hash (and to guess) a password.
     bcrypt_rounds: int = Field(default=12, ge=4, le=16)
 
@@ -50,6 +55,13 @@ class Settings(BaseSettings):
             # Upstash shows an https:// address too, but that is for a different kind of client.
             raise ValueError("REDIS_URL must start with redis:// or rediss://")
         return url
+
+    @field_validator("gemini_api_key", mode="before")
+    @classmethod
+    def _empty_key_means_no_key(cls, key: object) -> object:
+        if isinstance(key, str):
+            return key.strip() or None  # a pasted key often brings a space or a line break along
+        return key
 
     @model_validator(mode="after")
     def _require_jwt_secret_in_production(self) -> Self:

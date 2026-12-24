@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
-from app.routers import auth, balances, expenses, groups, settlements
+from app.routers import auth, balances, bill_scan, expenses, groups, settlements
 
 settings = get_settings()
 app = FastAPI(title=settings.app_name, version="0.1.0")
@@ -27,6 +27,7 @@ app.include_router(groups.router)
 app.include_router(expenses.router)
 app.include_router(settlements.router)
 app.include_router(balances.router)
+app.include_router(bill_scan.router)
 
 
 @app.get("/health", tags=["meta"])
