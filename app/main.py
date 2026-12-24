@@ -4,7 +4,10 @@ import secrets
 import random
 import string
 
-from typing import Optional
+from typing import Dict, List, Literal, Optional
+
+from .settle import net_balances, settle_up
+from .splits import SplitError, compute_shares
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
@@ -324,3 +327,250 @@ def get_group(group_id: int, user=Depends(current_user)):
         **dict(group),
         "members": [dict(member) for member in members],
     }
+
+
+# ----------------------------------------------------------------
+# Expenses
+# ----------------------------------------------------------------
+
+class ExpenseIn(BaseModel):
+    description: str = Field(min_length=1, max_length=100)
+    amount_paise: int = Field(gt=0, le=100_000_000)
+    paid_by: int
+    split_type: Literal["equal", "exact", "percent"]
+    participants: List[int] = []
+    values: Optional[Dict[int, int]] = None
+
+
+def save_expense(conn, group_id, body, expense_id=None):
+    member_ids = {
+        row["user_id"]
+        for row in conn.execute(
+            "SELECT user_id FROM group_members WHERE group_id = ?", (group_id,)
+        )
+    }
+
+    involved = set(body.participants) | set((body.values or {}).keys()) | {body.paid_by}
+    if not involved <= member_ids:
+        raise HTTPException(400, "Everyone in an expense must be a group member")
+
+    try:
+        shares = compute_shares(
+            body.split_type, body.amount_paise, body.participants, body.values
+        )
+    except SplitError as e:
+        raise HTTPException(400, str(e))
+
+    if expense_id is None:
+        cur = conn.execute(
+            """INSERT INTO expenses
+               (group_id, description, amount_paise, paid_by, split_type)
+               VALUES (?, ?, ?, ?, ?)""",
+            (
+                group_id,
+                body.description.strip(),
+                body.amount_paise,
+                body.paid_by,
+                body.split_type,
+            ),
+        )
+        expense_id = cur.lastrowid
+    else:
+        conn.execute(
+            """UPDATE expenses
+               SET description = ?, amount_paise = ?, paid_by = ?, split_type = ?
+               WHERE id = ?""",
+            (
+                body.description.strip(),
+                body.amount_paise,
+                body.paid_by,
+                body.split_type,
+                expense_id,
+            ),
+        )
+        conn.execute("DELETE FROM splits WHERE expense_id = ?", (expense_id,))
+
+    typed = body.values if body.split_type != "equal" else {}
+    conn.executemany(
+        """INSERT INTO splits
+           (expense_id, user_id, share_paise, input_value)
+           VALUES (?, ?, ?, ?)""",
+        [
+            (expense_id, uid, share, typed.get(uid))
+            for uid, share in shares.items()
+        ],
+    )
+    return expense_id
+
+
+def expense_group(conn, expense_id, user_id):
+    row = conn.execute(
+        "SELECT group_id FROM expenses WHERE id = ?", (expense_id,)
+    ).fetchone()
+
+    if not row:
+        raise HTTPException(404, "Expense not found")
+
+    require_member(conn, row["group_id"], user_id)
+    return row["group_id"]
+
+
+@app.post("/api/groups/{group_id}/expenses")
+def add_expense(group_id: int, body: ExpenseIn, user=Depends(current_user)):
+    conn = db.connect()
+    try:
+        require_member(conn, group_id, user["id"])
+        expense_id = save_expense(conn, group_id, body)
+        conn.commit()
+    finally:
+        conn.close()
+
+    return {"id": expense_id}
+
+
+@app.get("/api/groups/{group_id}/expenses")
+def list_expenses(group_id: int, user=Depends(current_user)):
+    conn = db.connect()
+    try:
+        require_member(conn, group_id, user["id"])
+
+        expenses = conn.execute(
+            """SELECT id, description, amount_paise, paid_by, split_type, created_at
+               FROM expenses WHERE group_id = ? ORDER BY id DESC""",
+            (group_id,),
+        ).fetchall()
+
+        splits = conn.execute(
+            """SELECT s.expense_id, s.user_id, s.share_paise
+               FROM splits s JOIN expenses e ON e.id = s.expense_id
+               WHERE e.group_id = ?""",
+            (group_id,),
+        ).fetchall()
+    finally:
+        conn.close()
+
+    shares = {}
+    for split in splits:
+        shares.setdefault(split["expense_id"], {})[split["user_id"]] = (
+            split["share_paise"]
+        )
+
+    return [
+        {**dict(expense), "shares": shares.get(expense["id"], {})}
+        for expense in expenses
+    ]
+
+
+@app.put("/api/expenses/{expense_id}")
+def edit_expense(expense_id: int, body: ExpenseIn, user=Depends(current_user)):
+    conn = db.connect()
+    try:
+        group_id = expense_group(conn, expense_id, user["id"])
+        save_expense(conn, group_id, body, expense_id)
+        conn.commit()
+    finally:
+        conn.close()
+
+    return {"ok": True}
+
+
+@app.delete("/api/expenses/{expense_id}")
+def delete_expense(expense_id: int, user=Depends(current_user)):
+    conn = db.connect()
+    try:
+        expense_group(conn, expense_id, user["id"])
+        conn.execute("DELETE FROM splits WHERE expense_id = ?", (expense_id,))
+        conn.execute("DELETE FROM expenses WHERE id = ?", (expense_id,))
+        conn.commit()
+    finally:
+        conn.close()
+
+    return {"ok": True}
+
+
+# ----------------------------------------------------------------
+# Balances, Settle-Up and recording payments
+# ----------------------------------------------------------------
+
+@app.get("/api/groups/{group_id}/balances")
+def group_balances(group_id: int, user=Depends(current_user)):
+    conn = db.connect()
+    try:
+        require_member(conn, group_id, user["id"])
+
+        members = conn.execute(
+            """SELECT u.id, u.name FROM users u
+               JOIN group_members m ON m.user_id = u.id
+               WHERE m.group_id = ? ORDER BY u.name""",
+            (group_id,),
+        ).fetchall()
+
+        expenses = conn.execute(
+            "SELECT paid_by, amount_paise FROM expenses WHERE group_id = ?",
+            (group_id,),
+        ).fetchall()
+
+        splits = conn.execute(
+            """SELECT s.user_id, s.share_paise
+               FROM splits s JOIN expenses e ON e.id = s.expense_id
+               WHERE e.group_id = ?""",
+            (group_id,),
+        ).fetchall()
+
+        settlements = conn.execute(
+            """SELECT from_user, to_user, amount_paise
+               FROM settlements WHERE group_id = ?""",
+            (group_id,),
+        ).fetchall()
+    finally:
+        conn.close()
+
+    net = net_balances(
+        [member["id"] for member in members],
+        [(expense["paid_by"], expense["amount_paise"]) for expense in expenses],
+        [(split["user_id"], split["share_paise"]) for split in splits],
+        [
+            (payment["from_user"], payment["to_user"], payment["amount_paise"])
+            for payment in settlements
+        ],
+    )
+
+    return {
+        "members": [dict(member) for member in members],
+        "balances": net,
+        "plan": [
+            {"from": frm, "to": to, "amount_paise": paise}
+            for frm, to, paise in settle_up(net)
+        ],
+    }
+
+
+class SettleIn(BaseModel):
+    from_user: int
+    to_user: int
+    amount_paise: int = Field(gt=0)
+
+
+@app.post("/api/groups/{group_id}/settlements")
+def record_settlement(group_id: int, body: SettleIn, user=Depends(current_user)):
+    if body.from_user == body.to_user:
+        raise HTTPException(400, "You cannot pay yourself")
+
+    conn = db.connect()
+    try:
+        require_member(conn, group_id, user["id"])
+        require_member(conn, group_id, body.from_user)
+        require_member(conn, group_id, body.to_user)
+
+        conn.execute(
+            """INSERT INTO settlements
+               (group_id, from_user, to_user, amount_paise)
+               VALUES (?, ?, ?, ?)""",
+            (group_id, body.from_user, body.to_user, body.amount_paise),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    return {"ok": True}
+
