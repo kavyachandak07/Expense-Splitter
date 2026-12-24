@@ -40,12 +40,12 @@ Status legend: `[x]` done · `[ ]` pending
 - [x] **Day 11 (21 Dec):** Frontend — groups list, create group, add members
 - [x] **Day 12 (22 Dec):** Frontend — group page: expense list + Add Expense form (equal/exact/percent)
 - [x] **Day 13 (22 Dec):** Frontend — balances view + Settle-Up plan + Record Settlement
-- [ ] **Day 14 (23 Dec):** Redis balance cache with invalidation, tests (fakeredis)
+- [x] **Day 14 (23 Dec):** Redis balance cache with invalidation, tests (fakeredis)
 
 ### Week 3 — "Tinker Twist" features
-- [ ] **Day 15 (23 Dec):** UPI deep link (`upi://pay?...`) for each settle-up transfer + QR code
-- [ ] **Day 16 (24 Dec):** AI bill scan — upload a canteen bill photo, Google Gemini (free tier, model with image input) extracts items/total, pre-fills the expense form. Key read from the `GEMINI_API_KEY` environment variable (never committed); the feature is hidden when the key is missing, and tests mock the API
-- [ ] **Day 17 (24 Dec):** CSV export of group ledger; activity feed
+- [x] **Day 15 (23 Dec):** UPI deep link (`upi://pay?...`) for each settle-up transfer + QR code
+- [ ] **Day 16 (24 Dec):** AI bill scan — upload a canteen bill photo, Google Gemini (free tier, model with image input) extracts items/total, pre-fills the expense form. Key read from the `GEMINI_API_KEY` environment variable (never committed); the feature is hidden when the key is missing, and tests mock the API. Decision: item-wise. List every item with its price, let the user tick who shared each one, and save the result as an exact split; tax and other charges are shared in proportion, in whole paise. Splitting only the total stays available, and the user always reviews and can correct the scan before saving
+- [ ] **Day 17 (24 Dec):** CSV export of group ledger; activity feed. Decision: one CSV per group with every expense and settlement, plus a column for each member's share. No separate monthly summary
 - [ ] **Day 18 (25 Dec):** Mobile UI polish, empty states, error handling, loading states
 - [ ] **Day 19 (25 Dec):** Security pass — rate limiting on auth, input validation (including null characters in the login email), authorization tests
 

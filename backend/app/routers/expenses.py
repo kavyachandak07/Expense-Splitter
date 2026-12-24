@@ -81,6 +81,7 @@ def add_expense(
         splits=build_splits(db, group, data),
     )
     db.add(expense)
+    group.balances_changed()
     db.commit()
     return expense
 
@@ -120,12 +121,14 @@ def edit_expense(
     expense.splits.clear()
     db.flush()
     expense.splits = new_splits
+    group.balances_changed()
     db.commit()
     return expense
 
 
 @router.delete("/{expense_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_expense(expense: ExpenseToChange, db: DbSession) -> None:
+def delete_expense(expense: ExpenseToChange, group: MemberGroup, db: DbSession) -> None:
     """Remove the expense. Its splits go with it."""
     db.delete(expense)
+    group.balances_changed()
     db.commit()

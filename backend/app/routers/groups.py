@@ -69,6 +69,7 @@ def add_member(data: MemberAdd, group: MemberGroup, db: DbSession) -> GroupDetai
         )
 
     db.add(GroupMember(group_id=group.id, user_id=user.id))
+    group.balances_changed()  # the new person is in the list of balances, with ₹0
     try:
         db.commit()
     except IntegrityError:

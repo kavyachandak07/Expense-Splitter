@@ -21,6 +21,8 @@ export interface AuthContextValue {
   signup: (name: string, email: string, password: string) => Promise<void>;
   logout: () => void;
   retry: () => void;
+  /** Replaces the logged-in user after they changed something about themselves. */
+  updateUser: (user: User) => void;
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null);

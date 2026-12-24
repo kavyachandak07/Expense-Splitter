@@ -1581,3 +1581,226 @@ payments. Recording all three made everyone "settled up", and undoing one brough
 5. **The plan says 3 payments but "Who owes whom" lists 6 debts. Which one is right?**
    Both. The debts show who paid for whom. The plan reaches the same net balances with fewer payments, for
    example by letting Karan pay Aman directly.
+
+## Day 14 — A Redis cache for balances
+
+### What was built
+
+The balances of a group are saved in **Redis**, a store that keeps its data in memory. The first visit works
+them out from the database and saves the result. Later visits, by anyone in the group, get the saved copy until
+something changes. The reply says which one happened: `X-Cache: miss` or `X-Cache: hit` (look in the browser's
+Network tab).
+
+Redis is optional. Without `REDIS_URL` the app behaves exactly as before.
+
+### Files
+
+| File | What it does |
+|---|---|
+| `app/cache.py` | `BalanceCache` with two methods, `get` and `save`, and the function that connects to Redis. |
+| `app/models.py` | `Group.balance_version`, and `Group.balances_changed()`, which adds one to it. |
+| `migrations/versions/0003_…py` | Adds that column to databases that already exist. |
+| `app/routers/balances.py` | Asks the cache first. The calculation moved into `work_out_balances`. |
+| `app/routers/expenses.py`, `settlements.py`, `groups.py` | Each change calls `group.balances_changed()` before its commit. |
+| `app/config.py` | Reads `REDIS_URL`, and refuses to start with an address of the wrong kind. |
+| `tests/test_cache.py` | Uses `fakeredis`, a pretend Redis inside the test. |
+
+### How it works
+
+Making a cache is easy. The hard part is **invalidation**: never showing the saved copy once it is wrong.
+
+The usual way is to delete the key after every change. That loses this race:
+
+```
+Riya's request                         Aman's request
+reads the expenses (old)
+                                       saves a new expense
+                                       deletes the key
+saves the old balances under the key   ← wrong for everyone, until the key expires
+```
+
+It also goes wrong if Redis fails to answer at the moment of the delete.
+
+So here nothing is deleted. The key has a version number in it:
+
+```
+hostelsplit:development:balances:5:12
+            environment          │  └─ balance_version of the group
+                                 └─ group id
+```
+
+1. Every change adds one to `balance_version`, **in the same transaction** as the change itself. Both are
+   saved, or neither.
+2. A reader loads the group, which includes the version, and asks Redis for that key.
+3. After a change, the version is 13. Key 13 doesn't exist yet, so the reader works the balances out again.
+4. In the race above, Riya's request saves under version 12. Nobody asks for 12 any more, so it does no harm.
+5. Old keys disappear by themselves after an hour (`ex=KEEP_SECONDS`).
+
+The version costs no extra query to read. Every request already loads the group to check the membership.
+
+### Why it was designed this way
+
+**`Group.balance_version + 1`, not `self.balance_version + 1`.** With the class name, SQLAlchemy sends
+`SET balance_version = balance_version + 1` and the database does the adding. With `self`, Python would add to
+the number it read earlier, and two changes at the same moment could both write 13.
+
+**The membership check still comes first.** `read_balances` receives a `MemberGroup`, so outsiders get their 404
+before the cache is touched. A cache in front of the check would leak balances.
+
+**Redis may fail; the page may not.** Both methods catch `RedisError`, write a line in the log and carry on
+without the cache. The time limits are one second, because a cache that makes you wait is worse than none.
+
+**The saved text is checked when it is read.** A later version of the app may change `BalancesOut`. An entry in
+the old shape then fails `model_validate_json` and counts as a miss.
+
+### Does it help?
+
+Measured on one machine, with PostgreSQL and Redis both local (median of 200 requests):
+
+| Expenses in the group | From the database | From the cache |
+|---|---|---|
+| about 200 | 10.2 ms | 6.8 ms |
+| about 5200 | 17.5 ms | 7.3 ms |
+
+For a hostel room the difference is small, and it would be dishonest to call it more. The gain grows with the
+number of expenses, because the database has to add them all up while the cached answer stays the same size.
+On the internet it also depends on how far the server is from Redis and from the database. We have not
+measured that yet.
+
+### How the tests build confidence
+
+- Second visit is a hit with the same answer; groups don't mix; outsiders are still refused; entries expire.
+- One test per kind of change (add, edit, delete, pay, undo, new member). While building, each
+  `balances_changed()` line was removed once, and every time a test failed.
+- The race from above, step by step.
+- No Redis, a Redis that refuses connections, an entry in an old shape, two environments in one Redis.
+
+### Known limits
+
+- Whoever adds a new way to change balances must remember to call `balances_changed()`.
+- If Redis is unreachable and doesn't even refuse the connection, a request can wait a few seconds.
+- If you empty a database but not its Redis, ids and versions start again, and old balances could show for up to
+  an hour. Empty both (`FLUSHDB`).
+
+### Try it
+
+```bash
+docker run -p 6379:6379 redis                          # or any other Redis
+REDIS_URL=redis://localhost:6379/0 uvicorn app.main:app
+```
+
+### Interview questions for Day 14
+1. **What does "cache invalidation" mean, and how is it done here?**
+   Making sure nobody gets a saved answer that is no longer true. Each change raises the group's version, and the
+   version is part of the key, so the old entry is simply never asked for again.
+2. **Why not delete the key after each change?**
+   A slow reader can save old balances just after the delete. With versions it saves them under the old key.
+   And the version is in PostgreSQL, so it is right even if Redis was down during the change.
+3. **What happens when Redis is down?**
+   The error is caught and logged, and the balances come from the database. Slower, never wrong.
+4. **Why is the version raised in the same transaction as the expense?**
+   So there is never a moment with the new expense and the old version, or a new version for an expense that
+   was rolled back.
+5. **Why cache the balances and not the list of expenses?**
+   Balances need every expense and payment of the group added up, but the result is a few lines. The list would
+   be as big in Redis as in the database, so there is less to gain.
+
+## Day 15 — Paying by UPI: a link and a QR code
+
+### What was built
+
+- **Your account** (tap your name at the top): save the UPI ID on which friends can pay you.
+- **Pay by UPI** on each payment of the Settle-Up plan that you have to make. It shows a button that opens a UPI
+  app with the person and the exact amount filled in, and a QR code with the same content.
+- **Show UPI code** on payments that you should receive, so that a friend next to you can scan your phone.
+
+HostelSplit never touches the money and never sees a PIN. It only writes the payment form for you.
+
+### Files
+
+| File | What it does |
+|---|---|
+| `backend/app/models.py`, `migrations/versions/0004_…py` | `users.upi_id`, empty until someone fills it in. |
+| `backend/app/schemas.py` | `UpiId`: the rule for what a UPI ID looks like. `UserOut` now includes it. |
+| `backend/app/routers/auth.py` | `PUT /auth/me/upi-id` saves or removes your own. |
+| `frontend/src/upi.ts` | `upiLink`: builds the link. A plain function without React. |
+| `frontend/src/group/UpiPanel.tsx` | The button, the QR code, and what to say when there is no UPI ID. |
+| `frontend/src/pages/AccountPage.tsx` | The form for your UPI ID. |
+
+### The link
+
+```
+upi://pay?pa=riya@okaxis&pn=Riya&am=70.50&cu=INR&tn=HostelSplit%20Room%20214
+```
+
+| Field | Meaning |
+|---|---|
+| `pa` | payee address: the UPI ID that gets the money |
+| `pn` | payee name |
+| `am` | amount in rupees, with two decimals |
+| `cu` | currency, always INR |
+| `tn` | transaction note |
+
+`https://` belongs to the browser; `upi://` belongs to the UPI apps. A phone that has one opens it. This is called
+a **deep link**. A QR code is nothing more than text as a picture, so the code contains exactly this link. The
+`qrcode.react` package draws it, inside the browser: no other website learns who pays whom.
+
+The amount goes from paise to "70.50" with whole-number arithmetic, as everywhere else in the app.
+
+### Why it was designed this way
+
+**Nobody can change the payment by choosing a clever name.** Imagine a group called `Trip&am=9999`. Pasted into
+the link as it is, that would add a second amount. Two things prevent it. Names and notes keep only letters,
+digits and spaces, and are then encoded. And the backend refuses UPI IDs with characters such as `&` or `?`.
+
+**You can only set your own UPI ID.** The endpoint has no user id in it: it changes whoever is logged in. If it
+could change others, someone could redirect a friend's money to themselves.
+
+**Everyone in your groups can see your UPI ID.** That is its purpose, and the form says so.
+
+**The code disappears while the plan is outdated.** After a payment is recorded, the old amount must not be
+paid again (the same reason as for the **Record payment** button on Day 13).
+
+**Recording stays a separate step.** A UPI app doesn't report back to a website. Knowing for certain that a
+payment arrived needs a payment gateway, a business account and fees. So the page asks you to tap **Record
+payment** yourself, and the other person can undo it if it isn't true.
+
+**PUT, not POST.** "My UPI ID is now X" gives the same result however often it is sent.
+
+### How the tests build confidence
+
+- `test_upi_id.py` (20): who can see it, who can change it, 12 kinds of wrong input.
+- `upi.test.ts` (8): the exact link, amounts from one paisa to ₹10 lakh, a name and a group that try to change
+  the amount, Hindi names, emoji.
+- `UpiPanel.test.tsx` (5) and `AccountPage.test.tsx` (3): the page with a fake backend.
+- The whole app was also run in a headless browser at phone size. The QR code was read back from the screenshot
+  with OpenCV, and it was the same text as the link.
+
+**Tested by hand (23 Dec):** Vaibhav scanned the QR code of the demo trip with a UPI app on his phone, using a real
+UPI ID. The app showed the right bank-registered name and exactly ₹1,142.50. No payment was made.
+
+**Not tested yet:** a completed payment, the **Open UPI app** button on a phone, and other UPI apps.
+
+### Known limits
+
+- UPI apps decide for themselves what they accept from a link. Some limit or refuse links that pay a private
+  person. That is why the UPI ID is also shown as text, to copy or type.
+- We can check what a UPI ID looks like, not whether it exists or whose it is. The UPI app shows the real
+  name before you enter your PIN, so the page asks you to check it.
+- On a computer without a UPI app, the button does nothing. Use the QR code there.
+
+### Interview questions for Day 15
+1. **What is a deep link, and what does `upi://pay` do?**
+   A link that opens an app instead of a web page. This one opens a UPI app with the receiver, amount and note
+   filled in. The person still has to check it and enter their PIN.
+2. **How does HostelSplit know that the payment succeeded?**
+   It doesn't. UPI apps don't report back to a website from such a link, so a person records the payment. A
+   payment gateway could confirm it, but needs a business account.
+3. **How could a group name be used for an attack here, and what stops it?**
+   A name with `&am=…` could add its own amount to the link. Names are reduced to letters, digits and spaces
+   and then encoded, and there is a test with exactly this name.
+4. **Why is the endpoint `/auth/me/upi-id` and not `/users/7/upi-id`?**
+   With an id in the address, we would have to check that it is yours, and one forgotten check would let people
+   redirect payments. With "me" there is nothing to forget.
+5. **Why is the QR code made in the browser?**
+   It is only the link as a picture, so no server is needed. An online QR service would see everyone's payments.

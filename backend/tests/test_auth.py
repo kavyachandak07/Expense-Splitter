@@ -22,7 +22,12 @@ def get_me(client, token):
 def test_signup_returns_user_without_any_password_field(client):
     response = signup(client)
     assert response.status_code == 201
-    assert response.json() == {"id": 1, "name": "Aman", "email": "aman@iitr.ac.in"}
+    assert response.json() == {
+        "id": 1,
+        "name": "Aman",
+        "email": "aman@iitr.ac.in",
+        "upi_id": None,
+    }
 
 
 def test_signup_stores_a_hash_not_the_password(client, db):

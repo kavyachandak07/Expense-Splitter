@@ -62,11 +62,32 @@ class UserCreate(BaseModel):
 
 
 class UserOut(BaseModel):
+    """What the person themself and everyone who shares a group with them can see."""
+
     model_config = ConfigDict(from_attributes=True)  # lets FastAPI build this from a User row
 
     id: int
     name: str
     email: str
+    upi_id: str | None
+
+
+# name@bank, like riya.k@okaxis. Only the shape is checked: whether the address exists is something
+# only a bank can say. Characters such as & and ? are not allowed, so a UPI ID can never add
+# extra fields (another amount, for example) to a payment link.
+UpiId = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True,
+        to_lower=True,
+        max_length=100,
+        pattern=r"^[A-Za-z0-9._-]{2,}@[A-Za-z][A-Za-z0-9]+$",
+    ),
+]
+
+
+class UpiIdUpdate(BaseModel):
+    upi_id: UpiId | None  # null removes it
 
 
 class Token(BaseModel):

@@ -16,14 +16,17 @@ Log who paid, split it equally, by exact amounts or by percentage, see live bala
 - Balances: what each member is owed or owes, and who owes whom, worked out live from the expenses
 - Settle-Up plan: the largest debtor pays the largest creditor until everyone is at zero (6 debts between
   4 friends become 2 payments)
+- Balance cache (optional): with Redis, balances are only added up again after something changed, and the app
+  keeps working if Redis is down
 - Settlements: the payer or the receiver records a payment, the balances update, and either can undo it
+- Paying by UPI: save your UPI ID, and friends get a link that opens their UPI app with the amount filled in, or
+  a QR code to scan. HostelSplit moves no money; you record the payment afterwards
 - Web app: sign up, log in (you stay logged in after a reload), log out; see your groups, create one,
   and add friends to it by email; add, edit and delete expenses with any of the three splits, and see what
   each one means for you; see the balances and the Settle-Up plan, record payments and undo them
 
 ## Features (planned)
 
-- UPI payment links for each transfer
 - Snap a canteen bill → AI pre-fills the expense
 - CSV export
 
@@ -51,7 +54,8 @@ in the `username` field), or create your own account with `POST /auth/signup`.
 In production, set `ENVIRONMENT=production` and a `JWT_SECRET`; the API refuses to start without it.
 See [`.env.example`](backend/.env.example) for every setting.
 
-To use PostgreSQL instead of a local SQLite file, put its URL in `DATABASE_URL`.
+To use PostgreSQL instead of a local SQLite file, put its URL in `DATABASE_URL`. To keep balances in Redis,
+put its URL in `REDIS_URL`; without it the app works the same.
 
 If you ran the app before migrations were added, delete `backend/hostelsplit.db` once. After that,
 `alembic upgrade head` brings an existing database up to date without losing anything.
@@ -99,6 +103,7 @@ backend/
     splits.py    # split engine: equal, exact and percentage shares
     balances.py  # balance maths: net balances and who owes whom
     settle_up.py # the Settle-Up plan
+    cache.py     # finished balances in Redis (optional)
     seed.py      # demo data for development
     deps.py      # shared dependencies: DB session, logged-in user, group membership check
     routers/     # API endpoints, one file per feature (auth, groups, expenses, settlements, balances)
@@ -111,6 +116,7 @@ frontend/
     components/  # layout, login guard, form building blocks
     group/       # the parts of the group page: balances, settling up, expenses, members, and the forms' rules
     pages/       # one file per screen
+    upi.ts       # builds the UPI payment link
     money.ts     # rupees as text <-> whole paise
     test/        # fake backend and render helpers for the tests
 docs/
@@ -120,4 +126,5 @@ docs/
 
 ## AI use
 
-Built with Claude, Anthropic's AI assistant, which contributed most of the code.
+I chose this project, set its schedule and directed the work. Claude, Anthropic's AI assistant, contributed
+most of the code under my direction.

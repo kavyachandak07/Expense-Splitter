@@ -15,9 +15,9 @@ export function Layout() {
             HostelSplit
           </Link>
           <div className="flex items-center gap-3 text-sm">
-            <span className="max-w-[10rem] truncate" title={user.email}>
+            <Link to="/account" className="max-w-[10rem] truncate underline-offset-2 hover:underline" title="Your account">
               {user.name}
-            </span>
+            </Link>
             <button onClick={logout} className="rounded-md border border-white/40 px-2 py-1 hover:bg-white/10">
               Log out
             </button>

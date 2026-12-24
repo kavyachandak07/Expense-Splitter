@@ -11,7 +11,7 @@ describe("makeNameOf", () => {
   });
 
   it("adds the email when two people share a name", () => {
-    const otherRiya = { id: 9, name: "Riya", email: "riya2@example.com" };
+    const otherRiya = { ...riya, id: 9, email: "riya2@example.com" };
     const nameOf = makeNameOf([aman, riya, otherRiya], aman.id);
     expect(nameOf(9)).toBe("Riya (riya2@example.com)");
     expect(nameOf(riya.id)).toBe("Riya (riya@example.com)");

@@ -37,6 +37,7 @@ def record_settlement(
         created_by_id=current_user.id,
     )
     db.add(settlement)
+    group.balances_changed()
     db.commit()
     return settlement
 
@@ -63,4 +64,5 @@ def delete_settlement(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Settlement not found")
     require_payer_or_receiver(settlement, current_user)
     db.delete(settlement)
+    group.balances_changed()
     db.commit()
