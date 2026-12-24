@@ -50,8 +50,8 @@ Status legend: `[x]` done · `[ ]` pending
 - [ ] **Day 19 (25 Dec):** Security pass — rate limiting on auth, input validation (including null characters in the login email), authorization tests
 
 ### Week 4 — Deploy, real users, demo
-- [ ] **Day 20 (26 Dec):** Deploy API to Render + DB on Supabase + Redis on Upstash
-- [ ] **Day 21 (26 Dec):** Deploy frontend to Vercel; end-to-end smoke test on live URLs
+- [ ] **Day 20 (26 Dec):** Deploy API to Render + DB on Supabase + Redis on Upstash. Live since 24 Dec: https://hostelsplit-api-nuoe.onrender.com (database works). Still to confirm: Redis and the bill scan on the live server
+- [ ] **Day 21 (26 Dec):** Deploy frontend to Vercel; end-to-end smoke test on live URLs. Live since 24 Dec: https://hostel-split-one.vercel.app. Still to do: the end-to-end test with a real account
 - [ ] **Day 22 (27 Dec):** Real hostel test with 3–4 friends; fix edge cases found
 - [ ] **Day 23 (28 Dec):** Fixes from real usage; performance check
 - [ ] **Day 24 (28 Dec):** README with architecture diagram, screenshots, live link
