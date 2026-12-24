@@ -276,6 +276,12 @@ a:hover {
   font-size: 14px;
 }
 
+.expense-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
 @media (max-width: 600px) {
   .dashboard-header {
     padding: 18px 20px;

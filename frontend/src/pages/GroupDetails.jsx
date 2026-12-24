@@ -9,6 +9,8 @@ import {
 import {
   getExpenses,
   createExpense,
+  updateExpense,
+  deleteExpense,
 } from '../services/expenseService'
 
 function GroupDetails() {
@@ -33,6 +35,9 @@ function GroupDetails() {
   const [expensePayers, setExpensePayers] = useState([])
   const [expenseSplits, setExpenseSplits] = useState([])
   const [creatingExpense, setCreatingExpense] = useState(false)
+  const [editingExpenseId, setEditingExpenseId] = useState(null)
+const [updatingExpense, setUpdatingExpense] = useState(false)
+const [deletingExpenseId, setDeletingExpenseId] = useState(null)
 
 useEffect(() => {
   const loadGroup = async () => {
@@ -128,7 +133,11 @@ useEffect(() => {
   event.preventDefault()
 
   try {
-    setCreatingExpense(true)
+    if (editingExpenseId !== null) {
+      setUpdatingExpense(true)
+    } else {
+      setCreatingExpense(true)
+    }
     setExpensesError('')
 
     const amountPattern = /^\d+(\.\d{1,2})?$/
@@ -170,13 +179,19 @@ useEffect(() => {
       userId: Number(split.userId),
     }))
 
-    await createExpense(groupId, {
+    const expenseData = {
       description: expenseDescription.trim(),
       totalAmount,
       splitType: expenseSplitType,
       payers,
       splits,
-    })
+    }
+
+    if (editingExpenseId !== null) {
+      await updateExpense(groupId, editingExpenseId, expenseData)
+    } else {
+      await createExpense(groupId, expenseData)
+    }
 
     setExpenseDescription('')
     setExpenseAmount('')
@@ -184,6 +199,7 @@ useEffect(() => {
 
     const response = await getExpenses(groupId)
     setExpenses(response.expenses)
+    setEditingExpenseId(null)
     setShowExpenseForm(false)
   } catch (err) {
     setExpensesError(
@@ -191,7 +207,54 @@ useEffect(() => {
     )
   } finally {
     setCreatingExpense(false)
+    setUpdatingExpense(false)
   }
+}
+
+const handleDeleteExpense = async (expenseId) => {
+  if (!window.confirm('Are you sure you want to delete this expense?')) {
+    return
+  }
+
+  try {
+    setDeletingExpenseId(expenseId)
+    setExpensesError('')
+
+    await deleteExpense(groupId, expenseId)
+
+    const response = await getExpenses(groupId)
+    setExpenses(response.expenses)
+  } catch (err) {
+    setExpensesError(
+      err.response?.data?.message || 'Unable to delete expense.'
+    )
+  } finally {
+    setDeletingExpenseId(null)
+  }
+}
+
+const handleEditExpense = (expense) => {
+  setEditingExpenseId(expense.id)
+  setExpenseDescription(expense.description)
+  setExpenseAmount((expense.totalAmount / 100).toFixed(2))
+
+  setExpensePayers(
+    expense.payers.map((payer) => ({
+      userId: payer.userId,
+      amountPaid: (payer.amountPaid / 100).toFixed(2),
+    }))
+  )
+
+  setExpenseSplits(
+    expense.splits.map((split) => ({
+      userId: split.userId,
+      amountOwed: '',
+      percentage: '',
+    }))
+  )
+
+  setExpensesError('')
+  setShowExpenseForm(true)
 }
 
   if (loading) {
@@ -227,7 +290,7 @@ useEffect(() => {
         {success && <p className="success-message">{success}</p>}
 
         <section className="create-group-section">
-          <h2>Add an Expense</h2>
+          <h2>{editingExpenseId !== null ? 'Edit Expense' : 'Add an Expense'}</h2>
 
           {!showExpenseForm ? (
             <button onClick={() => setShowExpenseForm(true)}>
@@ -275,14 +338,21 @@ useEffect(() => {
               </label>
 
               <div className="expense-form-actions">
-                <button type="submit" disabled={creatingExpense}>
-                  {creatingExpense ? 'Adding Expense...' : 'Save Expense'}
+                <button type="submit" disabled={creatingExpense || updatingExpense}>
+                  {updatingExpense
+                    ? 'Saving Changes...'
+                    : editingExpenseId !== null
+                      ? 'Save Changes'
+                      : 'Save Expense'}
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => setShowExpenseForm(false)}
-                  disabled={creatingExpense}
+                  onClick={() => {
+                    setEditingExpenseId(null)
+                    setShowExpenseForm(false)
+                  }}
+                  disabled={creatingExpense || updatingExpense}
                 >
                   Cancel
                 </button>
@@ -374,6 +444,22 @@ useEffect(() => {
                   <p>
                     Participants: {expense.splits.length}
                   </p>
+                  <div className="expense-card-actions">
+                    <button
+                      type="button"
+                      onClick={() => handleEditExpense(expense)}
+                      disabled={deletingExpenseId === expense.id}
+                    >
+                      Edit Expense
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteExpense(expense.id)}
+                      disabled={deletingExpenseId === expense.id}
+                    >
+                      {deletingExpenseId === expense.id ? 'Deleting...' : 'Delete Expense'}
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
