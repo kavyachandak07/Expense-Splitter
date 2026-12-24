@@ -1,0 +1,29 @@
+# Tells Render how to run the API: https://render.com/docs/blueprint-spec
+# "sync: false" means that Render asks for the value. Secrets never belong in this file.
+services:
+  - type: web
+    name: hostelsplit-api
+    runtime: python
+    plan: free
+    region: singapore # the closest one to India
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    # The free plan has no separate step for migrations, so they run before every start. If they
+    # are already done, this changes nothing.
+    startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: ENVIRONMENT
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL # Supabase, "Session pooler"
+        sync: false
+      - key: REDIS_URL # Upstash, starts with rediss://
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: CORS_ORIGINS # the address of the web app, without a slash at the end
+        sync: false

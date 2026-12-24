@@ -91,6 +91,16 @@ Check it the way CI does:
 npm run lint && npm run typecheck && npm test && npm run build
 ```
 
+## Deploy
+
+The API runs on Render ([`render.yaml`](render.yaml)), the web app on Vercel ([`frontend/vercel.json`](frontend/vercel.json)),
+the database on Supabase and the cache on Upstash. All have free plans.
+
+1. **Render:** New → Blueprint → this repository. It asks for `DATABASE_URL` (Supabase: Connect → *Session pooler*),
+   `REDIS_URL` (Upstash, starts with `rediss://`), `GEMINI_API_KEY`, and `CORS_ORIGINS` (the address of the web app).
+2. **Vercel:** import this repository with `frontend` as the root directory, and set `VITE_API_URL` to the address of the
+   API. It is built into the page, so deploy again after changing it.
+
 ## Project structure
 
 ```
