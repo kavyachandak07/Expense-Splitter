@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
+import GroupLedger from './components/GroupLedger'
 
 const SESSION_KEY = 'iitr-expense-splitter-user'
 
@@ -482,6 +483,7 @@ function Dashboard({ user, onSignOut }) {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const [nameError, setNameError] = useState('')
+  const [selectedGroup, setSelectedGroup] = useState(null)
 
   useEffect(() => {
     let cancelled = false
@@ -578,81 +580,96 @@ function Dashboard({ user, onSignOut }) {
         </div>
       </header>
 
-      <main className="mx-auto grid max-w-6xl gap-8 px-5 py-8 sm:px-8 lg:grid-cols-[minmax(280px,340px)_minmax(0,1fr)] lg:items-start">
-        <section className="rounded-3xl border border-line bg-card p-6 lg:sticky lg:top-6">
-          <h1 className="font-display text-3xl font-medium">New group</h1>
-          <p className="mt-2 text-sm leading-relaxed text-ink-soft">
-            Start a ledger for your room, a mess table, a trip, or a club event. You are added as the first member.
-          </p>
-          <form className="mt-5 space-y-3" onSubmit={handleCreate}>
-            <label className="block">
-              <span className="text-sm font-medium">Group name</span>
-              <input
-                value={groupName}
-                onChange={(event) => setGroupName(event.target.value)}
-                placeholder="Cautley wing, Rishikesh trip…"
-                aria-invalid={Boolean(nameError)}
-                className="mt-1.5 w-full rounded-xl border border-line bg-paper px-3.5 py-3 text-base outline-none focus:border-maroon"
-              />
-              {nameError && <span className="mt-1.5 block text-sm text-maroon">{nameError}</span>}
-            </label>
-            <button
-              type="submit"
-              disabled={pending}
-              className="w-full rounded-xl bg-maroon px-4 py-3 text-sm font-semibold text-paper transition hover:bg-maroon-deep disabled:cursor-wait disabled:opacity-70"
-            >
-              {pending ? 'Creating…' : 'Create group'}
-            </button>
-          </form>
-        </section>
-
-        <section>
-          <div className="flex items-end justify-between gap-3">
-            <div>
-              <h2 className="font-display text-3xl font-medium">Your groups</h2>
-              <p className="mt-1 text-sm text-ink-soft">Groups you belong to, newest first.</p>
-            </div>
-          </div>
-
-          {error && (
-            <p role="alert" className="mt-5 rounded-2xl bg-[#f8ece8] px-4 py-3 text-sm text-maroon-deep">
-              {error}
+      {selectedGroup ? (
+        <GroupLedger
+          group={selectedGroup}
+          currentUser={user}
+          onBack={() => setSelectedGroup(null)}
+          friendlyError={friendlyError}
+        />
+      ) : (
+        <main className="mx-auto grid max-w-6xl gap-8 px-5 py-8 sm:px-8 lg:grid-cols-[minmax(280px,340px)_minmax(0,1fr)] lg:items-start">
+          <section className="rounded-3xl border border-line bg-card p-6 lg:sticky lg:top-6">
+            <h1 className="font-display text-3xl font-medium">New group</h1>
+            <p className="mt-2 text-sm leading-relaxed text-ink-soft">
+              Start a ledger for your room, a mess table, a trip, or a club event. You are added as the first member.
             </p>
-          )}
+            <form className="mt-5 space-y-3" onSubmit={handleCreate}>
+              <label className="block">
+                <span className="text-sm font-medium">Group name</span>
+                <input
+                  value={groupName}
+                  onChange={(event) => setGroupName(event.target.value)}
+                  placeholder="Cautley wing, Rishikesh trip…"
+                  aria-invalid={Boolean(nameError)}
+                  className="mt-1.5 w-full rounded-xl border border-line bg-paper px-3.5 py-3 text-base outline-none focus:border-maroon"
+                />
+                {nameError && <span className="mt-1.5 block text-sm text-maroon">{nameError}</span>}
+              </label>
+              <button
+                type="submit"
+                disabled={pending}
+                className="w-full rounded-xl bg-maroon px-4 py-3 text-sm font-semibold text-paper transition hover:bg-maroon-deep disabled:cursor-wait disabled:opacity-70"
+              >
+                {pending ? 'Creating…' : 'Create group'}
+              </button>
+            </form>
+          </section>
 
-          {loading ? (
-            <p className="mt-6 text-sm text-ink-soft">Loading your groups…</p>
-          ) : groups.length === 0 && !error ? (
-            <div className="mt-6 rounded-3xl border border-dashed border-line bg-card px-6 py-10 text-center">
-              <p className="font-display text-2xl">No groups yet</p>
-              <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-ink-soft">
-                Create one for your wing, a weekend trip, or the people you share a mess table with.
-              </p>
+          <section>
+            <div className="flex items-end justify-between gap-3">
+              <div>
+                <h2 className="font-display text-3xl font-medium">Your groups</h2>
+                <p className="mt-1 text-sm text-ink-soft">Groups you belong to, newest first.</p>
+              </div>
             </div>
-          ) : (
-            <ul className="mt-6 space-y-3">
-              {groups.map((group) => {
-                const count = group.group_members?.length ?? 1
-                const yours = group.created_by === user.id
-                return (
-                  <li key={group.id} className="rounded-2xl border border-line bg-card px-5 py-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <h3 className="font-display text-2xl leading-tight">{group.name}</h3>
-                      <span className="shrink-0 rounded-full bg-sand px-2.5 py-1 text-xs font-medium text-ink-soft">
-                        {count} {count === 1 ? 'member' : 'members'}
-                      </span>
-                    </div>
-                    <p className="mt-2 text-sm text-ink-soft">
-                      {yours ? 'You created this' : 'Shared with you'}
-                      {group.created_at ? ` · ${formatDate(group.created_at)}` : ''}
-                    </p>
-                  </li>
-                )
-              })}
-            </ul>
-          )}
-        </section>
-      </main>
+
+            {error && (
+              <p role="alert" className="mt-5 rounded-2xl bg-[#f8ece8] px-4 py-3 text-sm text-maroon-deep">
+                {error}
+              </p>
+            )}
+
+            {loading ? (
+              <p className="mt-6 text-sm text-ink-soft">Loading your groups…</p>
+            ) : groups.length === 0 && !error ? (
+              <div className="mt-6 rounded-3xl border border-dashed border-line bg-card px-6 py-10 text-center">
+                <p className="font-display text-2xl">No groups yet</p>
+                <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-ink-soft">
+                  Create one for your wing, a weekend trip, or the people you share a mess table with.
+                </p>
+              </div>
+            ) : (
+              <ul className="mt-6 space-y-3">
+                {groups.map((group) => {
+                  const count = group.group_members?.length ?? 1
+                  const yours = group.created_by === user.id
+                  return (
+                    <li key={group.id}>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedGroup(group)}
+                        className="w-full rounded-2xl border border-line bg-card px-5 py-4 text-left transition hover:border-maroon"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <h3 className="font-display text-2xl leading-tight">{group.name}</h3>
+                          <span className="shrink-0 rounded-full bg-sand px-2.5 py-1 text-xs font-medium text-ink-soft">
+                            {count} {count === 1 ? 'member' : 'members'}
+                          </span>
+                        </div>
+                        <p className="mt-2 text-sm text-ink-soft">
+                          {yours ? 'You created this' : 'Shared with you'}
+                          {group.created_at ? ` · ${formatDate(group.created_at)}` : ''} · Open ledger →
+                        </p>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </section>
+        </main>
+      )}
     </div>
   )
 }
