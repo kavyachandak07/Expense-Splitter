@@ -30,3 +30,38 @@ I'll deploy the app and test it with 3 or 4 friends on a real canteen or trip bi
 and lastly i will test the app and record it to a 2 minute demo video of the project.
 
 the is my initial 4 weeks working plan.
+
+---
+
+## Local Setup Guide
+
+### 1. Database (Supabase)
+1. Create a free project on [Supabase](https://supabase.com/).
+2. Open the **SQL Editor** and run [`db/schema.sql`](db/schema.sql) to create all tables and the auth sync trigger.
+3. View the schema diagram in [`docs/er-diagram.md`](docs/er-diagram.md).
+
+### 2. Backend (`server/`)
+```bash
+cd server
+npm install
+cp .env.example .env   # Fill in SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY
+npm run dev            # Starts Express on http://localhost:5000
+```
+
+### 3. Frontend (`client/`)
+```bash
+cd client
+npm install
+cp .env.example .env   # Fill in VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY
+npm run dev            # Starts Vite on http://localhost:5173
+```
+
+---
+
+## Progress Tracker
+| Week | Focus | Status |
+| :--- | :--- | :--- |
+| 1 | Web & DB basics, auth, groups | Done (code & docs ready) |
+| 2 | Expense tracking, 3 split types | Not started |
+| 3 | Settle-up algorithm, mobile UI | Not started |
+| 4 | Testing, stretch, deploy, demo | Not started |

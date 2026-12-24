@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import { requireAuth } from './middleware/auth.js';
+import groupsRouter from './routes/groups.js';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -25,6 +26,9 @@ app.get('/me', requireAuth, (req, res) => {
     email: req.user.email,
   });
 });
+
+// Group management routes
+app.use('/groups', requireAuth, groupsRouter);
 
 app.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`);
