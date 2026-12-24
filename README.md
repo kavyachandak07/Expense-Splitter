@@ -21,13 +21,14 @@ Log who paid, split it equally, by exact amounts or by percentage, see live bala
 - Settlements: the payer or the receiver records a payment, the balances update, and either can undo it
 - Paying by UPI: save your UPI ID, and friends get a link that opens their UPI app with the amount filled in, or
   a QR code to scan. HostelSplit moves no money; you record the payment afterwards
+- Bill scan (optional, needs a free Gemini API key): take a photo of a bill, check the items that were read, tick who
+  shared each one, and tax is shared in proportion. Nothing is saved before you have checked it
 - Web app: sign up, log in (you stay logged in after a reload), log out; see your groups, create one,
   and add friends to it by email; add, edit and delete expenses with any of the three splits, and see what
   each one means for you; see the balances and the Settle-Up plan, record payments and undo them
 
 ## Features (planned)
 
-- Snap a canteen bill → AI pre-fills the expense
 - CSV export
 
 ## Tech stack
@@ -56,6 +57,9 @@ See [`.env.example`](backend/.env.example) for every setting.
 
 To use PostgreSQL instead of a local SQLite file, put its URL in `DATABASE_URL`. To keep balances in Redis,
 put its URL in `REDIS_URL`; without it the app works the same.
+
+To switch on the bill scan, put a key from [Google AI Studio](https://aistudio.google.com/apikey) in
+`GEMINI_API_KEY`. On the free tier Google may use the photos to improve its products, and the app tells people so.
 
 If you ran the app before migrations were added, delete `backend/hostelsplit.db` once. After that,
 `alembic upgrade head` brings an existing database up to date without losing anything.
@@ -103,10 +107,11 @@ backend/
     splits.py    # split engine: equal, exact and percentage shares
     balances.py  # balance maths: net balances and who owes whom
     settle_up.py # the Settle-Up plan
+    bill_scan.py # reads a photo of a bill with Google's Gemini (optional)
     cache.py     # finished balances in Redis (optional)
     seed.py      # demo data for development
     deps.py      # shared dependencies: DB session, logged-in user, group membership check
-    routers/     # API endpoints, one file per feature (auth, groups, expenses, settlements, balances)
+    routers/     # API endpoints, one file per feature (auth, groups, expenses, settlements, ...)
   migrations/    # Alembic: how the tables are created and changed, step by step
   tests/         # pytest suite (in-memory SQLite, or PostgreSQL)
 frontend/

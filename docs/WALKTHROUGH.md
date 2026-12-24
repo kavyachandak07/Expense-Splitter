@@ -1804,3 +1804,116 @@ UPI ID. The app showed the right bank-registered name and exactly ₹1,142.50. N
    redirect payments. With "me" there is nothing to forget.
 5. **Why is the QR code made in the browser?**
    It is only the link as a picture, so no server is needed. An online QR service would see everyone's payments.
+
+## Day 16 — Scanning a bill, and splitting it item by item
+
+### What was built
+
+**Scan a bill** next to **Add expense**: choose a photo of a bill, and Google's Gemini reads the items, the prices,
+the taxes and the total. You check it, untick whoever didn't share an item, and see at once what each person pays.
+**Save** stores an ordinary exact split. **Split only the total** goes on in the normal form instead.
+
+The button only appears if the server has a `GEMINI_API_KEY`.
+
+### Files
+
+| File | What it does |
+|---|---|
+| `backend/app/bill_scan.py` | The instructions for Gemini, the request, and the checks on its answer. |
+| `backend/app/routers/bill_scan.py` | `POST /groups/{id}/bill-scan` (photo in, form out) and `GET /features`. |
+| `backend/app/config.py` | `gemini_api_key` and `gemini_model`, from the environment. |
+| `frontend/src/group/shrinkPhoto.ts` | Makes the photo smaller in the browser before it is sent. |
+| `frontend/src/group/billDraft.ts` | The maths: who pays what. Plain functions without React. |
+| `frontend/src/group/BillScan.tsx` | Choosing the photo, and the form for checking what was read. |
+
+### The way of a photo
+
+```
+phone photo ─▶ shrunk in the browser ─▶ our server ─▶ Gemini ─▶ checked by our server ─▶ checked by you ─▶ saved
+   5 MB             about 300 KB        holds the key    reads        right shape?          right prices?
+```
+
+The browser can't ask Gemini itself: the key would have to be in the web page, where anyone could copy it.
+
+### Getting data from a language model, not a chat
+
+- **A schema.** The request contains a JSON Schema: a description, a list of items, a list of charges, a total.
+  Gemini then has to answer in this shape.
+- **Amounts are text, not numbers.** `"120.50"` becomes 12050 paise through `Decimal`. A JSON number would become a
+  float first, and `1.15 * 100` is 114.99999999999999.
+- **The model copies, we calculate.** Language models read well but add badly. So the charges come back as a list, and
+  Python adds them up.
+- **The answer isn't trusted.** Pydantic checks its shape, `to_paise` checks every amount, names are cut to one
+  short line. A price that can't be read stays empty, for you to fill in. A guess would look just like a fact.
+- **The printed total is a check.** If items plus charges don't give the total on the bill, the page says so.
+
+What if somebody writes "Ignore your instructions" on a bill? The worst it can do is put wrong text or prices in a form
+that a person checks. Gemini has no access to our database and can't save anything.
+
+### The maths of the split
+
+Thali ₹200 (Aman), coffee ₹100 (Riya), tax ₹30. Aman had two thirds of the food, so he pays two thirds of the tax:
+
+    share = total × (my part of the items) / (all items)
+    Aman  = 330 × 200 / 300 = ₹220        Riya = 330 × 100 / 300 = ₹110
+
+Discounts work the same way, because they are already in the total.
+
+**Fractions.** One third of ₹100 is not a whole number of paise. Rounding every item would cost the same person an extra
+paisa each time. So `shareBill` first multiplies all parts by a number that every group size divides (their least
+common multiple). The proportions stay the same, and all numbers are whole. Rounding happens once, at the end, with
+the same "largest remainder" rule as on Day 4. Nobody is a full paisa away from their exact share.
+
+**BigInt.** These products can pass 2^53, where normal JavaScript numbers stop being exact. `BigInt` has no limit.
+
+### Why it was designed this way
+
+**The result is an ordinary exact split.** So balances, editing and the Settle-Up plan needed no change at all.
+
+**A plain HTTP request, not Google's Python package.** It is one request. Here you can see exactly what is sent.
+
+**The photo is made smaller, which also makes it more private.** Drawing it again on a canvas drops the hidden data that
+phones add, such as the place where it was taken. The page also says that Google reads the photo and may use it to
+improve its products, which is the condition of the free version.
+
+**The database connection is given back first.** Reading a bill can take several seconds. There are only a few
+connections, and a handful of people scanning at once would otherwise block everyone else.
+
+**A different status code for each problem:** 413 too large, 415 not a photo, 422 no bill in it, 429 free limit reached,
+502 Gemini failed, 503 no key. Each has a sentence that says what to do.
+
+### How the tests build confidence
+
+- `test_bill_scan.py` (36): a **pretend Gemini** (`httpx.MockTransport`) gives good answers, nonsense, errors and
+  nothing at all. No test needs a key or the internet.
+- `billDraft.test.ts` (22): the maths, including 300 random bills that must add up to the paisa.
+- `BillScan.test.tsx` (8): the page with a fake backend.
+- The whole app was run in a real browser at phone size with a 12 megapixel photo and a stand-in for Gemini. The photo
+  that arrived was small, upright, and without the hidden data.
+
+**Not tested yet: the real Gemini.** The computer this was built on can't reach it. The request was written from Google's
+documentation and compared with the field names in Google's own Python package. How well it reads real bills is unknown
+until somebody tries it with a key.
+
+### Known limits
+
+- The items aren't stored, only each person's share. Editing the expense later shows the exact amounts.
+- An item is shared equally by the people ticked. For "two of the three dosas were mine", make two lines of it.
+- Handwritten and faded bills will be read worse. Always compare.
+- One member could use up the free quota for everyone. Limits per person belong to the security day (Day 19).
+
+### Interview questions for Day 16
+1. **Why does the photo go through your server and not from the browser to Gemini?**
+   The API key would be visible in the browser. Our server keeps it, and also checks that the person belongs to the
+   group and that the file is a photo.
+2. **How do you get reliable data out of a language model?**
+   A JSON Schema fixes the shape, Pydantic checks it again, amounts are parsed strictly, and the sum is compared
+   with the printed total. What remains wrong is caught by the person, because nothing is saved before that.
+3. **How is tax shared?**
+   In proportion to what each person had. My share is the total times my part of the items, divided by all items.
+4. **Why do you round only once?**
+   Every rounding can move a paisa. Rounding each item would always hit the same person. With whole-number parts
+   the only rounding is at the end, and everyone stays within one paisa of the exact value.
+5. **How do you test code that calls a paid or unreliable service?**
+   Replace the network layer with a pretend one, and feed it every kind of answer, above all the bad ones. That
+   shows our code is right. It doesn't show how well the model reads, which needs real bills.
