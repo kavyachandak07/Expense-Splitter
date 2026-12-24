@@ -6,7 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.deps import CurrentUser, DbSession, MemberGroup
-from app.models import Group, GroupMember, User
+from app.models import Activity, ActivityKind, Group, GroupMember, User
 from app.schemas import GroupCreate, GroupDetail, GroupSummary, MemberAdd, UserOut
 
 router = APIRouter(prefix="/groups", tags=["groups"])
@@ -35,6 +35,8 @@ def create_group(data: GroupCreate, current_user: CurrentUser, db: DbSession) ->
     # with nobody in it (which no one could ever open) cannot exist.
     group.members.append(GroupMember(user_id=current_user.id))
     db.add(group)
+    db.flush()  # gives the group its id
+    db.add(Activity(group_id=group.id, actor_id=current_user.id, kind=ActivityKind.GROUP_CREATED))
     db.commit()
     return build_group_detail(db, group)
 
@@ -59,7 +61,9 @@ def read_group(group: MemberGroup, db: DbSession) -> GroupDetail:
 
 
 @router.post("/{group_id}/members", response_model=GroupDetail, status_code=status.HTTP_201_CREATED)
-def add_member(data: MemberAdd, group: MemberGroup, db: DbSession) -> GroupDetail:
+def add_member(
+    data: MemberAdd, group: MemberGroup, current_user: CurrentUser, db: DbSession
+) -> GroupDetail:
     """Add someone who already has an account. Any member may do this."""
     user = db.scalar(select(User).where(User.email == data.email))
     if user is None:
@@ -69,6 +73,14 @@ def add_member(data: MemberAdd, group: MemberGroup, db: DbSession) -> GroupDetai
         )
 
     db.add(GroupMember(group_id=group.id, user_id=user.id))
+    db.add(
+        Activity(
+            group_id=group.id,
+            actor_id=current_user.id,
+            kind=ActivityKind.MEMBER_ADDED,
+            person_id=user.id,
+        )
+    )
     group.balances_changed()  # the new person is in the list of balances, with ₹0
     try:
         db.commit()
