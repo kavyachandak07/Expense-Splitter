@@ -26,4 +26,4 @@ services:
       - key: GEMINI_API_KEY
         sync: false
       - key: CORS_ORIGINS # the address of the web app, without a slash at the end
-        sync: false
+        value: https://hostel-split-one.vercel.app
