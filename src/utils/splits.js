@@ -28,18 +28,16 @@ export function toPaise(rupees) {
     }
   
     if (splitType === 'equal') {
-      const base = Math.floor(totalPaise / members.length)
-      let remainder = totalPaise - base * members.length
-      return members.map((member) => {
-        const extra = remainder > 0 ? 1 : 0
-        remainder -= extra
-        return {
+        const n = members.length
+        const base = Math.floor(totalPaise / n)
+        const remainder = totalPaise % n
+      
+        return members.map((member, index) => ({
           user_id: member.id,
-          share_paise: base + extra,
+          share_paise: base + (index < remainder ? 1 : 0),
           percentage: null,
-        }
-      })
-    }
+        }))
+      }
   
     if (splitType === 'exact') {
       const rows = members.map((member) => {
@@ -104,4 +102,55 @@ export function toPaise(rupees) {
       }
     }
     return balances
+  }
+
+  export function applySettlementsToBalances(members, expenseBalancesPaise, settlements = []) {
+    const next = {}
+    for (const m of members) {
+      next[m.id] = expenseBalancesPaise[m.id] ?? 0
+    }
+  
+    for (const s of settlements ?? []) {
+      const amt = Number(s.amount_paise ?? 0)
+      if (!amt) continue
+      next[s.from_user] = (next[s.from_user] ?? 0) + amt
+      next[s.to_user] = (next[s.to_user] ?? 0) - amt
+    }
+  
+    return next
+  }
+  
+  export function computeSettlements(members, balancesPaise) {
+    const debtors = []
+    const creditors = []
+  
+    for (const m of members) {
+      const net = Math.round(balancesPaise[m.id] ?? 0)
+      if (net < 0) debtors.push({ userId: m.id, amount: -net })
+      if (net > 0) creditors.push({ userId: m.id, amount: net })
+    }
+  
+    debtors.sort((a, b) => b.amount - a.amount)
+    creditors.sort((a, b) => b.amount - a.amount)
+  
+    const transfers = []
+    let i = 0
+    let j = 0
+  
+    while (i < debtors.length && j < creditors.length) {
+      const d = debtors[i]
+      const c = creditors[j]
+      const pay = Math.min(d.amount, c.amount)
+  
+      if (pay > 0) {
+        transfers.push({ from: d.userId, to: c.userId, amountPaise: pay })
+      }
+  
+      d.amount -= pay
+      c.amount -= pay
+      if (d.amount === 0) i++
+      if (c.amount === 0) j++
+    }
+  
+    return transfers
   }

@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../supabaseClient'
-import { calculateSplits, computeBalances, formatINR, toPaise } from '../utils/splits'
+import {
+  applySettlementsToBalances,
+  calculateSplits,
+  computeBalances,
+  computeSettlements,
+  formatINR,
+  toPaise,
+} from '../utils/splits'
 
 function formatDate(value) {
   if (!value) return ''
@@ -37,6 +44,10 @@ function normalizeExpenseSplits(expenseRows) {
 export default function GroupLedger({ group, currentUser, onBack, friendlyError }) {
   const [members, setMembers] = useState([])
   const [expenses, setExpenses] = useState([])
+  const [settlements, setSettlements] = useState([])
+  const [recordingKey, setRecordingKey] = useState('')
+  const [confirmModal, setConfirmModal] = useState(null)
+const [confirming, setConfirming] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -114,6 +125,18 @@ export default function GroupLedger({ group, currentUser, onBack, friendlyError 
       }
 
       setExpenses(normalizeExpenseSplits(expenseRows))
+
+      const { data: settlementRows, error: settlementError } = await supabase
+        .from('settlements')
+        .select('id, group_id, from_user, to_user, amount_paise, note, created_at')
+        .eq('group_id', group.id)
+        .order('created_at', { ascending: false })
+
+      if (settlementError) {
+        console.error('settlements load failed:', settlementError)
+        throw settlementError
+      }
+      setSettlements(settlementRows ?? [])
     } catch (loadError) {
       setError(friendlyError(loadError))
     } finally {
@@ -132,11 +155,43 @@ export default function GroupLedger({ group, currentUser, onBack, friendlyError 
     return map
   }, [members])
 
-  const balances = useMemo(() => computeBalances(members, expenses), [members, expenses])
+  const expenseBalances = useMemo(() => computeBalances(members, expenses), [members, expenses])
+  const balances = useMemo(
+    () => applySettlementsToBalances(members, expenseBalances, settlements),
+    [members, expenseBalances, settlements],
+  )
+  const settlementsPlan = useMemo(
+    () => computeSettlements(members, balances),
+    [members, balances],
+  )
+
   const totalCheck = useMemo(
     () => Object.values(balances).reduce((acc, v) => acc + v, 0),
     [balances],
   )
+
+  async function handleRecordSettlement(transfer) {
+    const key = `${transfer.from}->${transfer.to}`
+    setRecordingKey(key)
+    setError('')
+    try {
+      const { error: insertError } = await supabase.from('settlements').insert({
+        group_id: group.id,
+        from_user: transfer.from,
+        to_user: transfer.to,
+        amount_paise: transfer.amountPaise,
+        note: 'Settled in app',
+      })
+      if (insertError) throw insertError
+      await loadLedger()
+    } catch (err) {
+      setError(friendlyError(err))
+    } finally {
+      setRecordingKey('')
+    }
+  }
+
+  
 
   function resetForm() {
     setEditingId(null)
@@ -326,22 +381,54 @@ export default function GroupLedger({ group, currentUser, onBack, friendlyError 
     }
   }
 
-  async function handleDeleteExpense(expense) {
-    if (!window.confirm(`Delete "${expense.description}" (${formatINR(expense.amount_paise)})?`)) {
-      return
-    }
+  function handleDeleteExpense(expense) {
+    setConfirmModal({
+      title: 'Delete expense?',
+      message: `Are you sure you want to delete "${expense.description}" (${formatINR(expense.amount_paise)})? This will update everyone's balances.`,
+      confirmLabel: 'Delete',
+      onConfirm: async () => {
+        const { error: deleteError } = await supabase
+          .from('expenses')
+          .delete()
+          .eq('id', expense.id)
+  
+        if (deleteError) throw deleteError
+        if (editingId === expense.id) resetForm()
+        await loadLedger()
+      },
+    })
+  }
+  
+  function handleDeleteSettlement(settlement) {
+    const fromName = memberById[settlement.from_user]?.name ?? 'Member'
+    const toName = memberById[settlement.to_user]?.name ?? 'Member'
+    setConfirmModal({
+      title: 'Undo settlement?',
+      message: `Remove the recorded payment of ${formatINR(settlement.amount_paise)} from ${fromName} to ${toName}?`,
+      confirmLabel: 'Undo payment',
+      onConfirm: async () => {
+        const { error: delError } = await supabase
+          .from('settlements')
+          .delete()
+          .eq('id', settlement.id)
+        if (delError) throw delError
+        await loadLedger()
+      },
+    })
+  }
+  
+  async function runConfirmedAction() {
+    if (!confirmModal) return
+    setConfirming(true)
     setError('')
     try {
-      const { error: deleteError } = await supabase
-        .from('expenses')
-        .delete()
-        .eq('id', expense.id)
-
-      if (deleteError) throw deleteError
-      if (editingId === expense.id) resetForm()
-      await loadLedger()
+      await confirmModal.onConfirm()
+      setConfirmModal(null)
     } catch (err) {
       setError(friendlyError(err))
+      setConfirmModal(null)
+    } finally {
+      setConfirming(false)
     }
   }
 
@@ -525,7 +612,7 @@ export default function GroupLedger({ group, currentUser, onBack, friendlyError 
             </section>
           </div>
 
-          {/* Right column: Live Balances + Expense History */}
+          {/* Right column: Live Balances + Settle Up + Expense History */}
           <div className="space-y-6">
             <section className="rounded-3xl border border-line bg-card p-6">
               <div className="flex items-center justify-between">
@@ -564,6 +651,79 @@ export default function GroupLedger({ group, currentUser, onBack, friendlyError 
                   )
                 })}
               </ul>
+            </section>
+
+            <section className="rounded-3xl border border-line bg-card p-6">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-display text-2xl font-medium">Settle up</h2>
+                <span className="rounded-full bg-sand px-2.5 py-1 text-[11px] font-semibold text-ink-soft">
+                  {settlementsPlan.length} {settlementsPlan.length === 1 ? 'transfer' : 'transfers'}
+                </span>
+              </div>
+
+              {settlementsPlan.length === 0 ? (
+                <p className="mt-3 text-sm text-ink-soft">Everyone is settled up.</p>
+              ) : (
+                <ul className="mt-4 space-y-2.5">
+                  {settlementsPlan.map((t) => {
+                    const fromName = memberById[t.from]?.name ?? 'Member'
+                    const toName = memberById[t.to]?.name ?? 'Member'
+                    const key = `${t.from}->${t.to}`
+                    return (
+                      <li
+                        key={key}
+                        className="flex flex-col gap-2 rounded-2xl border border-line bg-paper px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                      >
+                        <div className="text-sm">
+                          <span className="font-semibold">{fromName}</span>
+                          <span className="mx-1.5 text-ink-soft">→</span>
+                          <span className="font-semibold">{toName}</span>
+                          <span className="ml-2 font-semibold tabular-nums text-maroon">
+                            {formatINR(t.amountPaise)}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={recordingKey === key}
+                          onClick={() => handleRecordSettlement(t)}
+                          className="w-full rounded-xl bg-maroon px-3.5 py-2 text-xs font-semibold text-paper transition hover:bg-maroon-deep disabled:opacity-60 sm:w-auto"
+                        >
+                          {recordingKey === key ? 'Recording…' : 'Record settlement'}
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+
+              {settlements.length > 0 && (
+                <div className="mt-5 border-t border-dashed border-line pt-4">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-soft">
+                    Recorded settlements
+                  </h3>
+                  <ul className="mt-2.5 space-y-2">
+                    {settlements.map((s) => (
+                      <li
+                        key={s.id}
+                        className="flex items-center justify-between gap-3 text-xs text-ink-soft"
+                      >
+                        <span>
+                          <strong className="text-ink">{memberById[s.from_user]?.name ?? 'Member'}</strong> →{' '}
+                          <strong className="text-ink">{memberById[s.to_user]?.name ?? 'Member'}</strong> ·{' '}
+                          <span className="tabular-nums">{formatINR(s.amount_paise)}</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteSettlement(s)}
+                          className="font-semibold text-maroon hover:underline"
+                        >
+                          Undo
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </section>
 
             <section>
@@ -641,6 +801,41 @@ export default function GroupLedger({ group, currentUser, onBack, friendlyError 
                 </ul>
               )}
             </section>
+          </div>
+        </div>
+      )}
+      {confirmModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-[2px]"
+          onClick={() => !confirming && setConfirmModal(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="w-full max-w-sm rounded-3xl border border-line bg-card p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="font-display text-2xl font-medium text-ink">{confirmModal.title}</h3>
+            <p className="mt-2 text-sm leading-relaxed text-ink-soft">{confirmModal.message}</p>
+
+            <div className="mt-6 flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                disabled={confirming}
+                onClick={() => setConfirmModal(null)}
+                className="rounded-xl border border-line bg-sand px-4 py-2 text-sm font-semibold text-ink transition hover:bg-paper disabled:opacity-60"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={confirming}
+                onClick={runConfirmedAction}
+                className="rounded-xl bg-maroon px-4 py-2 text-sm font-semibold text-paper transition hover:bg-maroon-deep disabled:cursor-wait disabled:opacity-70"
+              >
+                {confirming ? 'Working…' : confirmModal.confirmLabel}
+              </button>
+            </div>
           </div>
         </div>
       )}

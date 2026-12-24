@@ -39,6 +39,11 @@ function clearSession() {
   localStorage.removeItem(SESSION_KEY)
 }
 
+function getGroupIdFromHash() {
+  const match = window.location.hash.match(/^#group=(.+)$/)
+  return match ? decodeURIComponent(match[1]) : null
+}
+
 function needsSetup() {
   const url = import.meta.env.VITE_SUPABASE_URL ?? ''
   const key = import.meta.env.VITE_SUPABASE_ANON_KEY ?? ''
@@ -189,6 +194,7 @@ export default function App() {
   async function handleSignOut() {
     await supabase.auth.signOut()
     clearSession()
+    window.location.hash = ''
     setUser(null)
   }
 
@@ -484,6 +490,19 @@ function Dashboard({ user, onSignOut }) {
   const [error, setError] = useState('')
   const [nameError, setNameError] = useState('')
   const [selectedGroup, setSelectedGroup] = useState(null)
+  const [hashGroupId, setHashGroupId] = useState(getGroupIdFromHash)
+
+  function openGroup(group) {
+    setHashGroupId(String(group.id))
+    setSelectedGroup(group)
+    window.location.hash = `group=${encodeURIComponent(group.id)}`
+  }
+
+  function closeGroup() {
+    setHashGroupId(null)
+    setSelectedGroup(null)
+    window.location.hash = ''
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -506,6 +525,24 @@ function Dashboard({ user, onSignOut }) {
       cancelled = true
     }
   }, [user.id])
+
+  // Restore open group from URL hash on reload and handle browser Back/Forward
+  useEffect(() => {
+    function syncFromHash() {
+      const id = getGroupIdFromHash()
+      setHashGroupId(id)
+      if (!id) {
+        setSelectedGroup(null)
+        return
+      }
+      const found = groups.find((g) => String(g.id) === id)
+      if (found) setSelectedGroup(found)
+    }
+
+    syncFromHash()
+    window.addEventListener('hashchange', syncFromHash)
+    return () => window.removeEventListener('hashchange', syncFromHash)
+  }, [groups])
 
   async function handleCreate(event) {
     event.preventDefault()
@@ -552,7 +589,11 @@ function Dashboard({ user, onSignOut }) {
     <div className="min-h-svh bg-paper">
       <header className="border-b border-line bg-card/80">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
-          <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={closeGroup}
+            className="flex cursor-pointer items-center gap-3 text-left transition hover:opacity-80"
+          >
             <span className="grid h-9 w-9 place-items-center rounded-xl bg-maroon text-sm font-semibold text-paper">
               ₹
             </span>
@@ -560,7 +601,7 @@ function Dashboard({ user, onSignOut }) {
               <p className="text-[11px] font-semibold tracking-[0.18em] text-maroon uppercase">IITR</p>
               <p className="font-display text-lg leading-none">Expense Splitter</p>
             </div>
-          </div>
+          </button>
           <div className="flex items-center gap-3">
             <span className="grid h-10 w-10 place-items-center rounded-full bg-sand text-sm font-semibold text-maroon-deep">
               {initials(user.name)}
@@ -584,9 +625,13 @@ function Dashboard({ user, onSignOut }) {
         <GroupLedger
           group={selectedGroup}
           currentUser={user}
-          onBack={() => setSelectedGroup(null)}
+          onBack={closeGroup}
           friendlyError={friendlyError}
         />
+      ) : hashGroupId && loading ? (
+        <main className="mx-auto max-w-6xl px-5 py-12 sm:px-8">
+          <p className="text-sm text-ink-soft">Loading ledger…</p>
+        </main>
       ) : (
         <main className="mx-auto grid max-w-6xl gap-8 px-5 py-8 sm:px-8 lg:grid-cols-[minmax(280px,340px)_minmax(0,1fr)] lg:items-start">
           <section className="rounded-3xl border border-line bg-card p-6 lg:sticky lg:top-6">
@@ -648,7 +693,7 @@ function Dashboard({ user, onSignOut }) {
                     <li key={group.id}>
                       <button
                         type="button"
-                        onClick={() => setSelectedGroup(group)}
+                        onClick={() => openGroup(group)}
                         className="w-full rounded-2xl border border-line bg-card px-5 py-4 text-left transition hover:border-maroon"
                       >
                         <div className="flex items-start justify-between gap-3">
