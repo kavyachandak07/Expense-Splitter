@@ -24,7 +24,10 @@ async function signup(req, res, next) {
     if (!name) {
       return res.status(400).json({ error: 'Name is required' });
     }
-    if (!EMAIL_REGEX.test(email)) {
+    if (name.length > 100) {
+      return res.status(400).json({ error: 'Name must be 100 characters or fewer' });
+    }
+    if (!EMAIL_REGEX.test(email) || email.length > 255) {
       return res.status(400).json({ error: 'Valid email is required' });
     }
     if (password.length < 6) {
