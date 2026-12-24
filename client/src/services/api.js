@@ -46,3 +46,16 @@ export const groupsApi = {
   addMember: (id, email) =>
     request(`/api/groups/${id}/members`, { method: 'POST', body: { email } }),
 };
+
+export const expensesApi = {
+  list: (groupId) => request(`/api/groups/${groupId}/expenses`),
+  create: (groupId, payload) =>
+    request(`/api/groups/${groupId}/expenses`, { method: 'POST', body: payload }),
+  update: (groupId, expenseId, payload) =>
+    request(`/api/groups/${groupId}/expenses/${expenseId}`, {
+      method: 'PUT',
+      body: payload,
+    }),
+  remove: (groupId, expenseId) =>
+    request(`/api/groups/${groupId}/expenses/${expenseId}`, { method: 'DELETE' }),
+};

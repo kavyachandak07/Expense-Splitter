@@ -67,7 +67,13 @@ export default function App() {
             />
             <Route
               path="/groups/:id"
-              element={user ? <GroupDetailPage /> : <Navigate to="/login" replace />}
+              element={
+                user ? (
+                  <GroupDetailPage currentUser={user} />
+                ) : (
+                  <Navigate to="/login" replace />
+                )
+              }
             />
             <Route
               path="/login"
