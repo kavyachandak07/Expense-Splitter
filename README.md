@@ -1,27 +1,148 @@
-# Expense Splitter 
+# Expense Splitter — Backend
 
-A full-stack web app for splitting shared expenses in IIT-R hostel life—a clean, practical Splitwise made for your room, mess table, trip, or club event. Users can create groups, log expenses with equal, exact amount, or percentage splits, track live balances of who owes whom, and get a Settle-Up plan that minimizes the total number of payments needed.
+Node.js, Express and MySQL backend for an expense-splitting application.
 
+## Features
 
-## Tech Stack
-- **Frontend:** React (JavaScript)
-- **Backend:** Node.js, Express
-- **Database:** MySQL
-- Or any other techstack that you may be comfortable with
+- Create and list users
+- Create groups and manage group members
+- Record expenses with equal, exact or percentage splits
+- Calculate each group member's net balance
+- Generate a greedy debtor-to-creditor settlement plan
+- Record and list settlements
 
-## 4-Week Roadmap (Learn + Build)
-- **Week 1 — Web & Database Basics:** Learn the stack, design the 4 core tables (`users`, `groups`, `expenses`, `splits`), and build basic login/signup + creating a group saved to the database.
-- **Week 2 — Expense Tracking (Core MVP):** Build the "Add Expense" form supporting Equal, Exact, and Percentage splits (storing amounts in integer paise to avoid rounding errors), plus group expense history and edit/delete.
-- **Week 3 — Settle-Up Plan & UI:** Implement the Settle-Up logic that reduces group debts into the fewest possible transfers, add a "Record Settlement" button, and build a clean, mobile-friendly UI.
-- **Week 4 — Testing, Stretch & Demo:** Test with 3–4 friends on real hostel/trip bills, fix edge cases, deploy live, and record a 2-minute demo video. *(Optional stretch: UPI payment links or CSV export.)*
+## Requirements
 
-## How to Get Started & Contribute
-1. **Fork** this repository to your own GitHub account.
-2. Open an **initial Pull Request (PR) against `main`** containing just a `README.md` (with your brief plan/proposed approach—it doesn't need to be final yet).
-3. Once your initial PR is submitted, a separate branch named after your **GitHub username** will be created in this repository, and your PR will be redirected to that branch.
-4. For all subsequent work, submit PRs targeting **your own branch** (not `main`) with small, clear commits.
+- Node.js
+- MySQL Server
+- A MySQL database named `expense_splitter` with the tables described below
 
-## Deliverables
-- Deployed web app with user accounts, groups, and equal/exact/percentage splits
-- Working Settle-Up flow that minimizes payments and records settlements
-- Clean GitHub repository with `README.md`, short project notes (tools used, what broke, what you learned), and a 2-minute demo video
+## Setup
+
+1. Open a terminal in this `backend` folder.
+2. Install dependencies:
+
+   ```bash
+   npm install
+   ```
+
+3. Create a `.env` file in this folder. Use `.env.example` as a template and enter your own MySQL password:
+
+   ```env
+   PORT=5000
+   DB_HOST=localhost
+   DB_USER=root
+   DB_PASSWORD=your_mysql_password
+   DB_NAME=expense_splitter
+   ```
+
+4. Start the server:
+
+   ```bash
+   node server.js
+   ```
+
+   For development with automatic restarts:
+
+   ```bash
+   npm run dev
+   ```
+
+5. Test `http://localhost:5000/api/health`.
+
+## Database tables
+
+This backend expects these tables:
+
+- `Users`
+- `Expense_Groups`
+- `Group_Members`
+- `Expenses`
+- `Expense_Splits`
+- `Settlements`
+
+The table names and columns should match the schema created for this project.
+
+## API endpoints
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/api/health` | Check backend and database |
+| POST | `/api/users` | Create a user |
+| GET | `/api/users` | List users |
+| GET | `/api/users/:id` | Get one user |
+| POST | `/api/groups` | Create group (creator is added as a member) |
+| GET | `/api/groups` | List groups |
+| GET | `/api/groups?user_id=1` | List groups for a user |
+| GET | `/api/groups/:id` | Get group and members |
+| POST | `/api/groups/:id/members` | Add a member |
+| GET | `/api/groups/:id/members` | List group members |
+| POST | `/api/expenses` | Create an expense |
+| GET | `/api/expenses` | List expenses; optional `group_id` |
+| GET | `/api/expenses/:id` | Get one expense |
+| GET | `/api/settlements/groups/:groupId/balances` | Get balances |
+| GET | `/api/settlements/groups/:groupId/plan` | Generate settlement plan |
+| POST | `/api/settlements` | Record settlement |
+| GET | `/api/settlements` | List settlements; optional `group_id` |
+
+## Expense split request format
+
+Equal split:
+
+```json
+{
+  "group_id": 1,
+  "paid_by": 1,
+  "description": "Dinner",
+  "amount": 900,
+  "split_type": "equal"
+}
+```
+
+Exact split:
+
+```json
+{
+  "group_id": 1,
+  "paid_by": 1,
+  "description": "Dinner",
+  "amount": 900,
+  "split_type": "exact",
+  "splits": [
+    { "user_id": 1, "value": 300 },
+    { "user_id": 2, "value": 400 },
+    { "user_id": 3, "value": 200 }
+  ]
+}
+```
+
+Percentage split:
+
+```json
+{
+  "group_id": 1,
+  "paid_by": 1,
+  "description": "Dinner",
+  "amount": 900,
+  "split_type": "percentage",
+  "splits": [
+    { "user_id": 1, "value": 50 },
+    { "user_id": 2, "value": 30 },
+    { "user_id": 3, "value": 20 }
+  ]
+}
+```
+
+## Balance convention
+
+- Positive balance: the member should receive money.
+- Negative balance: the member owes money.
+- Net balance is calculated from expenses paid, expense shares, settlements sent and settlements received.
+
+The settlement-plan endpoint uses a greedy debtor-creditor matching algorithm. It produces a valid settlement plan, but it is not guaranteed to achieve the global mathematical minimum number of payments for every possible balance configuration.
+
+## Important
+
+- Keep your real `.env` file private; it is excluded by `.gitignore`.
+- Do not upload `node_modules` or `.env` to GitHub.
+- The backend validates that expense payers and split participants belong to the selected group.
