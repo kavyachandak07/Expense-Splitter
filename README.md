@@ -1,27 +1,25 @@
-# Expense Splitter 
+# Expense Splitter
 
-A full-stack web app for splitting shared expenses in IIT-R hostel life—a clean, practical Splitwise made for your room, mess table, trip, or club event. Users can create groups, log expenses with equal, exact amount, or percentage splits, track live balances of who owes whom, and get a Settle-Up plan that minimizes the total number of payments needed.
-
+A full-stack web application for managing and splitting shared expenses among friends, roommates and groups. Users can create groups, add expenses, split bills using equal, exact or percentage methods, track balances and settle outstanding payments.
 
 ## Tech Stack
+
 - **Frontend:** React (JavaScript)
 - **Backend:** Node.js, Express
 - **Database:** MySQL
-- Or any other techstack that you may be comfortable with
 
-## 4-Week Roadmap (Learn + Build)
-- **Week 1 — Web & Database Basics:** Learn the stack, design the 4 core tables (`users`, `groups`, `expenses`, `splits`), and build basic login/signup + creating a group saved to the database.
-- **Week 2 — Expense Tracking (Core MVP):** Build the "Add Expense" form supporting Equal, Exact, and Percentage splits (storing amounts in integer paise to avoid rounding errors), plus group expense history and edit/delete.
-- **Week 3 — Settle-Up Plan & UI:** Implement the Settle-Up logic that reduces group debts into the fewest possible transfers, add a "Record Settlement" button, and build a clean, mobile-friendly UI.
-- **Week 4 — Testing, Stretch & Demo:** Test with 3–4 friends on real hostel/trip bills, fix edge cases, deploy live, and record a 2-minute demo video. *(Optional stretch: UPI payment links or CSV export.)*
+## Proposed 10-Day Plan
 
-## How to Get Started & Contribute
-1. **Fork** this repository to your own GitHub account.
-2. Open an **initial Pull Request (PR) against `main`** containing just a `README.md` (with your brief plan/proposed approach—it doesn't need to be final yet).
-3. Once your initial PR is submitted, a separate branch named after your **GitHub username** will be created in this repository, and your PR will be redirected to that branch.
-4. For all subsequent work, submit PRs targeting **your own branch** (not `main`) with small, clear commits.
+- **Days 1–2:** Learn the basics of the technologies, set up the development environment and design the database.
+- **Days 3–4:** Build the basic frontend and backend, including user login/signup and group creation.
+- **Days 5–6:** Implement expense addition and equal, exact and percentage splitting methods.
+- **Days 7–8:** Implement balance tracking, Settle-Up functionality and improve the user interface.
+- **Days 9–10:** Test the application, fix errors, complete documentation and prepare the project demo.
 
-## Deliverables
-- Deployed web app with user accounts, groups, and equal/exact/percentage splits
-- Working Settle-Up flow that minimizes payments and records settlements
-- Clean GitHub repository with `README.md`, short project notes (tools used, what broke, what you learned), and a 2-minute demo video
+## Expected Deliverables
+
+- Working Expense Splitter web application.
+- Group creation and expense management.
+- Equal, exact and percentage expense splitting.
+- Balance tracking and Settle-Up functionality.
+- GitHub repository with project documentation and a demo video.
