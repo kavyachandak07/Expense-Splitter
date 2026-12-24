@@ -198,6 +198,40 @@ a:hover {
   border-radius: 6px;
 }
 
+/* Expense Form */
+
+.create-group-section .expense-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 600px;
+}
+
+.create-group-section .expense-form > input {
+  width: 100%;
+}
+
+.create-group-section .expense-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.create-group-section .expense-form label input {
+  width: 100%;
+}
+
+.create-group-section .expense-form button {
+  align-self: flex-start;
+}
+
+.create-group-section .expense-form-actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
 .create-group-section button,
 .group-card button {
   background: #4f46e5;
