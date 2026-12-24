@@ -44,7 +44,22 @@ export interface RequestOptions {
   withToken?: boolean;
 }
 
+/** Sends a request and gives back the JSON in the reply. */
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const response = await send(path, options);
+  if (response.status === 204) {
+    return undefined as T; // "No Content": a delete that worked
+  }
+  return (await response.json()) as T;
+}
+
+/** Fetches a file. A plain link can't do this, because a link doesn't send the login token. */
+export async function apiFile(path: string): Promise<Blob> {
+  return (await send(path, {})).blob();
+}
+
+/** The part both share: token, body and errors. Whatever comes back from here was a success. */
+async function send(path: string, options: RequestOptions): Promise<Response> {
   const { method = "GET", json, form, upload, withToken = true } = options;
   const headers = new Headers({ Accept: "application/json" });
   let body: BodyInit | undefined;
@@ -78,10 +93,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   if (!response.ok) {
     throw new ApiError(response.status, await readErrorMessage(response));
   }
-  if (response.status === 204) {
-    return undefined as T; // "No Content": a delete that worked
-  }
-  return (await response.json()) as T;
+  return response;
 }
 
 /** One problem in a 422 reply, e.g. {loc: ["body", "password"], msg: "String should ..."}. */

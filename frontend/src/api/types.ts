@@ -105,3 +105,29 @@ export interface ScannedBill {
   /** As printed on the bill. */
   total_paise: number | null;
 }
+
+export type ActivityKind =
+  | "group_created"
+  | "member_added"
+  | "expense_added"
+  | "expense_edited"
+  | "expense_deleted"
+  | "payment_recorded"
+  | "payment_undone";
+
+/** One line of a group's history (ActivityOut). Which fields are filled in depends on the kind. */
+export interface Activity {
+  id: number;
+  kind: ActivityKind;
+  /** Who did it. */
+  actor_id: number;
+  /** Of the expense, as it was then. */
+  description: string | null;
+  amount_paise: number | null;
+  /** Before an edit. */
+  old_amount_paise: number | null;
+  payer_id: number | null;
+  /** Who was paid, or who was added. */
+  person_id: number | null;
+  created_at: string;
+}

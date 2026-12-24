@@ -1,7 +1,7 @@
 /** Groups: one function per endpoint in backend/app/routers/groups.py. */
 
-import { apiRequest } from "./client";
-import type { GroupDetail, GroupSummary } from "./types";
+import { apiFile, apiRequest } from "./client";
+import type { Activity, GroupDetail, GroupSummary } from "./types";
 
 export function listGroups(): Promise<GroupSummary[]> {
   return apiRequest<GroupSummary[]>("/groups");
@@ -18,4 +18,14 @@ export function getGroup(groupId: number): Promise<GroupDetail> {
 /** Adds someone who already has an account. Returns the group with its new member list. */
 export function addMember(groupId: number, email: string): Promise<GroupDetail> {
   return apiRequest<GroupDetail>(`/groups/${groupId}/members`, { method: "POST", json: { email } });
+}
+
+/** Newest first. */
+export function listActivity(groupId: number, limit: number): Promise<Activity[]> {
+  return apiRequest<Activity[]>(`/groups/${groupId}/activity?limit=${limit}`);
+}
+
+/** Every expense and payment as a table for a spreadsheet. */
+export function downloadLedger(groupId: number): Promise<Blob> {
+  return apiFile(`/groups/${groupId}/export.csv`);
 }

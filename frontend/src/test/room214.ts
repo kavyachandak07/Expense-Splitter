@@ -19,6 +19,7 @@ export const room214Routes = {
   "GET /groups/5/expenses": { body: [] },
   "GET /groups/5/balances": { body: allSettled },
   "GET /groups/5/settlements": { body: [] },
+  "GET /groups/5/activity": { body: [] },
   "GET /features": { body: { bill_scan: false } },
 };
 
