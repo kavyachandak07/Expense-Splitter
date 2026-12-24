@@ -25,3 +25,69 @@ A full-stack web app for splitting shared expenses in IIT-R hostel life—a clea
 - Deployed web app with user accounts, groups, and equal/exact/percentage splits
 - Working Settle-Up flow that minimizes payments and records settlements
 - Clean GitHub repository with `README.md`, short project notes (tools used, what broke, what you learned), and a 2-minute demo video
+
+## Proposed Implementation Plan
+
+### 1. Project Approach
+
+I plan to build a full-stack expense-sharing application designed to simplify splitting expenses among friends, hostel roommates, and groups.
+
+Users will be able to create groups, record shared expenses, choose different splitting methods, track individual balances, and settle outstanding debts through an optimised payment plan.
+
+The application will focus on accurate financial calculations, a simple user interface, and reliable expense management.
+
+### 2. Proposed Tech Stack
+
+- **Frontend:** React (JavaScript) for building a responsive and interactive user interface.
+- **Backend:** Node.js and Express.js for REST API development and application logic.
+- **Database:** MySQL for storing user accounts, groups, expenses, splits, and settlements.
+- **Authentication:** JWT for user authentication and bcrypt for password hashing.
+- **Styling:** CSS for a clean and mobile-friendly interface.
+
+### 3. Planned Database Design
+
+The application will use a relational database with the following main tables:
+
+- **Users:** Stores user information and authentication details.
+- **Groups:** Stores group names and creator information.
+- **Group Members:** Maintains the relationship between users and groups.
+- **Expenses:** Stores expense details, amount, payer, and group information.
+- **Splits:** Stores each member's share of an expense.
+- **Settlements:** Records payments made between group members to clear outstanding balances.
+
+All monetary values will be stored as integer paise to avoid floating-point rounding errors.
+
+### 4. Planned Implementation
+
+**Phase 1 — Backend and Database Setup**
+- Set up the Node.js and Express.js backend.
+- Configure the MySQL database.
+- Design and implement the required database tables.
+- Implement user registration and login with secure password handling.
+- Develop group creation and member management functionality.
+
+**Phase 2 — Expense Management**
+- Build an interface to add shared expenses.
+- Implement Equal, Exact Amount, and Percentage-based splitting.
+- Store individual expense shares in the database.
+- Implement expense history with edit and delete functionality.
+- Validate expense amounts and split calculations.
+
+**Phase 3 — Balance Calculation and Settle-Up**
+- Calculate individual net balances based on expenses and recorded settlements.
+- Identify members who owe money and members who are owed money.
+- Implement a greedy debt-simplification algorithm to minimise the number of transactions required to settle group balances.
+- Add functionality to record settlements and update balances accordingly.
+
+**Phase 4 — Frontend Integration and Testing**
+- Build a responsive React interface.
+- Create dashboard, group details, expense history, and settle-up views.
+- Connect frontend components to backend APIs.
+- Test expense calculations, balance updates, and settlement scenarios.
+- Improve usability and handle edge cases.
+
+### 5. Expected Outcome
+
+A functional full-stack expense-sharing application where users can create groups, manage shared expenses, split bills using three different methods, track balances, and settle outstanding debts with a minimum number of transactions.
+
+The implementation will prioritise accurate financial calculations, organised backend architecture, a responsive interface, and a smooth user experience.
