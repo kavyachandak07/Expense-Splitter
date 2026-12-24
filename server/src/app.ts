@@ -1,6 +1,8 @@
 import express from "express";
 import healthRoutes from "./routes/health.routes.js";
 import authRoutes from "./routes/auth.routes.js";
+import groupRoutes from "./routes/group.routes.js";
+import expenseRoutes from "./routes/expense.routes.js";
 
 const app = express();
 
@@ -9,6 +11,8 @@ app.use(express.json());
 
 // API routes
 app.use("/api/v1", healthRoutes);
+app.use("/api/v1/groups", groupRoutes);
+app.use("/api/v1/groups", expenseRoutes);
 app.use("/api/v1/auth", authRoutes);
 
 // Root endpoint

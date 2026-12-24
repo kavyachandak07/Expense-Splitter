@@ -1,8 +1,10 @@
 # Expense Splitter — IITR Hostel Edition
 
-A full-stack expense-sharing application designed for IIT Roorkee hostel life. It aims to simplify shared expenses among roommates, mess groups, friends on trips, and club members.
+A full-stack expense-sharing application designed for IIT Roorkee hostel life. It helps roommates, friends, mess groups, and club members manage shared expenses without manually calculating who owes whom.
 
-Users will be able to create groups, record expenses, split bills using equal, exact-amount, or percentage-based splits, track outstanding balances, and generate an optimized Settle-Up plan that minimizes the number of transactions.
+Users can create groups, record expenses, split bills using equal, exact-amount, or percentage-based splits, track balances, and generate settlement suggestions using a greedy debt-simplification algorithm.
+
+All monetary calculations use integer paise to avoid floating-point precision errors.
 
 ## Technology Stack
 
@@ -16,7 +18,8 @@ Users will be able to create groups, record expenses, split bills using equal, e
 | Authentication | Argon2id, JWT, email verification | Implemented |
 | Input Validation | Zod | Implemented |
 | Email Service | Nodemailer (SMTP) | Implemented; SMTP configuration required |
-| Testing | Automated test suite | Planned |
+| Unit Testing | Vitest | Implemented |
+| API Integration Testing | Supertest | Planned |
 | Version Control | Git, GitHub | In use |
 
 ## Architecture
@@ -24,27 +27,52 @@ Users will be able to create groups, record expenses, split bills using equal, e
 The application follows a client-server architecture.
 
 - **Frontend:** React will provide the user interface and communicate with the backend through REST APIs.
-- **Backend:** Express handles API requests. Routes, controllers, services, middleware, and utilities are separated to maintain modularity.
-- **Database:** PostgreSQL stores application data.
+- **Backend:** Express handles API requests. Routes, controllers, services, middleware, validators, and utilities are separated for modularity.
+- **Database:** PostgreSQL stores users, groups, expenses, splits, settlements, and audit records.
 - **ORM:** Prisma manages database access and schema migrations.
-- **Authentication:** Passwords are hashed using Argon2id. JWTs are used for authentication, and email verification is required before login.
+- **Authentication:** Passwords are hashed using Argon2id. JWTs authenticate users, and email verification is required before login.
 
 ## Current Backend Implementation
 
-The backend currently includes:
-
-- Express application initialization and versioned API routing (`/api/v1`).
-- Environment configuration and validation.
-- PostgreSQL database integration using Prisma.
-- Database schema and migrations.
-- IIT Roorkee email-domain validation (`@iitr.ac.in`).
-- Registration and login validation using Zod.
-- Secure password hashing using Argon2id.
+### Authentication
+- IIT Roorkee email-domain validation.
+- User registration and login.
+- Argon2id password hashing.
 - JWT-based access tokens.
-- Email verification using one-time, expiring verification tokens.
+- One-time, expiring email verification tokens.
 - SMTP email integration through Nodemailer.
 - Development-mode verification links logged to the server console when SMTP is not configured.
-- Health-check endpoint and centralized error handling.
+
+### Group Management
+- Create groups.
+- List groups belonging to the authenticated user.
+- Retrieve group details.
+- Add verified IIT Roorkee users to groups.
+- Role-based group membership, including ADMIN and MEMBER.
+
+### Expense Management
+- Create and retrieve group expenses.
+- Edit expenses with authorization checks.
+- Archive expenses instead of permanently deleting them.
+- Maintain expense audit logs for creation, updates, and archiving.
+- Validate group membership of payers and participants.
+
+### Flexible Expense Splitting
+Three split methods are supported:
+
+- **Equal:** Distributes the amount equally, including leftover paise.
+- **Exact:** Accepts explicitly specified amounts for each participant.
+- **Percentage:** Calculates shares from percentages totalling 100%.
+
+Percentage rounding uses a largest-remainder allocation method to ensure that calculated shares add up to the original expense amount.
+
+### Balances and Settlements
+- Calculate each member's total paid, total owed, and net balance.
+- Generate settlement suggestions using a greedy debt-simplification algorithm.
+- Record payments between group members.
+- Validate settlement participants and amounts against group balances.
+
+The greedy algorithm provides a simplified set of suggested transfers but does not guarantee the globally minimum number of transactions in every possible case.
 
 ## Repository Structure
 
@@ -65,6 +93,7 @@ Expense-Splitter/
 │   │   ├── validators/
 │   │   ├── app.ts
 │   │   └── index.ts
+│   ├── tests/
 │   ├── .env.example
 │   ├── package.json
 │   └── tsconfig.json
@@ -108,7 +137,7 @@ Expense-Splitter/
    Copy-Item .env.example .env
    ```
 
-5. Configure the environment variables in `.env`. Set your PostgreSQL connection string and generate a secure JWT secret of at least 64 characters.
+5. Configure the environment variables in `.env`, including your PostgreSQL connection string and a secure JWT secret.
 
 6. Ensure PostgreSQL is running and the database specified in `DATABASE_URL` exists.
 
@@ -127,7 +156,7 @@ Expense-Splitter/
 
 The server runs at `http://localhost:3000` when configured with the default port.
 
-### Available Scripts
+## Available Scripts
 
 | Command | Purpose |
 |---|---|
@@ -135,8 +164,9 @@ The server runs at `http://localhost:3000` when configured with the default port
 | `npm run typecheck` | Check TypeScript types without generating JavaScript |
 | `npm run build` | Compile TypeScript into JavaScript |
 | `npm start` | Run the compiled application |
+| `npm test` | Run the Vitest unit test suite |
 
-### Environment Variables
+## Environment Variables
 
 The backend uses a `.env` file for local configuration.
 
@@ -160,6 +190,8 @@ SMTP credentials are required for actual email delivery. In development, the ver
 
 ## API Endpoints
 
+All versioned API endpoints use the `/api/v1` prefix.
+
 | Method | Endpoint | Description |
 |---|---|---|
 | GET | `/` | Basic API status |
@@ -167,25 +199,44 @@ SMTP credentials are required for actual email delivery. In development, the ver
 | POST | `/api/v1/auth/register` | Register an IIT Roorkee user |
 | POST | `/api/v1/auth/verify-email` | Verify a user's email address |
 | POST | `/api/v1/auth/login` | Authenticate a verified user |
+| POST | `/api/v1/groups` | Create a group |
+| GET | `/api/v1/groups` | List the user's groups |
+| GET | `/api/v1/groups/:groupId` | Retrieve group details |
+| POST | `/api/v1/groups/:groupId/members` | Add a group member |
+| POST | `/api/v1/groups/:groupId/expenses` | Create an expense |
+| GET | `/api/v1/groups/:groupId/expenses` | Retrieve group expenses |
+| PUT | `/api/v1/groups/:groupId/expenses/:expenseId` | Update an expense |
+| DELETE | `/api/v1/groups/:groupId/expenses/:expenseId` | Archive an expense |
+| GET | `/api/v1/groups/:groupId/balances` | Retrieve group balances |
+| GET | `/api/v1/groups/:groupId/settlements/suggestions` | Generate settlement suggestions |
+| POST | `/api/v1/groups/:groupId/settlements` | Record a settlement |
 
-## Planned Features
+Protected endpoints require a valid JWT access token.
 
-1. **Group Management:** Create groups and manage members.
-2. **Expense Management:** Add, edit, and archive shared expenses.
-3. **Flexible Splits:** Support equal, exact-amount, and percentage-based splits.
-4. **Balance Calculation:** Track how much each member owes or is owed.
-5. **Settle-Up:** Use a greedy debt-simplification algorithm to minimize transactions.
-6. **Settlement Recording:** Record payments made between group members.
-7. **Responsive Interface:** Provide a mobile-friendly experience.
+## Testing
 
-## Implementation Roadmap
+The backend currently includes a Vitest unit test suite for expense-splitting calculations.
 
-- **Backend Foundation:** Express, TypeScript, PostgreSQL, Prisma, and authentication.
-- **Group Management:** Group creation, membership, and authorization.
-- **Expense Management:** Expense creation, editing, split calculations, and history.
-- **Settlement Engine:** Balance calculation and greedy debt simplification.
-- **Frontend:** React interface integrated with backend APIs.
-- **Testing and Deployment:** Automated tests, realistic hostel expense scenarios, deployment, and documentation.
+Run the tests using:
+
+```bash
+npm test
+```
+
+The current test suite covers equal, exact, and percentage-based calculations, including rounding and validation edge cases.
+
+API and service-level integration testing remains planned.
+
+## Planned Features and Next Steps
+
+- React and TypeScript frontend.
+- Responsive, mobile-friendly user interface.
+- Frontend integration with backend APIs.
+- API and service-level integration tests.
+- Realistic testing with hostel groups and expenses.
+- Deployment of the application.
+
+Optional extensions include UPI payment links and CSV export.
 
 ## Engineering Principles
 
@@ -203,8 +254,6 @@ SMTP credentials are required for actual email delivery. In development, the ver
 - A deployed expense-sharing application.
 - IIT Roorkee user accounts and group management.
 - Equal, exact-amount, and percentage-based expense splitting.
-- Accurate group balances and an optimized Settle-Up feature.
+- Accurate group balances and settlement suggestions.
 - Settlement recording.
-- Project documentation and a two-minute demo.
-
-Optional extensions include UPI payment links and CSV export.
+- Project documentation and a two-minute demo video.

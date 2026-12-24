@@ -7,9 +7,10 @@ const iitrEmailSchema = z
   .toLowerCase()
   .email("Invalid email address")
   .refine(
-    (email) => email.endsWith("@iitr.ac.in"),
-    "Only IIT Roorkee email addresses are allowed",
-  );
+  (email) =>
+    /^[a-zA-Z0-9._%+-]+@(?:[a-zA-Z0-9-]+\.)?iitr\.ac\.in$/.test(email),
+  "Only valid IIT Roorkee email addresses are allowed",
+);
 
 // Registration request validation
 export const registerSchema = z.object({
