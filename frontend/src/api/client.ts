@@ -38,12 +38,14 @@ export interface RequestOptions {
   json?: unknown;
   /** Sent as an HTML form. Only login uses this, because FastAPI's OAuth2 login expects a form. */
   form?: Record<string, string>;
+  /** A photo to send, under the name the backend expects. */
+  upload?: { name: string; file: Blob };
   /** Login and signup don't send a token: an old one must not get in the way of a new login. */
   withToken?: boolean;
 }
 
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = "GET", json, form, withToken = true } = options;
+  const { method = "GET", json, form, upload, withToken = true } = options;
   const headers = new Headers({ Accept: "application/json" });
   let body: BodyInit | undefined;
 
@@ -52,6 +54,9 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     body = JSON.stringify(json);
   } else if (form !== undefined) {
     body = new URLSearchParams(form); // fetch sets the form Content-Type by itself
+  } else if (upload !== undefined) {
+    body = new FormData();
+    body.append(upload.name, upload.file);
   }
 
   const token = withToken ? loadToken() : null;

@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { formatRupees, hundredthsToText, parseHundredths } from "./money";
+import {
+  formatRupees,
+  hundredthsToText,
+  parseHundredths,
+  parseSignedHundredths,
+  signedHundredthsToText,
+} from "./money";
 
 describe("parseHundredths", () => {
   it.each([
@@ -32,6 +38,27 @@ describe("hundredthsToText", () => {
   it("can be read back without losing a paisa", () => {
     for (let paise = 0; paise < 2000; paise++) {
       expect(parseHundredths(hundredthsToText(paise))).toBe(paise);
+    }
+  });
+});
+
+describe("amounts that may be negative", () => {
+  it.each([
+    ["-20.50", -2050],
+    ["8.28", 828],
+    ["", 0],
+    ["-0", 0],
+  ])("reads %j as %i", (text, expected) => {
+    expect(parseSignedHundredths(text)).toBe(expected);
+  });
+
+  it.each(["--5", "- ", "5-", "abc"])("refuses %j", (text) => {
+    expect(parseSignedHundredths(text)).toBeNull();
+  });
+
+  it("can be read back", () => {
+    for (const paise of [-2050, -5, 0, 828]) {
+      expect(parseSignedHundredths(signedHundredthsToText(paise))).toBe(paise);
     }
   });
 });

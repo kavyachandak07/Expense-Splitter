@@ -13,12 +13,13 @@ export const allSettled: Balances = {
   settle_up: [],
 };
 
-/** What opening the group page asks for. A brand new group: no expenses and no payments. */
+/** What opening the group page asks for. A brand new group: no expenses, no payments, no bill scan. */
 export const room214Routes = {
   "GET /groups/5": { body: room214 },
   "GET /groups/5/expenses": { body: [] },
   "GET /groups/5/balances": { body: allSettled },
   "GET /groups/5/settlements": { body: [] },
+  "GET /features": { body: { bill_scan: false } },
 };
 
 /** Logged in as Aman, looking at Room 214, with any other replies the test needs. */

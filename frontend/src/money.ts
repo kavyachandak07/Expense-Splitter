@@ -37,6 +37,20 @@ export function hundredthsToText(hundredths: number): string {
   return decimals === 0 ? String(whole) : `${whole}.${String(decimals).padStart(2, "0")}`;
 }
 
+/** The same for an amount that may be negative, like a discount: -2050 → "-20.50". */
+export function signedHundredthsToText(hundredths: number): string {
+  return hundredths < 0 ? `-${hundredthsToText(-hundredths)}` : hundredthsToText(hundredths);
+}
+
+/** Reads "-20.50" as well as "20.50". An empty box is 0. null for anything else. */
+export function parseSignedHundredths(text: string): number | null {
+  const trimmed = text.trim();
+  if (trimmed === "") return 0;
+  const size = parseHundredths(trimmed.replace(/^-/, ""));
+  if (size === null || size === 0) return size; // not -0, which toEqual and Object.is tell apart
+  return trimmed.startsWith("-") ? -size : size;
+}
+
 /** 12345678 → "₹1,23,456.78", with commas the Indian way. */
 export function formatRupees(paise: number): string {
   const sign = paise < 0 ? "-" : "";

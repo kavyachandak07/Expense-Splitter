@@ -2,15 +2,17 @@
 
 import { useCallback, useState } from "react";
 
+import { getFeatures } from "../api/billScan";
 import { addExpense, deleteExpense, editExpense, listExpenses } from "../api/expenses";
 import { errorText } from "../api/client";
-import type { Expense, GroupDetail } from "../api/types";
+import type { Expense, ExpenseInput, GroupDetail } from "../api/types";
 import { useCurrentUser } from "../auth/authContext";
 import { Button, Card, ErrorMessage, LoadingMessage, RowButton } from "../components/ui";
 import { shortDate } from "../dates";
 import { useApiData } from "../hooks/useApiData";
 import { formatRupees, hundredthsToText } from "../money";
-import { draftFromExpense, emptyDraft } from "./expenseDraft";
+import { BillScan } from "./BillScan";
+import { draftFromExpense, emptyDraft, type ExpenseDraft } from "./expenseDraft";
 import { ExpenseForm } from "./ExpenseForm";
 import { capitalised, makeNameOf } from "./names";
 
@@ -20,11 +22,17 @@ interface ExpensesSectionProps {
   onChanged: () => void;
 }
 
+/** What is open above the list: nothing, the bill scan, or the form with what is already filled in. */
+type Open = null | "scan" | { start: ExpenseDraft };
+
 export function ExpensesSection({ group, onChanged }: ExpensesSectionProps) {
   const me = useCurrentUser();
   const load = useCallback(() => listExpenses(group.id), [group.id]);
   const [expenses, setExpenses] = useApiData(load);
-  const [adding, setAdding] = useState(false);
+  // If this can't be loaded, the scan button just stays hidden. Everything else works without it.
+  const [features] = useApiData(getFeatures);
+  const canScan = features.status === "ready" && features.data.bill_scan;
+  const [open, setOpen] = useState<Open>(null);
 
   /** Shows a change the server has confirmed, without asking for the whole list again. */
   function updateList(change: (list: Expense[]) => Expense[]) {
@@ -32,32 +40,53 @@ export function ExpensesSection({ group, onChanged }: ExpensesSectionProps) {
     onChanged();
   }
 
+  async function saveNew(input: ExpenseInput) {
+    const added = await addExpense(group.id, input);
+    updateList((list) => [added, ...list]);
+    setOpen(null);
+  }
+
   return (
     <section>
-      <div className="mb-2 flex items-center justify-between">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">Expenses</h2>
-        {expenses.status === "ready" && !adding && <Button onClick={() => setAdding(true)}>Add expense</Button>}
+        {expenses.status === "ready" && open === null && (
+          <div className="flex gap-2">
+            {canScan && (
+              <Button variant="secondary" onClick={() => setOpen("scan")}>
+                Scan a bill
+              </Button>
+            )}
+            <Button onClick={() => setOpen({ start: emptyDraft(group.members, me.id) })}>Add expense</Button>
+          </div>
+        )}
       </div>
 
-      {adding && (
+      {open === "scan" && (
+        <Card className="mb-4">
+          <BillScan
+            group={group}
+            save={saveNew}
+            onUseTotal={(start) => setOpen({ start })}
+            onCancel={() => setOpen(null)}
+          />
+        </Card>
+      )}
+      {open !== null && open !== "scan" && (
         <Card className="mb-4">
           <ExpenseForm
             title="New expense"
             members={group.members}
-            start={emptyDraft(group.members, me.id)}
-            save={async (input) => {
-              const added = await addExpense(group.id, input);
-              updateList((list) => [added, ...list]);
-              setAdding(false);
-            }}
-            onCancel={() => setAdding(false)}
+            start={open.start}
+            save={saveNew}
+            onCancel={() => setOpen(null)}
           />
         </Card>
       )}
 
       {expenses.status === "loading" && <LoadingMessage>Loading expenses…</LoadingMessage>}
       {expenses.status === "error" && <ErrorMessage>{expenses.message}</ErrorMessage>}
-      {expenses.status === "ready" && expenses.data.length === 0 && !adding && (
+      {expenses.status === "ready" && expenses.data.length === 0 && open === null && (
         <Card className="text-center text-slate-600">No expenses yet. Add the first one, like last night's dinner.</Card>
       )}
       {expenses.status === "ready" && expenses.data.length > 0 && (

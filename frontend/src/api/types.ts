@@ -89,3 +89,19 @@ export interface Settlement extends Debt {
   created_by_id: number;
   created_at: string;
 }
+
+/** Optional parts that are switched on for this server (Features). */
+export interface Features {
+  bill_scan: boolean;
+}
+
+/** What was read from a photo of a bill (BillScanOut). A suggestion, to be checked by a person. */
+export interface ScannedBill {
+  description: string;
+  /** null: the price could not be read. */
+  items: { name: string; price_paise: number | null }[];
+  /** Taxes and other charges, minus discounts. */
+  charges_paise: number;
+  /** As printed on the bill. */
+  total_paise: number | null;
+}
