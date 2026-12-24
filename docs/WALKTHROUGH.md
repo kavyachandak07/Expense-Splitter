@@ -1917,3 +1917,93 @@ until somebody tries it with a key.
 5. **How do you test code that calls a paid or unreliable service?**
    Replace the network layer with a pretend one, and feed it every kind of answer, above all the bad ones. That
    shows our code is right. It doesn't show how well the model reads, which needs real bills.
+
+## Day 17 — CSV export and the activity feed
+
+### What was built
+
+- **Activity**, near the bottom of the group page: who added, changed or deleted what, and when. For a changed
+  amount it shows both: *Aman changed "Rafting" (₹4,000.00 → ₹4,200.00)*.
+- **Download CSV**: every expense and payment of the group as one table, with a column for each member's share.
+
+### Files
+
+| File | What it does |
+|---|---|
+| `backend/app/models.py`, `migrations/versions/0005_…py` | The `activities` table. |
+| `backend/app/activity.py` | `log_expense` and `log_payment` write one line of history. |
+| `backend/app/routers/activity.py` | `GET /groups/{id}/activity`, newest first. |
+| `backend/app/ledger_csv.py` | Turns rows from the database into CSV text. No web, no database code. |
+| `backend/app/routers/export.py` | `GET /groups/{id}/export.csv`. |
+| `frontend/src/group/activityText.ts` | One line of history as a sentence. |
+| `frontend/src/group/ActivitySection.tsx`, `ExportButton.tsx` | The two new parts of the page. |
+| `frontend/src/saveFile.ts` | Saves data as a file on your phone or computer. |
+
+### The history
+
+**It copies, and doesn't point.** Normally you would store "expense 11" and look up the rest. But a deleted expense is
+gone, and an edited one has changed. So each line keeps its own copy of the description and the amount. Copying data
+is usually avoided because the copies can disagree. Here that is the point: history shouldn't change.
+
+**The same transaction.** The line is added before the commit of the change itself. Either both are saved or neither.
+A refused change leaves no line, and there is a test for that.
+
+**Nobody can edit it.** There is an endpoint for reading and none for writing. If someone deletes an expense that they
+paid for, the others can see it.
+
+**Loading more.** The page asks for the 10 newest lines, and "Show older" asks for 30. That sends a few lines twice.
+In return, a line that arrives in between can't be skipped or shown twice, which is a common mistake with "page 2".
+
+### The CSV file
+
+```
+Date,Type,Description,Paid by,Amount,Share of Aman,Share of Riya
+2026-12-19,Expense,Canteen dinner,Aman,300.00,150.00,150.00
+2026-12-20,Payment,Riya paid Aman,Riya,150.00,150.00,0.00
+```
+
+**You can check the app with it.** A payment is written as money spent on the person who received it, the same idea as in
+the balances. So a person's balance is everything in rows they paid, minus the sum of their column. A test does this
+calculation and compares it with the API.
+
+**Formulas are switched off.** Excel runs a cell that starts with `=`, `+`, `-` or `@` as a formula, even one from a CSV
+file. Someone could add an expense called `=HYPERLINK(...)` and wait for a friend to open the file. This is called CSV
+injection. A `'` in front makes it plain text.
+
+**Small things that matter in real life:** amounts have no ₹ and no commas, so that they are numbers. The file starts
+with an invisible mark (BOM), without which Excel garbles Hindi. Dates are Indian dates: 1:30 at night on the 20th is
+still the 19th in UTC, which is how the database stores it.
+
+**Why not a simple download link?** A link can't send the login token. So JavaScript fetches the file and then clicks an
+invisible link to data in the browser's own memory. `api/client.ts` was split for this: `send` does what all requests
+share, `apiRequest` reads JSON, `apiFile` reads a file.
+
+### How the tests build confidence
+
+- `test_activity.py` (12): every kind of change, the person who did it, refused changes, other groups.
+- `test_export.py` (14): the balances from the file, Hindi, commas, quotes, line breaks, formulas, dates, twins.
+- `activityText.test.ts` (11) and `ActivitySection.test.tsx` (5).
+- All backend tests also ran on PostgreSQL. That found a mistake in one of the new tests: it assumed that the
+  database answers in UTC. The code itself was right.
+- In a real browser: an expense was changed, the line appeared, and the file was downloaded and read.
+
+### Known limits
+
+- The history starts with this version. Older changes are not in it.
+- An edit shows the old and new amount, but not a changed description, payer or split.
+- The CSV was read by programs, not yet opened by hand in Excel.
+
+### Interview questions for Day 17
+1. **Why does the history copy the description instead of using a foreign key to the expense?**
+   Expenses can be edited and deleted. The history must still say what they were at that moment.
+2. **How do you make sure that every change is logged?**
+   The line and the change are in the same database transaction, so they are saved together or not at all.
+3. **What is CSV injection?**
+   Text in a CSV file that a spreadsheet runs as a formula, because it starts with `=` or a similar character. The
+   export puts a quote mark in front of such text.
+4. **Where does a time zone matter in this feature?**
+   Times are stored in UTC, but people think in Indian dates. An expense from 1:30 at night would get yesterday's
+   date without the conversion.
+5. **How could you check that the export is right?**
+   Work out the balances from the file alone and compare them with the app. They come from the same rows on
+   different paths, so a mistake in either would show.

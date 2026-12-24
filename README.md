@@ -23,13 +23,11 @@ Log who paid, split it equally, by exact amounts or by percentage, see live bala
   a QR code to scan. HostelSplit moves no money; you record the payment afterwards
 - Bill scan (optional, needs a free Gemini API key): take a photo of a bill, check the items that were read, tick who
   shared each one, and tax is shared in proportion. Nothing is saved before you have checked it
+- Activity: who added, changed or deleted what, and when, also for expenses that are gone
+- CSV export: every expense and payment with each member's share, for Excel or Google Sheets
 - Web app: sign up, log in (you stay logged in after a reload), log out; see your groups, create one,
   and add friends to it by email; add, edit and delete expenses with any of the three splits, and see what
   each one means for you; see the balances and the Settle-Up plan, record payments and undo them
-
-## Features (planned)
-
-- CSV export
 
 ## Tech stack
 
@@ -101,7 +99,7 @@ backend/
     main.py      # FastAPI app, CORS, routes
     config.py    # settings from environment variables
     db.py        # database engine + per-request session
-    models.py    # tables: users, groups, group_members, expenses, expense_splits, settlements
+    models.py    # tables: users, groups, group_members, expenses, expense_splits, settlements, activities
     schemas.py   # request and response shapes
     security.py  # password hashing and login tokens
     splits.py    # split engine: equal, exact and percentage shares
@@ -109,6 +107,8 @@ backend/
     settle_up.py # the Settle-Up plan
     bill_scan.py # reads a photo of a bill with Google's Gemini (optional)
     cache.py     # finished balances in Redis (optional)
+    activity.py  # writes the group's history
+    ledger_csv.py # the CSV export
     seed.py      # demo data for development
     deps.py      # shared dependencies: DB session, logged-in user, group membership check
     routers/     # API endpoints, one file per feature (auth, groups, expenses, settlements, ...)
@@ -119,7 +119,7 @@ frontend/
     api/         # apiRequest (the only fetch), one small function per endpoint, response types
     auth/        # login state: who is logged in, token storage
     components/  # layout, login guard, form building blocks
-    group/       # the parts of the group page: balances, settling up, expenses, members, and the forms' rules
+    group/       # the parts of the group page: balances, settling up, expenses, bill scan, members, history
     pages/       # one file per screen
     upi.ts       # builds the UPI payment link
     money.ts     # rupees as text <-> whole paise
