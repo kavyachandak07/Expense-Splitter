@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 from app.auth import create_access_token, get_current_user, hash_password, verify_password
 from app.db import get_conn, init_db
+from app.expenses import router as expenses_router
 from app.groups import router as groups_router
 
 
@@ -18,6 +19,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="Expense Splitter", lifespan=lifespan)
 app.include_router(groups_router)
+app.include_router(expenses_router)
 
 
 class RegisterRequest(BaseModel):
