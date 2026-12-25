@@ -1,27 +1,53 @@
-# Expense Splitter 
+# Expense Splitter – Proposed Implementation Plan
 
-A full-stack web app for splitting shared expenses in IIT-R hostel life—a clean, practical Splitwise made for your room, mess table, trip, or club event. Users can create groups, log expenses with equal, exact amount, or percentage splits, track live balances of who owes whom, and get a Settle-Up plan that minimizes the total number of payments needed.
+## 1. Overview
 
+I plan to develop a full-stack expense-sharing application designed for IIT Roorkee students. The application will allow users to create groups, record shared expenses, track individual balances, and settle outstanding debts with minimum transactions.
 
-## Tech Stack
+## 2. Proposed Tech Stack
+
 - **Frontend:** React (JavaScript)
-- **Backend:** Node.js, Express
+- **Styling:** CSS
+- **Backend:** Node.js and Express.js
 - **Database:** MySQL
-- Or any other techstack that you may be comfortable with
+- **API Testing:** Postman
+- **Version Control:** Git and GitHub
 
-## 4-Week Roadmap (Learn + Build)
-- **Week 1 — Web & Database Basics:** Learn the stack, design the 4 core tables (`users`, `groups`, `expenses`, `splits`), and build basic login/signup + creating a group saved to the database.
-- **Week 2 — Expense Tracking (Core MVP):** Build the "Add Expense" form supporting Equal, Exact, and Percentage splits (storing amounts in integer paise to avoid rounding errors), plus group expense history and edit/delete.
-- **Week 3 — Settle-Up Plan & UI:** Implement the Settle-Up logic that reduces group debts into the fewest possible transfers, add a "Record Settlement" button, and build a clean, mobile-friendly UI.
-- **Week 4 — Testing, Stretch & Demo:** Test with 3–4 friends on real hostel/trip bills, fix edge cases, deploy live, and record a 2-minute demo video. *(Optional stretch: UPI payment links or CSV export.)*
+## 3. Proposed Implementation Approach
 
-## How to Get Started & Contribute
-1. **Fork** this repository to your own GitHub account.
-2. Open an **initial Pull Request (PR) against `main`** containing just a `README.md` (with your brief plan/proposed approach—it doesn't need to be final yet).
-3. Once your initial PR is submitted, a separate branch named after your **GitHub username** will be created in this repository, and your PR will be redirected to that branch.
-4. For all subsequent work, submit PRs targeting **your own branch** (not `main`) with small, clear commits.
+### Phase 1: Project Setup and Database Design
+- Set up the React frontend and Express backend.
+- Establish the connection between the backend and MySQL.
+- Design database tables for users, groups, group members, expenses, splits, and settlements.
+- Implement user registration and login.
+- Implement group creation and member management.
 
-## Deliverables
-- Deployed web app with user accounts, groups, and equal/exact/percentage splits
-- Working Settle-Up flow that minimizes payments and records settlements
-- Clean GitHub repository with `README.md`, short project notes (tools used, what broke, what you learned), and a 2-minute demo video
+### Phase 2: Expense Management
+- Develop the Add Expense functionality.
+- Support equal, exact amount, and percentage-based expense splits.
+- Store monetary values in integer paise to avoid floating-point precision issues.
+- Implement expense history along with edit and delete functionality.
+
+### Phase 3: Balance Calculation and Settlement
+- Calculate each member's net balance within a group.
+- Implement a Settle-Up algorithm to minimize the number of transactions required.
+- Allow users to record completed settlements.
+- Update group balances after settlements.
+
+### Phase 4: UI, Testing and Deployment
+- Build a clean, intuitive, and responsive user interface.
+- Test the application with multiple users and different expense scenarios.
+- Handle edge cases involving rounding, unequal splits, and settlements.
+- Deploy the application and prepare a demonstration video.
+
+## 4. Expected Deliverables
+
+- A deployed expense-sharing web application.
+- User authentication and group management.
+- Equal, exact, and percentage-based expense splitting.
+- Accurate balance tracking and minimum-transaction settlement.
+- Project documentation covering implementation, challenges, and learnings.
+
+## 5. Development Approach
+
+I plan to develop the application incrementally, testing individual components before integrating them. I will maintain small, focused commits and submit subsequent pull requests to my assigned branch as instructed.
