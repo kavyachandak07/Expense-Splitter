@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ "Sign up" if signup else "Log in" }}</h1>
+<form method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {% if signup %}<input name="name" placeholder="Name" maxlength="80" required>{% endif %}
+  <input name="email" type="email" placeholder="Email" required>
+  <input name="password" type="password" placeholder="Password" minlength="8" required>
+  <button>{{ "Create account" if signup else "Log in" }}</button>
+</form>
+{% if signup %}
+  <a href="{{ url_for('login') }}">I already have an account</a>
+{% else %}
+  <a href="{{ url_for('signup') }}">Create an account</a>
+{% endif %}
+{% endblock %}

@@ -37,20 +37,28 @@ with who (all) paid it.Then you are allowed to select from
 three modes: Split expenses equally or split as 
 per spent by individual person or mixed.
 
-MODE: EQUAL SPLIT
+# MODE: EQUAL SPLIT
 Will divide total expense equally and add it to the 
 "remaining to pay to XYZ" balance of every group member
 except for the one(s) who paid for the expenses.
 
-MODE: SPLIT PER PERSON 
+# MODE: SPLIT PER PERSON 
 This mode will require additional information, namely 
 all bills and a list of which items were brought by whom,
 and then bill the necessary amount to the required person
 
-MODE:MIXED 
+# MODE:MIXED 
 In case in a group, a few members decided to share the 
 expenses for something together while others decided to
 pay for their share as per the amount they spent, this
 mode will classify group members into two separate categories 
 and split the expenses as per whether they have to pay equal
-amounts or pay an individual sum
+amounts or pay an individual sum 
+
+# Tech Stack I'm using:
+- Backend: Flask
+- Frontend: HTML+CSS+JS
+- Database: SQLAlchemy
+
+
+

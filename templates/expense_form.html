@@ -1,0 +1,32 @@
+<form method="post" action="{{ action }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input name="description" placeholder="What was it for?" maxlength="200" required
+         value="{{ expense.description if expense else '' }}">
+  <input name="amount" type="number" step="0.01" min="0.01" placeholder="Amount (₹)" required
+         value="{{ '%.2f' % (expense.amount_paise / 100) if expense else '' }}">
+  <label>Paid by
+    <select name="paid_by">
+      {% for m in group.members %}
+        <option value="{{ m.id }}" {{ "selected" if expense and m.id == expense.paid_by_id }}>{{ m.name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Split
+    <select name="mode">
+      <option value="equal">Equally</option>
+      <option value="exact" {{ "selected" if expense }}>By exact amounts</option>
+      <option value="percent">By percentage</option>
+    </select>
+  </label>
+  {% set old = {} %}
+  {% if expense %}{% for s in expense.splits %}{% set _ = old.update({s.user_id: s.share_paise}) %}{% endfor %}{% endif %}
+  {% for m in group.members %}
+    <p>
+      <label><input type="checkbox" name="split_with" value="{{ m.id }}"
+        {{ "checked" if not expense or m.id in old }}> {{ m.name }}</label>
+      <input name="value_{{ m.id }}" type="number" step="0.01" min="0" placeholder="₹ or %"
+        value="{{ '%.2f' % (old[m.id] / 100) if m.id in old else '' }}">
+    </p>
+  {% endfor %}
+  <button>Save expense</button>
+</form>

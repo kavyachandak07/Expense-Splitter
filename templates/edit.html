@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Edit expense</h1>
+{% set action = url_for('edit_expense', group_id=group.id, expense_id=expense.id) %}
+{% include "expense_form.html" %}
+<a href="{{ url_for('group_page', group_id=group.id) }}">Cancel</a>
+{% endblock %}

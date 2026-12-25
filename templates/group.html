@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ group.name }}</h1>
+
+<h2>Balances</h2>
+<ul>
+  {% for user_id, balance in balances.items() %}
+    <li>{{ names[user_id] }}: {{ balance | rupees }}</li>
+  {% endfor %}
+</ul>
+
+<h2>Settle up</h2>
+<ul>
+  {% for payer, receiver, amount in transfers %}
+    <li>
+      {{ names[payer] }} pays {{ names[receiver] }} {{ amount | rupees }}
+      <form method="post" action="{{ url_for('settle', group_id=group.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="payer" value="{{ payer }}">
+        <input type="hidden" name="receiver" value="{{ receiver }}">
+        <input type="hidden" name="amount" value="{{ amount }}">
+        <button>Record settlement</button>
+      </form>
+    </li>
+  {% else %}
+    <li>Everyone is settled.</li>
+  {% endfor %}
+</ul>
+
+<h2>Add expense</h2>
+{% set action = url_for('add_expense', group_id=group.id) %}
+{% set expense = none %}
+{% include "expense_form.html" %}
+
+<h2>History</h2>
+<ul>
+  {% for e in group.expenses %}
+    <li>
+      {{ e.description }}: {{ e.amount_paise | rupees }}, paid by {{ e.paid_by.name }}
+      {% if not e.is_settlement %}
+        <a href="{{ url_for('edit_expense', group_id=group.id, expense_id=e.id) }}">Edit</a>
+      {% endif %}
+      <form method="post" action="{{ url_for('delete_expense', group_id=group.id, expense_id=e.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button>Delete</button>
+      </form>
+    </li>
+  {% endfor %}
+</ul>
+
+<h2>Add member</h2>
+<form method="post" action="{{ url_for('add_member', group_id=group.id) }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input name="email" type="email" placeholder="Friend's email" required>
+  <button>Add</button>
+</form>
+{% endblock %}
