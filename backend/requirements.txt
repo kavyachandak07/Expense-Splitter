@@ -1,0 +1,29 @@
+# Web framework & ASGI server
+fastapi>=0.115.0,<1.0.0
+uvicorn[standard]>=0.32.0,<1.0.0
+
+# Configuration & validation
+pydantic>=2.10.0,<3.0.0
+pydantic-settings>=2.7.0,<3.0.0
+email-validator>=2.2.0,<3.0.0
+python-dotenv>=1.0.1,<2.0.0
+
+# Authentication & security
+argon2-cffi>=23.1.0,<26.0.0
+pyjwt>=2.10.0,<3.0.0
+
+# Email delivery (Resend)
+resend>=2.0.0,<3.0.0
+
+# Database (SQLAlchemy 2.0 + MySQL + Alembic)
+sqlalchemy>=2.0.36,<2.1.0
+pymysql>=1.1.1,<2.0.0
+cryptography>=44.0.0
+alembic>=1.14.0,<2.0.0
+
+# File uploads (receipt upload foundation)
+python-multipart>=0.0.18,<1.0.0
+
+# Testing
+pytest>=8.3.0,<9.0.0
+httpx>=0.28.0,<1.0.0
