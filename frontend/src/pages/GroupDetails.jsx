@@ -129,6 +129,26 @@ useEffect(() => {
     }
   }
 
+  const handleTogglePayer = (userId) => {
+    setExpensePayers((current) => {
+      const isSelected = current.some((payer) => payer.userId === userId)
+
+      if (isSelected) {
+        return current.filter((payer) => payer.userId !== userId)
+      }
+
+      return [...current, { userId, amountPaid: '' }]
+    })
+  }
+
+  const handlePayerAmountChange = (userId, amountPaid) => {
+    setExpensePayers((current) =>
+      current.map((payer) =>
+        payer.userId === userId ? { ...payer, amountPaid } : payer
+      )
+    )
+  }
+
   const handleCreateExpense = async (event) => {
   event.preventDefault()
 
@@ -318,24 +338,41 @@ const handleEditExpense = (expense) => {
 
               <p>Split equally among all group members.</p>
 
-              <label>
-                Amount paid by you (₹)
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  value={expensePayers[0]?.amountPaid || ''}
-                    onChange={(event) =>
-                    setExpensePayers([
-                      {
-                        ...expensePayers[0],
-                        amountPaid: event.target.value,
-                      },
-                    ])
-                  }
-                  placeholder="Amount paid"
-                  required
-                />
-              </label>
+              <fieldset>
+                <legend>Who paid?</legend>
+
+                {members.map((member) => {
+                  const payer = expensePayers.find(
+                    (item) => item.userId === member.id
+                  )
+
+                  return (
+                    <div key={member.id}>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(payer)}
+                          onChange={() => handleTogglePayer(member.id)}
+                        />
+                        {member.name}
+                      </label>
+
+                      {payer && (
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          value={payer.amountPaid}
+                          onChange={(event) =>
+                            handlePayerAmountChange(member.id, event.target.value)
+                          }
+                          placeholder="Amount paid (₹)"
+                          required
+                        />
+                      )}
+                    </div>
+                  )
+                })}
+              </fieldset>
 
               <div className="expense-form-actions">
                 <button type="submit" disabled={creatingExpense || updatingExpense}>

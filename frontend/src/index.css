@@ -232,6 +232,29 @@ a:hover {
   flex-wrap: wrap;
 }
 
+.create-group-section .expense-form fieldset {
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  padding: 14px;
+}
+
+.create-group-section .expense-form fieldset > div {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.create-group-section .expense-form fieldset label {
+  flex-direction: row;
+  align-items: center;
+}
+
+.create-group-section .expense-form input[type='checkbox'] {
+  flex: none;
+  width: auto;
+}
+
 .create-group-section button,
 .group-card button {
   background: #4f46e5;
