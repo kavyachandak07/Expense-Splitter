@@ -168,3 +168,5 @@ button.ghost.pay {
   width: 100%;
   margin-top: 16px;
 }
+
+#copy-summary { width: 100%; margin-top: 12px; }
