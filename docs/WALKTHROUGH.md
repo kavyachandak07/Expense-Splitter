@@ -1884,7 +1884,7 @@ connections, and a handful of people scanning at once would otherwise block ever
 
 ### How the tests build confidence
 
-- `test_bill_scan.py` (42): a **pretend Gemini** (`httpx.MockTransport`) gives good answers, nonsense, errors and
+- `test_bill_scan.py` (43): a **pretend Gemini** (`httpx.MockTransport`) gives good answers, nonsense, errors and
   nothing at all. No test needs a key or the internet.
 - `billDraft.test.ts` (22): the maths, including 300 random bills that must add up to the paisa.
 - `BillScan.test.tsx` (8): the page with a fake backend.
@@ -2013,12 +2013,16 @@ share, `apiRequest` reads JSON, `apiFile` reads a file.
 The first scan on the live server failed. Its log showed why: Gemini answered `503`, "This model is currently
 experiencing high demand". The app had asked once and given up.
 
-Now `BillReader` in `backend/app/bill_scan.py` makes up to three tries: the usual model, the same one after 1 second, and
-a different model (`GEMINI_BACKUP_MODEL`) after 2 more. If all are busy, the page says so.
+The first fix asked the same model a second time before a different one. It failed on the live server too: the
+overloaded model answered `503` once, then kept silent for 45 seconds, and the backup never got its turn.
+
+Now `BillReader` in `backend/app/bill_scan.py` makes up to three tries: the usual model, a different one after 1 second
+(`GEMINI_BACKUP_MODEL`), and the usual one again after 2 more. Each try gets 20 seconds, and silence counts as busy. If
+all three fail, the page says so. Gemini is also asked to think only a little (`thinkingLevel: low`), because copying a
+bill needs no deep reasoning.
 
 Only 500, 502, 503 and 504 are tried again, because they are trouble on Google's side that often passes. A wrong key
-(400) stays wrong, and a used-up quota (429) would only be used up faster. A request without any answer isn't tried
-again either, because it may already have taken 45 seconds.
+(400) stays wrong, and a used-up quota (429) would only be used up faster.
 
 ### Interview questions
 1. **Which errors should a program retry?**
@@ -2028,3 +2032,6 @@ again either, because it may already have taken 45 seconds.
    exponential backoff.
 3. **How did you find the cause?**
    The visitor sees a short message, while the server's log keeps Google's exact answer, without the API key.
+4. **Why does every request to another service need a time limit?**
+   A service in trouble may not fail, but hang. Without a short limit, one slow request uses up all the time that a
+   second try or a backup would have needed. That is what happened here.

@@ -28,6 +28,7 @@ MAX_ITEMS = 100
 # Google's own trouble, mostly "this model is experiencing high demand". It often passes in seconds.
 BUSY_STATUSES = {500, 502, 503, 504}
 PAUSES = (1, 2)  # seconds to wait before the second and the third try
+SECONDS_PER_TRY = 20  # an overloaded model may also just stay silent
 
 PROMPT = """\
 This is a photo of a bill from a canteen, restaurant or shop in India. Copy what is printed on it.
@@ -129,8 +130,8 @@ def to_paise(text: str) -> int | None:
 
 class BillReader:
     def __init__(self, api_key: str, model: str, backup_model: str, http: httpx.Client) -> None:
-        # The usual model gets a second chance. After that, a different one, which may be less busy.
-        self._models = (model, model, backup_model)
+        # When one model is overloaded, a different one often isn't. So take turns.
+        self._models = (model, backup_model, model)
         self._api_key = api_key
         self._http = http
 
@@ -148,9 +149,13 @@ class BillReader:
             "generationConfig": {
                 "responseMimeType": "application/json",
                 "responseJsonSchema": ANSWER_SCHEMA,
+                # Copying a bill needs little thought, and less of it means a faster answer.
+                "thinkingConfig": {"thinkingLevel": "low"},
             },
         }
         reply = self._post_until_not_busy(body)
+        if reply is None:
+            raise BillScanError("The bill reader did not answer. Please try again")
         if reply.status_code in BUSY_STATUSES:
             raise BillScanError(
                 "The bill reader is busy. Try again in a few minutes, or type the bill in"
@@ -170,18 +175,20 @@ class BillReader:
             logger.warning("Gemini sent no answer: %s", reply.text[:500])
             raise BillScanError("This photo could not be read. Please try another one") from None
 
-    def _post_until_not_busy(self, body: dict) -> httpx.Response:
-        """The first reply that isn't "busy", or the last one if every try was."""
+    def _post_until_not_busy(self, body: dict) -> httpx.Response | None:
+        """The first reply that isn't "busy". If all fail: the last one, or None for silence."""
         for model, pause in zip(self._models, (*PAUSES, None), strict=True):
             reply = self._post(model, body)
-            if reply.status_code not in BUSY_STATUSES:
-                break
-            logger.warning("%s is busy (%s): %s", model, reply.status_code, reply.text[:200])
+            if reply is not None:
+                if reply.status_code not in BUSY_STATUSES:
+                    break
+                logger.warning("%s is busy (%s): %s", model, reply.status_code, reply.text[:200])
             if pause is not None:
                 time.sleep(pause)
         return reply
 
-    def _post(self, model: str, body: dict) -> httpx.Response:
+    def _post(self, model: str, body: dict) -> httpx.Response | None:
+        """One try. None if there was no answer in time."""
         try:
             # The key goes in a header, not in the address, because addresses end up in logs.
             return self._http.post(
@@ -190,9 +197,8 @@ class BillReader:
                 headers={"x-goog-api-key": self._api_key},
             )
         except httpx.HTTPError as error:
-            # Not tried again: this may already have taken 45 seconds.
-            logger.warning("Gemini could not be reached: %s", type(error).__name__)
-            raise BillScanError("The bill reader did not answer. Please try again") from None
+            logger.warning("%s did not answer: %s", model, type(error).__name__)
+            return None
 
 
 def _check_answer(text: str) -> BillScanOut:
@@ -232,7 +238,7 @@ def get_bill_reader() -> BillReader | None:
     if settings.gemini_api_key is None:
         return None
     # Reading a long bill takes several seconds, so wait longer than httpx's usual 5.
-    http = httpx.Client(timeout=httpx.Timeout(45, connect=5))
+    http = httpx.Client(timeout=httpx.Timeout(SECONDS_PER_TRY, connect=5))
     return BillReader(
         settings.gemini_api_key.get_secret_value(),
         settings.gemini_model,

@@ -41,16 +41,15 @@ def gemini(monkeypatch):
 
     class PretendGemini:
         reply = gemini_says(CANTEEN_BILL)
-        first: list[httpx.Response] = []
+        first: list[httpx.Response | Exception] = []
         requests: list[httpx.Request] = []
 
         def handle(self, request):
             self.requests.append(request)
-            if self.first:
-                return self.first.pop(0)
-            if isinstance(self.reply, Exception):
-                raise self.reply
-            return self.reply
+            reply = self.first.pop(0) if self.first else self.reply
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
 
     pretend = PretendGemini()
     pretend.requests = []
@@ -214,16 +213,17 @@ def models_asked(gemini):
     return [request.url.path.split("/")[-1].split(":")[0] for request in gemini.requests]
 
 
-def test_a_busy_gemini_is_asked_again(client, people, gemini):
-    gemini.first = [httpx.Response(503)]
+@pytest.mark.parametrize("trouble", [httpx.Response(503), httpx.ReadTimeout("silence")])
+def test_the_backup_model_is_asked_when_the_first_one_is_busy(client, people, gemini, trouble):
+    gemini.first = [trouble]
     assert scan(client, people["Riya"]).status_code == 200
-    assert models_asked(gemini) == ["some-model", "some-model"]
+    assert models_asked(gemini) == ["some-model", "backup-model"]
 
 
-def test_the_backup_model_is_asked_when_the_first_one_stays_busy(client, people, gemini):
-    gemini.first = [httpx.Response(503), httpx.Response(503)]
+def test_the_first_model_gets_a_second_chance(client, people, gemini):
+    gemini.first = [httpx.Response(503), httpx.ReadTimeout("silence")]
     assert scan(client, people["Riya"]).status_code == 200
-    assert models_asked(gemini) == ["some-model", "some-model", "backup-model"]
+    assert models_asked(gemini) == ["some-model", "backup-model", "some-model"]
 
 
 def test_it_gives_up_after_three_busy_answers(client, people, gemini):
