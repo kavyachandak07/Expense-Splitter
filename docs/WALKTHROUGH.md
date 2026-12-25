@@ -1891,9 +1891,8 @@ connections, and a handful of people scanning at once would otherwise block ever
 - The whole app was run in a real browser at phone size with a 12 megapixel photo and a stand-in for Gemini. The photo
   that arrived was small, upright, and without the hidden data.
 
-**Not tested yet: the real Gemini.** The computer this was built on can't reach it. The request was written from Google's
-documentation and compared with the field names in Google's own Python package. How well it reads real bills is unknown
-until somebody tries it with a key.
+**The real Gemini** was first tried on 25 December, on the live site. It read a printed sample bill without a mistake: five
+items, two taxes and the total. How well it reads crumpled, faded or handwritten bills is still unknown.
 
 ### Known limits
 
