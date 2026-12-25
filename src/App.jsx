@@ -2,20 +2,58 @@ import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
 import GroupLedger from './components/GroupLedger'
 
-const SESSION_KEY = 'iitr-expense-splitter-user'
+const SESSION_KEY = 'iitr-settle-up-user'
 
 const features = [
   {
-    title: 'Rooms & mess tables',
-    copy: 'Keep the wing’s Maggi runs, prints, and mess extras in one place.',
+    tag: 'Rooms & mess',
+    title: 'Shared wing ledgers',
+    copy: 'Keep Maggi runs, printouts, and mess extras organized in one place.',
   },
   {
-    title: 'Trips & club spends',
-    copy: 'Split a cab to the station or a fest budget without a spreadsheet.',
+    tag: 'Trips & clubs',
+    title: 'Zero-spreadsheet splits',
+    copy: 'Log station cabs or fest budgets without manual reconciliation.',
   },
   {
-    title: 'A fair settle-up',
-    copy: 'Equal, exact, or percentage splits, then the fewest payments to close it.',
+    tag: 'Min hops',
+    title: 'Clean settle-up',
+    copy: 'Equal, exact, or percentage splits with simplified transfers.',
+  },
+]
+
+const sampleReceipts = [
+  {
+    header: 'Room 214 · tonight',
+    status: 'Open tab',
+    lines: [
+      ['Maggi night', '₹180'],
+      ['Cab to station', '₹640'],
+      ['Printouts', '₹45'],
+    ],
+    summaryLabel: 'You owe Priya',
+    summaryValue: '₹205',
+  },
+  {
+    header: 'Rishikesh cab · 11pm',
+    status: 'Simplified',
+    lines: [
+      ['Tempo traveller', '₹2,400'],
+      ['Toll + parking', '₹320'],
+      ['Chai stop', '₹160'],
+    ],
+    summaryLabel: '2 transfers left',
+    summaryValue: '₹720',
+  },
+  {
+    header: 'Mess extras · wing',
+    status: 'All square',
+    lines: [
+      ['Paneer bowl', '₹240'],
+      ['Cold coffee x4', '₹200'],
+    ],
+    summaryLabel: 'Net balance',
+    summaryValue: '₹0.00',
   },
 ]
 
@@ -139,6 +177,22 @@ async function fetchGroupsForUser(userId) {
   return data ?? []
 }
 
+function BrandMark() {
+  return (
+    <span className="flex items-center gap-3">
+      <span className="grid h-9 w-9 place-items-center rounded-xl border border-white/15 bg-[#382451] text-sm font-bold text-[#C8F169]">
+        ₹
+      </span>
+      <span className="leading-tight">
+        
+        <span className="block text-lg font-semibold tracking-tight text-[#F6F1FC]">
+          Settle Up
+        </span>
+      </span>
+    </span>
+  )
+}
+
 export default function App() {
   const [user, setUser] = useState(readSession)
 
@@ -146,7 +200,6 @@ export default function App() {
     if (needsSetup()) return undefined
     let cancelled = false
 
-    // Handles both existing sessions AND Google OAuth redirect callbacks
     supabase.auth.getSession().then(async ({ data: { session } }) => {
       if (cancelled || !session?.user) return
       try {
@@ -207,40 +260,38 @@ export default function App() {
 
 function Landing({ onAuth }) {
   return (
-    <div className="landing-bg min-h-svh">
-      <header className="mx-auto flex max-w-6xl items-center justify-between px-5 py-5 sm:px-8">
-        <div className="flex items-center gap-3">
-          <span className="grid h-9 w-9 place-items-center rounded-xl bg-maroon text-sm font-semibold text-paper">
-            ₹
+    <div className="landing-bg min-h-svh text-[#F6F1FC]">
+      <header className="border-b border-white/10 bg-[#100B1D]/85 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4 sm:px-8">
+          <BrandMark />
+          <span className="hidden rounded-full border border-white/10 bg-[#241638] px-3 py-1 text-xs font-medium text-[#B5A8C7] sm:inline-block">
+            IITR edition
           </span>
-          <div>
-            <p className="text-[11px] font-semibold tracking-[0.2em] text-maroon uppercase">
-              IIT Roorkee
-            </p>
-            <p className="font-display text-lg leading-none">Expense Splitter</p>
-          </div>
         </div>
-        <p className="hidden text-sm text-ink-soft sm:block">Hostel bills, without the awkward maths</p>
       </header>
 
-      <main className="mx-auto grid max-w-6xl items-center gap-12 px-5 pt-6 pb-16 sm:px-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.85fr)] lg:pt-10">
+      <main className="mx-auto grid max-w-6xl items-center gap-12 px-5 pt-8 pb-16 sm:px-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(340px,0.85fr)] lg:pt-14">
         <section>
-          <p className="text-xs font-semibold tracking-[0.22em] text-brass uppercase">
-            For rooms, mess tables, trips, and clubs
+          <p className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-[#241638] px-3.5 py-1 text-xs font-medium text-[#B5A8C7]">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#C8F169]" />
+            Rooms, mess tables, trips, and clubs
           </p>
-          <h1 className="font-display mt-4 max-w-xl text-5xl leading-[1.05] font-medium tracking-tight text-ink sm:text-6xl">
-            Split the hostel bill. Keep the friendship.
+          <h1 className="mt-4 max-w-xl text-4xl font-semibold leading-[1.1] tracking-tight text-[#F6F1FC] sm:text-5xl">
+            Split shared bills <span className="text-[#C8F169]">without friction.</span>
           </h1>
-          <p className="mt-5 max-w-lg text-lg leading-relaxed text-ink-soft">
-            A shared ledger for IITR life. Create a group, log who paid for the
-            cab or the midnight Maggi, and settle up with as few payments as possible.
+          <p className="mt-4 max-w-lg text-base leading-relaxed text-[#B5A8C7]">
+            A calm ledger for hostel and campus life. Create a group, log who paid for
+            cabs or late-night food, and settle up in the fewest transfers.
           </p>
 
-          <ul className="mt-8 grid gap-3 sm:grid-cols-3">
+          <ul className="mt-8 grid gap-3.5 sm:grid-cols-3">
             {features.map((feature) => (
-              <li key={feature.title} className="rounded-2xl border border-line bg-card/80 px-4 py-4">
-                <p className="text-sm font-semibold">{feature.title}</p>
-                <p className="mt-1.5 text-sm leading-snug text-ink-soft">{feature.copy}</p>
+              <li key={feature.title} className="fintech-card p-4">
+                <span className="inline-block rounded-md bg-[#382451] px-2 py-0.5 text-[11px] font-medium text-[#C8F169]">
+                  {feature.tag}
+                </span>
+                <p className="mt-3 text-sm font-semibold text-[#F6F1FC]">{feature.title}</p>
+                <p className="mt-1 text-xs leading-relaxed text-[#B5A8C7]">{feature.copy}</p>
               </li>
             ))}
           </ul>
@@ -255,32 +306,41 @@ function Landing({ onAuth }) {
 }
 
 function Receipt() {
-  const lines = [
-    ['Maggi night', '₹180'],
-    ['Cab to station', '₹640'],
-    ['Printouts', '₹45'],
-  ]
+  const [index, setIndex] = useState(0)
+  const current = sampleReceipts[index]
 
   return (
-    <figure className="mt-10 max-w-sm -rotate-1 rounded-2xl border border-line bg-card px-5 py-4 shadow-[0_24px_50px_-28px_rgba(70,32,20,0.55)]">
-      <figcaption className="flex items-center justify-between text-[11px] font-semibold tracking-[0.16em] text-ink-soft uppercase">
-        <span>Room 214 · tonight</span>
-        <span className="text-brass">Open</span>
-      </figcaption>
-      <div className="my-3 border-t border-dashed border-line" />
-      <ul className="space-y-2 text-sm">
-        {lines.map(([label, amount]) => (
-          <li key={label} className="flex justify-between">
-            <span>{label}</span>
-            <span className="font-medium tabular-nums">{amount}</span>
-          </li>
-        ))}
-      </ul>
-      <div className="my-3 border-t border-dashed border-line" />
-      <p className="flex justify-between text-sm">
-        <span className="text-ink-soft">You owe Priya</span>
-        <span className="font-semibold text-maroon tabular-nums">₹205</span>
-      </p>
+    <figure className="mt-8 max-w-sm">
+      <button
+        type="button"
+        onClick={() => setIndex((prev) => (prev + 1) % sampleReceipts.length)}
+        className="fintech-card w-full p-5 text-left cursor-pointer"
+        title="Click to cycle sample bills"
+      >
+        <div className="flex items-center justify-between text-xs font-medium text-[#B5A8C7]">
+          <span>{current.header}</span>
+          <span className="rounded-full border border-white/10 bg-[#382451] px-2.5 py-0.5 text-[11px] font-medium text-[#C8F169]">
+            {current.status}
+          </span>
+        </div>
+        <div className="my-3.5 border-t border-white/10" />
+        <ul className="space-y-2 text-sm text-[#F6F1FC]">
+          {current.lines.map(([label, amount]) => (
+            <li key={label} className="flex justify-between gap-4">
+              <span className="text-[#B5A8C7]">{label}</span>
+              <span className="font-semibold text-[#F6F1FC] tabular-nums">{amount}</span>
+            </li>
+          ))}
+        </ul>
+        <div className="my-3.5 border-t border-white/10" />
+        <p className="flex items-center justify-between text-sm">
+          <span className="text-[#B5A8C7]">{current.summaryLabel}</span>
+          <span className="font-semibold text-[#C8F169] tabular-nums">{current.summaryValue}</span>
+        </p>
+        <p className="mt-3 text-[11px] font-medium text-[#887A9E]">
+          Click to preview next ledger ({index + 1}/{sampleReceipts.length})
+        </p>
+      </button>
     </figure>
   )
 }
@@ -373,18 +433,21 @@ function AuthCard({ onAuth }) {
   }
 
   return (
-    <section className="rounded-3xl border border-line bg-card p-6 shadow-[0_30px_70px_-36px_rgba(60,28,18,0.55)] sm:p-8">
-      <p className="text-xs font-semibold tracking-[0.18em] text-maroon uppercase">Your ledger</p>
-      <h2 className="font-display mt-2 text-3xl font-medium">
-        {mode === 'signup' ? 'Create an account' : 'Log in'}
+    <section className="surface-card p-6 sm:p-8">
+      <p className="text-xs font-semibold tracking-[0.14em] text-[#B5A8C7] uppercase">Account</p>
+      <h2 className="mt-1.5 text-2xl font-semibold tracking-tight text-[#F6F1FC]">
+        {mode === 'signup' ? 'Create an account' : 'Welcome back'}
       </h2>
-      <p className="mt-2 text-sm leading-relaxed text-ink-soft">
+      <p className="mt-1.5 text-sm leading-relaxed text-[#B5A8C7]">
         {mode === 'signup'
-          ? 'Sign up with any email or continue with Google to enter your group dashboard.'
+          ? 'Sign up with email or Google to open your shared groups.'
           : 'Log in with your email and password or Google.'}
       </p>
 
-      <div className="mt-5 grid grid-cols-2 rounded-full bg-sand p-1 text-sm font-medium" role="tablist">
+      <div
+        className="mt-5 grid grid-cols-2 rounded-xl border border-white/10 bg-[#190F2B] p-1 text-sm font-medium"
+        role="tablist"
+      >
         {[
           ['signup', 'Sign up'],
           ['login', 'Log in'],
@@ -395,8 +458,10 @@ function AuthCard({ onAuth }) {
             role="tab"
             aria-selected={mode === value}
             onClick={() => switchMode(value)}
-            className={`rounded-full px-3 py-2 transition ${
-              mode === value ? 'bg-card text-ink shadow-sm' : 'text-ink-soft hover:text-ink'
+            className={`rounded-lg px-3 py-2 transition cursor-pointer ${
+              mode === value
+                ? 'bg-[#C8F169] font-semibold text-[#100B1D]'
+                : 'text-[#B5A8C7] hover:text-[#F6F1FC]'
             }`}
           >
             {label}
@@ -407,35 +472,37 @@ function AuthCard({ onAuth }) {
       <button
         type="button"
         onClick={handleGoogleSignIn}
-        className="mt-4 flex w-full items-center justify-center gap-2.5 rounded-xl border border-line bg-paper px-4 py-3 text-sm font-semibold text-ink transition hover:bg-sand"
+        className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-[#382451] px-4 py-2.5 text-sm font-medium text-[#F6F1FC] transition hover:border-white/20 hover:bg-[#432C60] cursor-pointer"
       >
-        <span>Continue with Google (Gmail)</span>
+        <span>Continue with Google</span>
       </button>
 
-      <div className="my-4 flex items-center gap-3 text-xs text-ink-soft uppercase">
-        <span className="h-px flex-1 bg-line" />
-        <span>or with email</span>
-        <span className="h-px flex-1 bg-line" />
+      <div className="my-5 flex items-center gap-3 text-xs text-[#887A9E]">
+        <span className="h-px flex-1 bg-white/10" />
+        <span>or email</span>
+        <span className="h-px flex-1 bg-white/10" />
       </div>
 
       <form className="space-y-4" onSubmit={handleSubmit} noValidate>
         {mode === 'signup' && (
           <label className="block">
-            <span className="text-sm font-medium">Name</span>
+            <span className="text-xs font-medium text-[#B5A8C7]">Name</span>
             <input
               value={name}
               onChange={(event) => setName(event.target.value)}
               autoComplete="name"
               placeholder="Aarav Sharma"
               aria-invalid={Boolean(fieldErrors.name)}
-              className="mt-1.5 w-full rounded-xl border border-line bg-paper px-3.5 py-3 text-base outline-none focus:border-maroon"
+              className="fintech-input mt-1.5 w-full px-3.5 py-2.5 text-sm"
             />
-            {fieldErrors.name && <span className="mt-1.5 block text-sm text-maroon">{fieldErrors.name}</span>}
+            {fieldErrors.name && (
+              <span className="mt-1.5 block text-xs font-medium text-[#F08A8A]">{fieldErrors.name}</span>
+            )}
           </label>
         )}
 
         <label className="block">
-          <span className="text-sm font-medium">Email</span>
+          <span className="text-xs font-medium text-[#B5A8C7]">Email</span>
           <input
             type="email"
             value={email}
@@ -443,13 +510,15 @@ function AuthCard({ onAuth }) {
             autoComplete="email"
             placeholder="you@gmail.com"
             aria-invalid={Boolean(fieldErrors.email)}
-            className="mt-1.5 w-full rounded-xl border border-line bg-paper px-3.5 py-3 text-base outline-none focus:border-maroon"
+            className="fintech-input mt-1.5 w-full px-3.5 py-2.5 text-sm"
           />
-          {fieldErrors.email && <span className="mt-1.5 block text-sm text-maroon">{fieldErrors.email}</span>}
+          {fieldErrors.email && (
+            <span className="mt-1.5 block text-xs font-medium text-[#F08A8A]">{fieldErrors.email}</span>
+          )}
         </label>
 
         <label className="block">
-          <span className="text-sm font-medium">Password</span>
+          <span className="text-xs font-medium text-[#B5A8C7]">Password</span>
           <input
             type="password"
             value={password}
@@ -457,15 +526,18 @@ function AuthCard({ onAuth }) {
             autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
             placeholder="At least 6 characters"
             aria-invalid={Boolean(fieldErrors.password)}
-            className="mt-1.5 w-full rounded-xl border border-line bg-paper px-3.5 py-3 text-base outline-none focus:border-maroon"
+            className="fintech-input mt-1.5 w-full px-3.5 py-2.5 text-sm"
           />
           {fieldErrors.password && (
-            <span className="mt-1.5 block text-sm text-maroon">{fieldErrors.password}</span>
+            <span className="mt-1.5 block text-xs font-medium text-[#F08A8A]">{fieldErrors.password}</span>
           )}
         </label>
 
         {formError && (
-          <p role="alert" className="rounded-xl bg-[#f8ece8] px-3.5 py-3 text-sm text-maroon-deep">
+          <p
+            role="alert"
+            className="rounded-xl border border-[#F08A8A]/40 bg-[#3B1924] px-3.5 py-2.5 text-xs font-medium text-[#F6D6D6]"
+          >
             {formError}
           </p>
         )}
@@ -473,9 +545,9 @@ function AuthCard({ onAuth }) {
         <button
           type="submit"
           disabled={pending}
-          className="w-full rounded-xl bg-maroon px-4 py-3 text-sm font-semibold text-paper transition hover:bg-maroon-deep disabled:cursor-wait disabled:opacity-70"
+          className="cta-lime w-full rounded-xl px-4 py-2.5 text-sm font-semibold disabled:cursor-wait disabled:opacity-65 cursor-pointer"
         >
-          {pending ? 'Please wait…' : mode === 'signup' ? 'Sign up' : 'Log in'}
+          {pending ? 'Please wait…' : mode === 'signup' ? 'Create account' : 'Log in'}
         </button>
       </form>
     </section>
@@ -526,7 +598,6 @@ function Dashboard({ user, onSignOut }) {
     }
   }, [user.id])
 
-  // Restore open group from URL hash on reload and handle browser Back/Forward
   useEffect(() => {
     function syncFromHash() {
       const id = getGroupIdFromHash()
@@ -586,34 +657,31 @@ function Dashboard({ user, onSignOut }) {
   }
 
   return (
-    <div className="min-h-svh bg-paper">
-      <header className="border-b border-line bg-card/80">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
+    <div className="landing-bg min-h-svh text-[#F6F1FC]">
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#100B1D]/85 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-3.5 sm:px-8">
           <button
             type="button"
             onClick={closeGroup}
-            className="flex cursor-pointer items-center gap-3 text-left transition hover:opacity-80"
+            className="text-left transition hover:opacity-90 cursor-pointer"
           >
-            <span className="grid h-9 w-9 place-items-center rounded-xl bg-maroon text-sm font-semibold text-paper">
-              ₹
-            </span>
-            <div>
-              <p className="text-[11px] font-semibold tracking-[0.18em] text-maroon uppercase">IITR</p>
-              <p className="font-display text-lg leading-none">Expense Splitter</p>
-            </div>
+            <BrandMark />
           </button>
+
           <div className="flex items-center gap-3">
-            <span className="grid h-10 w-10 place-items-center rounded-full bg-sand text-sm font-semibold text-maroon-deep">
-              {initials(user.name)}
-            </span>
-            <div className="hidden min-w-0 sm:block">
-              <p className="truncate text-sm font-semibold">{user.name}</p>
-              <p className="truncate text-xs text-ink-soft">{user.email}</p>
+            <div className="flex items-center gap-2.5 rounded-full border border-white/10 bg-[#241638] py-1 pr-3 pl-1">
+              <span className="grid h-7 w-7 place-items-center rounded-full bg-[#382451] text-xs font-semibold text-[#C8F169]">
+                {initials(user.name)}
+              </span>
+              <div className="hidden min-w-0 sm:block">
+                <p className="max-w-[140px] truncate text-xs font-medium text-[#F6F1FC]">{user.name}</p>
+                <p className="max-w-[160px] truncate text-[11px] text-[#B5A8C7]">{user.email}</p>
+              </div>
             </div>
             <button
               type="button"
               onClick={onSignOut}
-              className="rounded-full border border-line px-3 py-2 text-sm font-medium hover:bg-sand"
+              className="rounded-xl border border-white/10 bg-[#241638] px-3.5 py-2 text-xs font-medium text-[#F6F1FC] transition hover:border-white/20 hover:bg-[#382451] cursor-pointer"
             >
               Sign out
             </button>
@@ -630,31 +698,33 @@ function Dashboard({ user, onSignOut }) {
         />
       ) : hashGroupId && loading ? (
         <main className="mx-auto max-w-6xl px-5 py-12 sm:px-8">
-          <p className="text-sm text-ink-soft">Loading ledger…</p>
+          <p className="text-sm font-medium text-[#B5A8C7]">Loading ledger…</p>
         </main>
       ) : (
         <main className="mx-auto grid max-w-6xl gap-8 px-5 py-8 sm:px-8 lg:grid-cols-[minmax(280px,340px)_minmax(0,1fr)] lg:items-start">
-          <section className="rounded-3xl border border-line bg-card p-6 lg:sticky lg:top-6">
-            <h1 className="font-display text-3xl font-medium">New group</h1>
-            <p className="mt-2 text-sm leading-relaxed text-ink-soft">
-              Start a ledger for your room, a mess table, a trip, or a club event. You are added as the first member.
+          <section className="surface-card p-6 lg:sticky lg:top-24">
+            <h1 className="text-xl font-semibold tracking-tight text-[#F6F1FC]">New group</h1>
+            <p className="mt-1.5 text-sm leading-relaxed text-[#B5A8C7]">
+              Start a ledger for your room, mess table, trip, or club. You are added as the first member.
             </p>
-            <form className="mt-5 space-y-3" onSubmit={handleCreate}>
+            <form className="mt-5 space-y-4" onSubmit={handleCreate}>
               <label className="block">
-                <span className="text-sm font-medium">Group name</span>
+                <span className="text-xs font-medium text-[#B5A8C7]">Group name</span>
                 <input
                   value={groupName}
                   onChange={(event) => setGroupName(event.target.value)}
                   placeholder="Cautley wing, Rishikesh trip…"
                   aria-invalid={Boolean(nameError)}
-                  className="mt-1.5 w-full rounded-xl border border-line bg-paper px-3.5 py-3 text-base outline-none focus:border-maroon"
+                  className="fintech-input mt-1.5 w-full px-3.5 py-2.5 text-sm"
                 />
-                {nameError && <span className="mt-1.5 block text-sm text-maroon">{nameError}</span>}
+                {nameError && (
+                  <span className="mt-1.5 block text-xs font-medium text-[#F08A8A]">{nameError}</span>
+                )}
               </label>
               <button
                 type="submit"
                 disabled={pending}
-                className="w-full rounded-xl bg-maroon px-4 py-3 text-sm font-semibold text-paper transition hover:bg-maroon-deep disabled:cursor-wait disabled:opacity-70"
+                className="cta-lime w-full rounded-xl px-4 py-2.5 text-sm font-semibold disabled:cursor-wait disabled:opacity-65 cursor-pointer"
               >
                 {pending ? 'Creating…' : 'Create group'}
               </button>
@@ -664,23 +734,26 @@ function Dashboard({ user, onSignOut }) {
           <section>
             <div className="flex items-end justify-between gap-3">
               <div>
-                <h2 className="font-display text-3xl font-medium">Your groups</h2>
-                <p className="mt-1 text-sm text-ink-soft">Groups you belong to, newest first.</p>
+                <h2 className="text-2xl font-semibold tracking-tight text-[#F6F1FC]">Your groups</h2>
+                <p className="mt-1 text-sm text-[#B5A8C7]">Groups you belong to, newest first.</p>
               </div>
             </div>
 
             {error && (
-              <p role="alert" className="mt-5 rounded-2xl bg-[#f8ece8] px-4 py-3 text-sm text-maroon-deep">
+              <p
+                role="alert"
+                className="mt-5 rounded-xl border border-[#F08A8A]/40 bg-[#3B1924] px-4 py-3 text-sm font-medium text-[#F6D6D6]"
+              >
                 {error}
               </p>
             )}
 
             {loading ? (
-              <p className="mt-6 text-sm text-ink-soft">Loading your groups…</p>
+              <p className="mt-6 text-sm text-[#B5A8C7]">Loading your groups…</p>
             ) : groups.length === 0 && !error ? (
-              <div className="mt-6 rounded-3xl border border-dashed border-line bg-card px-6 py-10 text-center">
-                <p className="font-display text-2xl">No groups yet</p>
-                <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-ink-soft">
+              <div className="surface-card mt-6 border-dashed px-6 py-12 text-center">
+                <p className="text-lg font-semibold text-[#F6F1FC]">No groups yet</p>
+                <p className="mx-auto mt-1.5 max-w-sm text-sm leading-relaxed text-[#B5A8C7]">
                   Create one for your wing, a weekend trip, or the people you share a mess table with.
                 </p>
               </div>
@@ -694,16 +767,18 @@ function Dashboard({ user, onSignOut }) {
                       <button
                         type="button"
                         onClick={() => openGroup(group)}
-                        className="w-full rounded-2xl border border-line bg-card px-5 py-4 text-left transition hover:border-maroon"
+                        className="fintech-card w-full px-5 py-4 text-left cursor-pointer"
                       >
                         <div className="flex items-start justify-between gap-3">
-                          <h3 className="font-display text-2xl leading-tight">{group.name}</h3>
-                          <span className="shrink-0 rounded-full bg-sand px-2.5 py-1 text-xs font-medium text-ink-soft">
+                          <h3 className="text-lg font-semibold tracking-tight text-[#F6F1FC]">
+                            {group.name}
+                          </h3>
+                          <span className="shrink-0 rounded-full border border-white/10 bg-[#382451] px-2.5 py-0.5 text-xs font-medium text-[#C8F169]">
                             {count} {count === 1 ? 'member' : 'members'}
                           </span>
                         </div>
-                        <p className="mt-2 text-sm text-ink-soft">
-                          {yours ? 'You created this' : 'Shared with you'}
+                        <p className="mt-2 text-xs text-[#B5A8C7]">
+                          {yours ? 'Created by you' : 'Shared with you'}
                           {group.created_at ? ` · ${formatDate(group.created_at)}` : ''} · Open ledger →
                         </p>
                       </button>
