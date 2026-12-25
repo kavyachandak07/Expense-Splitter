@@ -24,3 +24,7 @@ A web app for splitting shared expenses in hostel life: a room, a mess table, a 
 
 ## Use of AI tools
 I am using Claude (an AI assistant) to help me plan, learn and review. Claude also generated a reference version of this project, which I use to study. I will make sure I understand the code and implement and test each part myself. In every PR, I will disclose what AI helped with, if anything.
+
+## Known Limitations
+
+- Expenses cannot be edited directly in the interface. To correct an expense, delete it and add it again.
