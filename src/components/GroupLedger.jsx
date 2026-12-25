@@ -47,16 +47,17 @@ export default function GroupLedger({ group, currentUser, onBack, friendlyError 
   const [settlements, setSettlements] = useState([])
   const [recordingKey, setRecordingKey] = useState('')
   const [confirmModal, setConfirmModal] = useState(null)
-const [confirming, setConfirming] = useState(false)
+  const [confirming, setConfirming] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
-  // Add member state
+  const [balanceFilter, setBalanceFilter] = useState('all')
+  const [copiedSummary, setCopiedSummary] = useState(false)
+
   const [memberEmail, setMemberEmail] = useState('')
   const [memberStatus, setMemberStatus] = useState('')
   const [addingMember, setAddingMember] = useState(false)
 
-  // Expense form state
   const [editingId, setEditingId] = useState(null)
   const [description, setDescription] = useState('')
   const [amount, setAmount] = useState('')
@@ -170,6 +171,54 @@ const [confirming, setConfirming] = useState(false)
     [balances],
   )
 
+  const filteredMembers = useMemo(() => {
+    return members.filter((m) => {
+      const net = balances[m.id] ?? 0
+      if (balanceFilter === 'owes') return net < 0
+      if (balanceFilter === 'gets') return net > 0
+      if (balanceFilter === 'settled') return net === 0
+      return true
+    })
+  }, [members, balances, balanceFilter])
+
+  const previewSplits = useMemo(() => {
+    if (!members.length) return []
+    const totalPaise = toPaise(amount)
+    if (!totalPaise || totalPaise <= 0) return []
+    try {
+      const rows = calculateSplits(totalPaise, members, normalizeSplitType(splitType), splitValues)
+      return rows.map((row) => ({
+        userId: row.user_id,
+        name: memberById[row.user_id]?.name?.split(' ')[0] ?? 'Member',
+        sharePaise: row.share_paise,
+        pct: Math.round((row.share_paise / totalPaise) * 100),
+      }))
+    } catch {
+      return []
+    }
+  }, [amount, members, splitType, splitValues, memberById])
+
+  async function handleCopySummary() {
+    const lines =
+      settlementsPlan.length === 0
+        ? [`Settle Up · ${group.name}: All square! Zero kalesh.`]
+        : [
+            `Settle Up · ${group.name} (${settlementsPlan.length} transfers):`,
+            ...settlementsPlan.map((t) => {
+              const fromName = memberById[t.from]?.name ?? 'Member'
+              const toName = memberById[t.to]?.name ?? 'Member'
+              return `- ${fromName} → ${toName}: ${formatINR(t.amountPaise)}`
+            }),
+          ]
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'))
+      setCopiedSummary(true)
+      setTimeout(() => setCopiedSummary(false), 1800)
+    } catch {
+      setError('Could not copy summary to clipboard.')
+    }
+  }
+
   async function handleRecordSettlement(transfer) {
     const key = `${transfer.from}->${transfer.to}`
     setRecordingKey(key)
@@ -190,8 +239,6 @@ const [confirming, setConfirming] = useState(false)
       setRecordingKey('')
     }
   }
-
-  
 
   function resetForm() {
     setEditingId(null)
@@ -289,7 +336,6 @@ const [confirming, setConfirming] = useState(false)
     const firstAttempt = await supabase.from('splits').insert(withShareCols)
     if (!firstAttempt.error) return
 
-    // Fallback for schemas that only have owed_paise
     const fallbackRows = splitRows.map((row) => ({
       expense_id: expenseId,
       user_id: row.user_id,
@@ -391,14 +437,14 @@ const [confirming, setConfirming] = useState(false)
           .from('expenses')
           .delete()
           .eq('id', expense.id)
-  
+
         if (deleteError) throw deleteError
         if (editingId === expense.id) resetForm()
         await loadLedger()
       },
     })
   }
-  
+
   function handleDeleteSettlement(settlement) {
     const fromName = memberById[settlement.from_user]?.name ?? 'Member'
     const toName = memberById[settlement.to_user]?.name ?? 'Member'
@@ -416,7 +462,7 @@ const [confirming, setConfirming] = useState(false)
       },
     })
   }
-  
+
   async function runConfirmedAction() {
     if (!confirmModal) return
     setConfirming(true)
@@ -432,47 +478,70 @@ const [confirming, setConfirming] = useState(false)
     }
   }
 
+  const barPalette = ['bg-[#C8F169]', 'bg-[#9D79E6]', 'bg-[#F08A8A]', 'bg-[#7AC4F2]']
+
   return (
-    <main className="mx-auto max-w-6xl px-5 py-8 sm:px-8">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <main className="mx-auto max-w-6xl px-5 py-8 sm:px-8 text-[#F6F1FC]">
+      <div className="flex flex-col gap-4 border-b border-white/10 pb-6 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <button
             type="button"
             onClick={onBack}
-            className="text-sm font-medium text-maroon hover:underline"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#241638] px-3 py-1.5 text-xs font-medium text-[#B5A8C7] transition hover:border-white/20 hover:text-[#F6F1FC] cursor-pointer"
           >
-            ← Back to groups
+            ← All groups
           </button>
-          <h1 className="font-display mt-1 text-4xl font-medium">{group.name}</h1>
-          <p className="mt-1 text-sm text-ink-soft">
+          <h1 className="mt-3 text-3xl font-semibold tracking-tight text-[#F6F1FC] sm:text-4xl">
+            {group.name}
+          </h1>
+          <p className="mt-1 text-sm text-[#B5A8C7]">
             {members.length} {members.length === 1 ? 'member' : 'members'} · {expenses.length}{' '}
             {expenses.length === 1 ? 'expense' : 'expenses'}
           </p>
         </div>
+
+        <span
+          className={`inline-flex w-fit items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${
+            settlementsPlan.length === 0
+              ? 'border-[#A8D978]/35 bg-[#1F2F1E] text-[#A8D978]'
+              : 'border-white/10 bg-[#241638] text-[#B5A8C7]'
+          }`}
+        >
+          <span
+            className={`h-1.5 w-1.5 rounded-full ${
+              settlementsPlan.length === 0 ? 'bg-[#A8D978]' : 'bg-[#C8F169]'
+            }`}
+          />
+          {settlementsPlan.length === 0
+            ? 'All settled'
+            : `${settlementsPlan.length} ${settlementsPlan.length === 1 ? 'transfer' : 'transfers'} left`}
+        </span>
       </div>
 
       {error && (
-        <p role="alert" className="mt-5 rounded-2xl bg-[#f8ece8] px-4 py-3 text-sm text-maroon-deep">
+        <p
+          role="alert"
+          className="mt-6 rounded-xl border border-[#F08A8A]/40 bg-[#3B1924] px-4 py-3 text-sm font-medium text-[#F6D6D6]"
+        >
           {error}
         </p>
       )}
 
       {loading ? (
-        <p className="mt-8 text-sm text-ink-soft">Loading ledger…</p>
+        <p className="mt-8 text-sm text-[#B5A8C7]">Loading ledger…</p>
       ) : (
-        <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)] lg:items-start">
-          {/* Left column: Add/Edit Expense + Add Member */}
-          <div className="space-y-6 lg:sticky lg:top-6">
-            <section className="rounded-3xl border border-line bg-card p-6">
-              <div className="flex items-center justify-between">
-                <h2 className="font-display text-2xl font-medium">
+        <div className="mt-8 grid gap-7 lg:grid-cols-[minmax(300px,370px)_minmax(0,1fr)] lg:items-start">
+          <div className="space-y-5 lg:sticky lg:top-24">
+            <section className="surface-card p-6">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-lg font-semibold tracking-tight text-[#F6F1FC]">
                   {editingId ? 'Edit expense' : 'Add expense'}
                 </h2>
                 {editingId && (
                   <button
                     type="button"
                     onClick={resetForm}
-                    className="text-xs font-semibold text-maroon hover:underline"
+                    className="text-xs font-medium text-[#B5A8C7] transition hover:text-[#F6F1FC] cursor-pointer"
                   >
                     Cancel edit
                   </button>
@@ -481,18 +550,18 @@ const [confirming, setConfirming] = useState(false)
 
               <form className="mt-4 space-y-4" onSubmit={handleSubmitExpense} noValidate>
                 <label className="block">
-                  <span className="text-sm font-medium">Description</span>
+                  <span className="text-xs font-medium text-[#B5A8C7]">Description</span>
                   <input
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                     placeholder="Maggi night, cab to station…"
-                    className="mt-1.5 w-full rounded-xl border border-line bg-paper px-3.5 py-2.5 text-sm outline-none focus:border-maroon"
+                    className="fintech-input mt-1.5 w-full px-3.5 py-2.5 text-sm"
                   />
                 </label>
 
                 <div className="grid grid-cols-2 gap-3">
                   <label className="block">
-                    <span className="text-sm font-medium">Amount (₹)</span>
+                    <span className="text-xs font-medium text-[#B5A8C7]">Amount (₹)</span>
                     <input
                       type="number"
                       step="0.01"
@@ -500,16 +569,16 @@ const [confirming, setConfirming] = useState(false)
                       value={amount}
                       onChange={(e) => setAmount(e.target.value)}
                       placeholder="180.00"
-                      className="mt-1.5 w-full rounded-xl border border-line bg-paper px-3.5 py-2.5 text-sm tabular-nums outline-none focus:border-maroon"
+                      className="fintech-input mt-1.5 w-full px-3.5 py-2.5 text-sm tabular-nums"
                     />
                   </label>
 
                   <label className="block">
-                    <span className="text-sm font-medium">Paid by</span>
+                    <span className="text-xs font-medium text-[#B5A8C7]">Paid by</span>
                     <select
                       value={paidBy}
                       onChange={(e) => setPaidBy(e.target.value)}
-                      className="mt-1.5 w-full rounded-xl border border-line bg-paper px-3 py-2.5 text-sm outline-none focus:border-maroon"
+                      className="fintech-input mt-1.5 w-full px-3 py-2.5 text-sm"
                     >
                       {members.map((m) => (
                         <option key={m.id} value={m.id}>
@@ -521,8 +590,8 @@ const [confirming, setConfirming] = useState(false)
                 </div>
 
                 <div>
-                  <span className="text-sm font-medium">Split type</span>
-                  <div className="mt-1.5 grid grid-cols-3 rounded-full bg-sand p-1 text-xs font-medium">
+                  <span className="text-xs font-medium text-[#B5A8C7]">Split type</span>
+                  <div className="mt-1.5 grid grid-cols-3 rounded-xl border border-white/10 bg-[#190F2B] p-1 text-xs font-medium">
                     {[
                       ['equal', 'Equal'],
                       ['exact', 'Exact (₹)'],
@@ -535,8 +604,10 @@ const [confirming, setConfirming] = useState(false)
                           setSplitType(value)
                           setFormError('')
                         }}
-                        className={`rounded-full px-2 py-2 transition ${
-                          splitType === value ? 'bg-card text-ink shadow-sm' : 'text-ink-soft hover:text-ink'
+                        className={`rounded-lg px-2 py-2 transition cursor-pointer ${
+                          splitType === value
+                            ? 'bg-[#C8F169] font-semibold text-[#100B1D]'
+                            : 'text-[#B5A8C7] hover:text-[#F6F1FC]'
                         }`}
                       >
                         {label}
@@ -545,16 +616,44 @@ const [confirming, setConfirming] = useState(false)
                   </div>
                 </div>
 
+                {previewSplits.length > 0 && (
+                  <div className="surface-elevated p-3.5">
+                    <div className="flex items-center justify-between text-[11px] font-medium text-[#B5A8C7]">
+                      <span>Split preview</span>
+                      <span className="font-semibold text-[#C8F169] tabular-nums">
+                        {formatINR(toPaise(amount))}
+                      </span>
+                    </div>
+                    <div className="mt-2 flex h-2 w-full overflow-hidden rounded-full bg-[#100B1D]">
+                      {previewSplits.map((item, idx) => (
+                        <div
+                          key={item.userId}
+                          style={{ width: `${Math.max(item.pct, 4)}%` }}
+                          className={barPalette[idx % barPalette.length]}
+                          title={`${item.name}: ${formatINR(item.sharePaise)}`}
+                        />
+                      ))}
+                    </div>
+                    <p className="mt-2 flex flex-wrap gap-x-2.5 gap-y-1 text-[11px] text-[#B5A8C7]">
+                      {previewSplits.map((item) => (
+                        <span key={item.userId} className="tabular-nums">
+                          {item.name} {item.pct}%
+                        </span>
+                      ))}
+                    </p>
+                  </div>
+                )}
+
                 {splitType !== 'equal' && (
-                  <div className="space-y-2 rounded-2xl border border-line bg-paper p-3">
-                    <p className="text-xs font-medium text-ink-soft">
+                  <div className="surface-elevated space-y-2.5 p-3.5">
+                    <p className="text-xs text-[#B5A8C7]">
                       {splitType === 'exact'
                         ? 'Enter each member’s exact share in ₹:'
                         : 'Enter each member’s percentage (must total 100%):'}
                     </p>
                     {members.map((m) => (
                       <div key={m.id} className="flex items-center justify-between gap-3">
-                        <span className="truncate text-sm">{m.name}</span>
+                        <span className="truncate text-xs font-medium text-[#F6F1FC]">{m.name}</span>
                         <input
                           type="number"
                           step="0.01"
@@ -564,7 +663,7 @@ const [confirming, setConfirming] = useState(false)
                             setSplitValues((prev) => ({ ...prev, [m.id]: e.target.value }))
                           }
                           placeholder={splitType === 'exact' ? '0.00' : '0'}
-                          className="w-24 rounded-lg border border-line bg-card px-2.5 py-1.5 text-right text-sm tabular-nums outline-none focus:border-maroon"
+                          className="fintech-input w-24 px-2.5 py-1.5 text-right text-xs tabular-nums"
                         />
                       </div>
                     ))}
@@ -572,7 +671,10 @@ const [confirming, setConfirming] = useState(false)
                 )}
 
                 {formError && (
-                  <p role="alert" className="rounded-xl bg-[#f8ece8] px-3 py-2.5 text-sm text-maroon-deep">
+                  <p
+                    role="alert"
+                    className="rounded-xl border border-[#F08A8A]/40 bg-[#3B1924] px-3 py-2.5 text-xs font-medium text-[#F6D6D6]"
+                  >
                     {formError}
                   </p>
                 )}
@@ -580,89 +682,124 @@ const [confirming, setConfirming] = useState(false)
                 <button
                   type="submit"
                   disabled={saving}
-                  className="w-full rounded-xl bg-maroon px-4 py-3 text-sm font-semibold text-paper transition hover:bg-maroon-deep disabled:cursor-wait disabled:opacity-70"
+                  className="cta-lime w-full rounded-xl px-4 py-2.5 text-sm font-semibold disabled:cursor-wait disabled:opacity-65 cursor-pointer"
                 >
                   {saving ? 'Saving…' : editingId ? 'Save changes' : 'Add expense'}
                 </button>
               </form>
             </section>
 
-            <section className="rounded-3xl border border-line bg-card p-6">
-              <h3 className="font-display text-xl font-medium">Add a member</h3>
-              <p className="mt-1 text-xs text-ink-soft">
-                Add a friend who has already signed up using their email.
+            <section className="surface-card p-5">
+              <h3 className="text-base font-semibold tracking-tight text-[#F6F1FC]">Add member</h3>
+              <p className="mt-1 text-xs text-[#B5A8C7]">
+                Invite a teammate who already has an account.
               </p>
-              <form className="mt-3 flex gap-2" onSubmit={handleAddMember}>
+              <form className="mt-3.5 flex gap-2" onSubmit={handleAddMember}>
                 <input
                   type="email"
                   value={memberEmail}
                   onChange={(e) => setMemberEmail(e.target.value)}
                   placeholder="friend@gmail.com"
-                  className="min-w-0 flex-1 rounded-xl border border-line bg-paper px-3 py-2 text-sm outline-none focus:border-maroon"
+                  className="fintech-input min-w-0 flex-1 px-3 py-2 text-sm"
                 />
                 <button
                   type="submit"
                   disabled={addingMember}
-                  className="shrink-0 rounded-xl border border-line bg-sand px-3.5 py-2 text-sm font-semibold hover:bg-paper"
+                  className="shrink-0 rounded-xl border border-white/10 bg-[#382451] px-4 py-2 text-sm font-medium text-[#F6F1FC] transition hover:border-white/20 hover:bg-[#452D63] disabled:opacity-60 cursor-pointer"
                 >
                   {addingMember ? '…' : 'Add'}
                 </button>
               </form>
-              {memberStatus && <p className="mt-2 text-xs text-ink-soft">{memberStatus}</p>}
+              {memberStatus && <p className="mt-2.5 text-xs font-medium text-[#C8F169]">{memberStatus}</p>}
             </section>
           </div>
 
-          {/* Right column: Live Balances + Settle Up + Expense History */}
           <div className="space-y-6">
-            <section className="rounded-3xl border border-line bg-card p-6">
-              <div className="flex items-center justify-between">
-                <h2 className="font-display text-2xl font-medium">Live balances</h2>
-                <span className="rounded-full bg-sand px-2.5 py-1 text-[11px] font-semibold text-ink-soft tabular-nums">
-                  Sum check: {formatINR(totalCheck)}
+            <section className="surface-card p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-xl font-semibold tracking-tight text-[#F6F1FC]">Live balances</h2>
+                <span className="rounded-full border border-white/10 bg-[#190F2B] px-3 py-1 text-[11px] font-medium text-[#B5A8C7] tabular-nums">
+                  Check: {formatINR(totalCheck)}
                 </span>
               </div>
-              <ul className="mt-4 divide-y divide-line">
-                {members.map((m) => {
-                  const net = balances[m.id] ?? 0
-                  return (
-                    <li key={m.id} className="flex items-center justify-between py-3 text-sm">
-                      <div>
-                        <p className="font-medium">
-                          {m.id === currentUser.id ? `${m.name} (you)` : m.name}
-                        </p>
-                        <p className="text-xs text-ink-soft">{m.email}</p>
-                      </div>
-                      <span
-                        className={`font-semibold tabular-nums ${
-                          net > 0
-                            ? 'text-emerald-700'
+
+              <div className="mt-4 flex flex-wrap gap-1.5">
+                {[
+                  ['all', 'All'],
+                  ['owes', 'In debt'],
+                  ['gets', 'Gets back'],
+                  ['settled', 'Square'],
+                ].map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setBalanceFilter(key)}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+                      balanceFilter === key
+                        ? 'bg-[#C8F169] font-semibold text-[#100B1D]'
+                        : 'border border-white/10 bg-[#190F2B] text-[#B5A8C7] hover:border-white/20 hover:text-[#F6F1FC]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              <ul className="mt-4 divide-y divide-white/10">
+                {filteredMembers.length === 0 ? (
+                  <li className="py-4 text-sm text-[#B5A8C7]">No members in this filter.</li>
+                ) : (
+                  filteredMembers.map((m) => {
+                    const net = balances[m.id] ?? 0
+                    return (
+                      <li key={m.id} className="flex items-center justify-between gap-3 py-3 text-sm">
+                        <div className="min-w-0">
+                          <p className="font-medium text-[#F6F1FC]">
+                            {m.id === currentUser.id ? `${m.name} (you)` : m.name}
+                          </p>
+                          <p className="truncate text-xs text-[#B5A8C7]">{m.email}</p>
+                        </div>
+                        <span
+                          className={`shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-medium tabular-nums ${
+                            net > 0
+                              ? 'border-[#A8D978]/30 bg-[#1E2E1D] text-[#A8D978]'
+                              : net < 0
+                                ? 'border-[#F08A8A]/30 bg-[#351B24] text-[#F08A8A]'
+                                : 'border-white/10 bg-[#190F2B] text-[#B5A8C7]'
+                          }`}
+                        >
+                          {net > 0
+                            ? `Gets back ${formatINR(net)}`
                             : net < 0
-                              ? 'text-maroon'
-                              : 'text-ink-soft'
-                        }`}
-                      >
-                        {net > 0
-                          ? `gets back ${formatINR(net)}`
-                          : net < 0
-                            ? `owes ${formatINR(-net)}`
-                            : 'settled (₹0.00)'}
-                      </span>
-                    </li>
-                  )
-                })}
+                              ? `Owes ${formatINR(-net)}`
+                              : 'Settled'}
+                        </span>
+                      </li>
+                    )
+                  })
+                )}
               </ul>
             </section>
 
-            <section className="rounded-3xl border border-line bg-card p-6">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="font-display text-2xl font-medium">Settle up</h2>
-                <span className="rounded-full bg-sand px-2.5 py-1 text-[11px] font-semibold text-ink-soft">
-                  {settlementsPlan.length} {settlementsPlan.length === 1 ? 'transfer' : 'transfers'}
-                </span>
+            <section className="surface-card p-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <h2 className="text-xl font-semibold tracking-tight text-[#F6F1FC]">Settle up</h2>
+                  <span className="rounded-full border border-white/10 bg-[#382451] px-2.5 py-0.5 text-xs font-semibold text-[#C8F169] tabular-nums">
+                    {settlementsPlan.length} {settlementsPlan.length === 1 ? 'transfer' : 'transfers'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleCopySummary}
+                  className="rounded-xl border border-white/10 bg-[#382451] px-3 py-1.5 text-xs font-medium text-[#F6F1FC] transition hover:border-white/20 hover:bg-[#452D63] cursor-pointer"
+                >
+                  {copiedSummary ? 'Copied summary' : 'Copy WA summary'}
+                </button>
               </div>
 
               {settlementsPlan.length === 0 ? (
-                <p className="mt-3 text-sm text-ink-soft">Everyone is settled up.</p>
+                <p className="mt-3 text-sm text-[#B5A8C7]">Everyone is settled up.</p>
               ) : (
                 <ul className="mt-4 space-y-2.5">
                   {settlementsPlan.map((t) => {
@@ -672,13 +809,13 @@ const [confirming, setConfirming] = useState(false)
                     return (
                       <li
                         key={key}
-                        className="flex flex-col gap-2 rounded-2xl border border-line bg-paper px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                        className="surface-elevated flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
                       >
-                        <div className="text-sm">
-                          <span className="font-semibold">{fromName}</span>
-                          <span className="mx-1.5 text-ink-soft">→</span>
-                          <span className="font-semibold">{toName}</span>
-                          <span className="ml-2 font-semibold tabular-nums text-maroon">
+                        <div className="flex flex-wrap items-center gap-2 text-sm text-[#F6F1FC]">
+                          <span className="font-medium">{fromName}</span>
+                          <span className="text-[#B5A8C7]">→</span>
+                          <span className="font-medium">{toName}</span>
+                          <span className="rounded-md bg-[#241638] px-2 py-0.5 text-xs font-semibold text-[#C8F169] tabular-nums">
                             {formatINR(t.amountPaise)}
                           </span>
                         </div>
@@ -686,7 +823,7 @@ const [confirming, setConfirming] = useState(false)
                           type="button"
                           disabled={recordingKey === key}
                           onClick={() => handleRecordSettlement(t)}
-                          className="w-full rounded-xl bg-maroon px-3.5 py-2 text-xs font-semibold text-paper transition hover:bg-maroon-deep disabled:opacity-60 sm:w-auto"
+                          className="cta-lime w-full rounded-xl px-3.5 py-2 text-xs font-semibold disabled:opacity-60 sm:w-auto cursor-pointer"
                         >
                           {recordingKey === key ? 'Recording…' : 'Record settlement'}
                         </button>
@@ -697,25 +834,33 @@ const [confirming, setConfirming] = useState(false)
               )}
 
               {settlements.length > 0 && (
-                <div className="mt-5 border-t border-dashed border-line pt-4">
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-soft">
+                <div className="mt-5 border-t border-white/10 pt-4">
+                  <h3 className="text-xs font-medium tracking-wide text-[#B5A8C7] uppercase">
                     Recorded settlements
                   </h3>
-                  <ul className="mt-2.5 space-y-2">
+                  <ul className="mt-3 divide-y divide-white/10">
                     {settlements.map((s) => (
                       <li
                         key={s.id}
-                        className="flex items-center justify-between gap-3 text-xs text-ink-soft"
+                        className="flex items-center justify-between gap-3 py-2.5 text-xs text-[#B5A8C7]"
                       >
-                        <span>
-                          <strong className="text-ink">{memberById[s.from_user]?.name ?? 'Member'}</strong> →{' '}
-                          <strong className="text-ink">{memberById[s.to_user]?.name ?? 'Member'}</strong> ·{' '}
-                          <span className="tabular-nums">{formatINR(s.amount_paise)}</span>
+                        <span className="min-w-0 truncate">
+                          <strong className="font-medium text-[#F6F1FC]">
+                            {memberById[s.from_user]?.name ?? 'Member'}
+                          </strong>{' '}
+                          →{' '}
+                          <strong className="font-medium text-[#F6F1FC]">
+                            {memberById[s.to_user]?.name ?? 'Member'}
+                          </strong>{' '}
+                          ·{' '}
+                          <span className="font-semibold text-[#A8D978] tabular-nums">
+                            {formatINR(s.amount_paise)}
+                          </span>
                         </span>
                         <button
                           type="button"
                           onClick={() => handleDeleteSettlement(s)}
-                          className="font-semibold text-maroon hover:underline"
+                          className="shrink-0 font-medium text-[#B5A8C7] transition hover:text-[#F08A8A] cursor-pointer"
                         >
                           Undo
                         </button>
@@ -727,11 +872,15 @@ const [confirming, setConfirming] = useState(false)
             </section>
 
             <section>
-              <h2 className="font-display text-2xl font-medium">Expense history</h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-xl font-semibold tracking-tight text-[#F6F1FC]">Expense history</h2>
+                <span className="text-xs text-[#B5A8C7]">{expenses.length} total</span>
+              </div>
+
               {expenses.length === 0 ? (
-                <div className="mt-4 rounded-3xl border border-dashed border-line bg-card px-6 py-10 text-center">
-                  <p className="font-display text-xl">No expenses yet</p>
-                  <p className="mt-1 text-sm text-ink-soft">
+                <div className="surface-card mt-4 border-dashed px-6 py-10 text-center">
+                  <p className="text-base font-semibold text-[#F6F1FC]">No expenses yet</p>
+                  <p className="mt-1 text-sm text-[#B5A8C7]">
                     Add your first bill on the left to start tracking balances.
                   </p>
                 </div>
@@ -740,33 +889,32 @@ const [confirming, setConfirming] = useState(false)
                   {expenses.map((expense) => {
                     const payer = memberById[expense.paid_by]
                     return (
-                      <li
-                        key={expense.id}
-                        className="rounded-2xl border border-line bg-card px-5 py-4"
-                      >
+                      <li key={expense.id} className="fintech-card p-5">
                         <div className="flex items-start justify-between gap-4">
-                          <div>
+                          <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
-                              <h3 className="text-base font-semibold">{expense.description}</h3>
-                              <span className="rounded-full bg-sand px-2 py-0.5 text-[11px] font-medium capitalize text-ink-soft">
+                              <h3 className="text-base font-semibold text-[#F6F1FC]">
+                                {expense.description}
+                              </h3>
+                              <span className="rounded-md bg-[#382451] px-2 py-0.5 text-[11px] font-medium capitalize text-[#C8F169]">
                                 {expense.split_type}
                               </span>
                             </div>
-                            <p className="mt-1 text-xs text-ink-soft">
+                            <p className="mt-1 text-xs text-[#B5A8C7]">
                               Paid by{' '}
-                              <span className="font-medium text-ink">
+                              <strong className="font-medium text-[#F6F1FC]">
                                 {payer ? (payer.id === currentUser.id ? 'you' : payer.name) : 'Unknown'}
-                              </span>
+                              </strong>
                               {expense.created_at ? ` · ${formatDate(expense.created_at)}` : ''}
                             </p>
                           </div>
-                          <p className="shrink-0 text-lg font-semibold tabular-nums">
+                          <p className="shrink-0 text-lg font-semibold text-[#C8F169] tabular-nums">
                             {formatINR(expense.amount_paise)}
                           </p>
                         </div>
 
-                        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-dashed border-line pt-3">
-                          <p className="text-xs text-ink-soft">
+                        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-3">
+                          <p className="text-xs text-[#B5A8C7]">
                             {(expense.splits ?? [])
                               .map((s) => {
                                 const who = memberById[s.user_id]?.name?.split(' ')[0] ?? 'Member'
@@ -778,18 +926,18 @@ const [confirming, setConfirming] = useState(false)
                               })
                               .join(' · ')}
                           </p>
-                          <div className="flex gap-3 text-xs font-semibold">
+                          <div className="flex items-center gap-3 text-xs font-medium">
                             <button
                               type="button"
                               onClick={() => startEdit(expense)}
-                              className="text-ink hover:text-maroon"
+                              className="text-[#B5A8C7] transition hover:text-[#F6F1FC] cursor-pointer"
                             >
                               Edit
                             </button>
                             <button
                               type="button"
                               onClick={() => handleDeleteExpense(expense)}
-                              className="text-maroon hover:underline"
+                              className="text-[#B5A8C7] transition hover:text-[#F08A8A] cursor-pointer"
                             >
                               Delete
                             </button>
@@ -804,26 +952,27 @@ const [confirming, setConfirming] = useState(false)
           </div>
         </div>
       )}
+
       {confirmModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-[2px]"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#07040F]/75 p-4 backdrop-blur-sm"
           onClick={() => !confirming && setConfirmModal(null)}
         >
           <div
             role="dialog"
             aria-modal="true"
-            className="w-full max-w-sm rounded-3xl border border-line bg-card p-6 shadow-xl"
+            className="surface-card w-full max-w-sm p-6"
             onClick={(e) => e.stopPropagation()}
           >
-            <h3 className="font-display text-2xl font-medium text-ink">{confirmModal.title}</h3>
-            <p className="mt-2 text-sm leading-relaxed text-ink-soft">{confirmModal.message}</p>
+            <h3 className="text-lg font-semibold text-[#F6F1FC]">{confirmModal.title}</h3>
+            <p className="mt-2 text-sm leading-relaxed text-[#B5A8C7]">{confirmModal.message}</p>
 
             <div className="mt-6 flex items-center justify-end gap-2.5">
               <button
                 type="button"
                 disabled={confirming}
                 onClick={() => setConfirmModal(null)}
-                className="rounded-xl border border-line bg-sand px-4 py-2 text-sm font-semibold text-ink transition hover:bg-paper disabled:opacity-60"
+                className="rounded-xl border border-white/10 bg-[#190F2B] px-4 py-2 text-xs font-medium text-[#B5A8C7] transition hover:text-[#F6F1FC] disabled:opacity-60 cursor-pointer"
               >
                 Cancel
               </button>
@@ -831,7 +980,7 @@ const [confirming, setConfirming] = useState(false)
                 type="button"
                 disabled={confirming}
                 onClick={runConfirmedAction}
-                className="rounded-xl bg-maroon px-4 py-2 text-sm font-semibold text-paper transition hover:bg-maroon-deep disabled:cursor-wait disabled:opacity-70"
+                className="cta-lime rounded-xl px-4 py-2 text-xs font-semibold disabled:cursor-wait disabled:opacity-65 cursor-pointer"
               >
                 {confirming ? 'Working…' : confirmModal.confirmLabel}
               </button>
