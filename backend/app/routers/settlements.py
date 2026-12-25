@@ -3,8 +3,9 @@
 from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import select
 
+from app.activity import log_payment
 from app.deps import CurrentUser, DbSession, IdInUrl, MemberGroup, load_member_ids
-from app.models import Settlement, User
+from app.models import ActivityKind, Settlement, User
 from app.schemas import SettlementInput, SettlementOut
 
 router = APIRouter(prefix="/groups/{group_id}/settlements", tags=["settlements"])
@@ -37,6 +38,7 @@ def record_settlement(
         created_by_id=current_user.id,
     )
     db.add(settlement)
+    log_payment(db, ActivityKind.PAYMENT_RECORDED, current_user, settlement)
     group.balances_changed()
     db.commit()
     return settlement
@@ -63,6 +65,7 @@ def delete_settlement(
     if settlement is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Settlement not found")
     require_payer_or_receiver(settlement, current_user)
+    log_payment(db, ActivityKind.PAYMENT_UNDONE, current_user, settlement)
     db.delete(settlement)
     group.balances_changed()
     db.commit()

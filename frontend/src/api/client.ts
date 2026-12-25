@@ -38,12 +38,29 @@ export interface RequestOptions {
   json?: unknown;
   /** Sent as an HTML form. Only login uses this, because FastAPI's OAuth2 login expects a form. */
   form?: Record<string, string>;
+  /** A photo to send, under the name the backend expects. */
+  upload?: { name: string; file: Blob };
   /** Login and signup don't send a token: an old one must not get in the way of a new login. */
   withToken?: boolean;
 }
 
+/** Sends a request and gives back the JSON in the reply. */
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = "GET", json, form, withToken = true } = options;
+  const response = await send(path, options);
+  if (response.status === 204) {
+    return undefined as T; // "No Content": a delete that worked
+  }
+  return (await response.json()) as T;
+}
+
+/** Fetches a file. A plain link can't do this, because a link doesn't send the login token. */
+export async function apiFile(path: string): Promise<Blob> {
+  return (await send(path, {})).blob();
+}
+
+/** The part both share: token, body and errors. Whatever comes back from here was a success. */
+async function send(path: string, options: RequestOptions): Promise<Response> {
+  const { method = "GET", json, form, upload, withToken = true } = options;
   const headers = new Headers({ Accept: "application/json" });
   let body: BodyInit | undefined;
 
@@ -52,6 +69,9 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     body = JSON.stringify(json);
   } else if (form !== undefined) {
     body = new URLSearchParams(form); // fetch sets the form Content-Type by itself
+  } else if (upload !== undefined) {
+    body = new FormData();
+    body.append(upload.name, upload.file);
   }
 
   const token = withToken ? loadToken() : null;
@@ -73,10 +93,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   if (!response.ok) {
     throw new ApiError(response.status, await readErrorMessage(response));
   }
-  if (response.status === 204) {
-    return undefined as T; // "No Content": a delete that worked
-  }
-  return (await response.json()) as T;
+  return response;
 }
 
 /** One problem in a 422 reply, e.g. {loc: ["body", "password"], msg: "String should ..."}. */

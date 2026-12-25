@@ -18,7 +18,7 @@ from pydantic import (
     model_validator,
 )
 
-from app.models import SplitType
+from app.models import ActivityKind, SplitType
 from app.security import MAX_PASSWORD_BYTES
 from app.splits import FULL_PERCENT
 
@@ -249,3 +249,39 @@ class BalancesOut(BaseModel):
     members: list[MemberBalance]
     debts: list[DebtOut]
     settle_up: list[DebtOut]
+
+
+class ActivityOut(BaseModel):
+    """One line of the group's history. Which fields are filled in depends on the kind."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    kind: ActivityKind
+    actor_id: int
+    description: str | None
+    amount_paise: int | None
+    old_amount_paise: int | None
+    payer_id: int | None
+    person_id: int | None
+    created_at: UtcDatetime
+
+
+class Features(BaseModel):
+    """Optional parts that are switched on for this server."""
+
+    bill_scan: bool
+
+
+class BillItem(BaseModel):
+    name: str
+    price_paise: int | None  # for the whole line. None: it could not be read
+
+
+class BillScanOut(BaseModel):
+    """What was read from a photo of a bill. A suggestion: a person checks it before saving."""
+
+    description: str
+    items: list[BillItem]
+    charges_paise: int  # taxes and other charges, minus discounts. Negative if those are larger
+    total_paise: int | None  # as printed on the bill, to compare with the sum of the rest

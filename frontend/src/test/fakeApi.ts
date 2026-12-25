@@ -19,7 +19,7 @@ export interface FakeReply {
 export interface FakeRequest {
   method: string;
   path: string;
-  body: unknown; // parsed JSON, or an object for a form
+  body: unknown; // parsed JSON, or an object for a form or an upload
   headers: Headers;
 }
 
@@ -56,6 +56,7 @@ export function fakeApi(routes: Record<string, Route>) {
 
 function parseBody(body: RequestInit["body"]): unknown {
   if (body instanceof URLSearchParams) return Object.fromEntries(body);
+  if (body instanceof FormData) return Object.fromEntries(body);
   if (typeof body === "string") return JSON.parse(body);
   return undefined;
 }

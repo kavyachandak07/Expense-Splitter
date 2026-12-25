@@ -1804,3 +1804,233 @@ UPI ID. The app showed the right bank-registered name and exactly ₹1,142.50. N
    redirect payments. With "me" there is nothing to forget.
 5. **Why is the QR code made in the browser?**
    It is only the link as a picture, so no server is needed. An online QR service would see everyone's payments.
+
+## Day 16 — Scanning a bill, and splitting it item by item
+
+### What was built
+
+**Scan a bill** next to **Add expense**: choose a photo of a bill, and Google's Gemini reads the items, the prices,
+the taxes and the total. You check it, untick whoever didn't share an item, and see at once what each person pays.
+**Save** stores an ordinary exact split. **Split only the total** goes on in the normal form instead.
+
+The button only appears if the server has a `GEMINI_API_KEY`.
+
+### Files
+
+| File | What it does |
+|---|---|
+| `backend/app/bill_scan.py` | The instructions for Gemini, the request, and the checks on its answer. |
+| `backend/app/routers/bill_scan.py` | `POST /groups/{id}/bill-scan` (photo in, form out) and `GET /features`. |
+| `backend/app/config.py` | `gemini_api_key` and `gemini_model`, from the environment. |
+| `frontend/src/group/shrinkPhoto.ts` | Makes the photo smaller in the browser before it is sent. |
+| `frontend/src/group/billDraft.ts` | The maths: who pays what. Plain functions without React. |
+| `frontend/src/group/BillScan.tsx` | Choosing the photo, and the form for checking what was read. |
+
+### The way of a photo
+
+```
+phone photo ─▶ shrunk in the browser ─▶ our server ─▶ Gemini ─▶ checked by our server ─▶ checked by you ─▶ saved
+   5 MB             about 300 KB        holds the key    reads        right shape?          right prices?
+```
+
+The browser can't ask Gemini itself: the key would have to be in the web page, where anyone could copy it.
+
+### Getting data from a language model, not a chat
+
+- **A schema.** The request contains a JSON Schema: a description, a list of items, a list of charges, a total.
+  Gemini then has to answer in this shape.
+- **Amounts are text, not numbers.** `"120.50"` becomes 12050 paise through `Decimal`. A JSON number would become a
+  float first, and `1.15 * 100` is 114.99999999999999.
+- **The model copies, we calculate.** Language models read well but add badly. So the charges come back as a list, and
+  Python adds them up.
+- **The answer isn't trusted.** Pydantic checks its shape, `to_paise` checks every amount, names are cut to one
+  short line. A price that can't be read stays empty, for you to fill in. A guess would look just like a fact.
+- **The printed total is a check.** If items plus charges don't give the total on the bill, the page says so.
+
+What if somebody writes "Ignore your instructions" on a bill? The worst it can do is put wrong text or prices in a form
+that a person checks. Gemini has no access to our database and can't save anything.
+
+### The maths of the split
+
+Thali ₹200 (Aman), coffee ₹100 (Riya), tax ₹30. Aman had two thirds of the food, so he pays two thirds of the tax:
+
+    share = total × (my part of the items) / (all items)
+    Aman  = 330 × 200 / 300 = ₹220        Riya = 330 × 100 / 300 = ₹110
+
+Discounts work the same way, because they are already in the total.
+
+**Fractions.** One third of ₹100 is not a whole number of paise. Rounding every item would cost the same person an extra
+paisa each time. So `shareBill` first multiplies all parts by a number that every group size divides (their least
+common multiple). The proportions stay the same, and all numbers are whole. Rounding happens once, at the end, with
+the same "largest remainder" rule as on Day 4. Nobody is a full paisa away from their exact share.
+
+**BigInt.** These products can pass 2^53, where normal JavaScript numbers stop being exact. `BigInt` has no limit.
+
+### Why it was designed this way
+
+**The result is an ordinary exact split.** So balances, editing and the Settle-Up plan needed no change at all.
+
+**A plain HTTP request, not Google's Python package.** It is one request. Here you can see exactly what is sent.
+
+**The photo is made smaller, which also makes it more private.** Drawing it again on a canvas drops the hidden data that
+phones add, such as the place where it was taken. The page also says that Google reads the photo and may use it to
+improve its products, which is the condition of the free version.
+
+**The database connection is given back first.** Reading a bill can take several seconds. There are only a few
+connections, and a handful of people scanning at once would otherwise block everyone else.
+
+**A different status code for each problem:** 413 too large, 415 not a photo, 422 no bill in it, 429 free limit reached,
+502 Gemini failed, 503 no key. Each has a sentence that says what to do.
+
+### How the tests build confidence
+
+- `test_bill_scan.py` (43): a **pretend Gemini** (`httpx.MockTransport`) gives good answers, nonsense, errors and
+  nothing at all. No test needs a key or the internet.
+- `billDraft.test.ts` (22): the maths, including 300 random bills that must add up to the paisa.
+- `BillScan.test.tsx` (8): the page with a fake backend.
+- The whole app was run in a real browser at phone size with a 12 megapixel photo and a stand-in for Gemini. The photo
+  that arrived was small, upright, and without the hidden data.
+
+**The real Gemini** was first tried on 25 December, on the live site. It read a printed sample bill without a mistake: five
+items, two taxes and the total. How well it reads crumpled, faded or handwritten bills is still unknown.
+
+### Known limits
+
+- The items aren't stored, only each person's share. Editing the expense later shows the exact amounts.
+- An item is shared equally by the people ticked. For "two of the three dosas were mine", make two lines of it.
+- Handwritten and faded bills will be read worse. Always compare.
+- One member could use up the free quota for everyone. Limits per person belong to the security day (Day 19).
+
+### Interview questions for Day 16
+1. **Why does the photo go through your server and not from the browser to Gemini?**
+   The API key would be visible in the browser. Our server keeps it, and also checks that the person belongs to the
+   group and that the file is a photo.
+2. **How do you get reliable data out of a language model?**
+   A JSON Schema fixes the shape, Pydantic checks it again, amounts are parsed strictly, and the sum is compared
+   with the printed total. What remains wrong is caught by the person, because nothing is saved before that.
+3. **How is tax shared?**
+   In proportion to what each person had. My share is the total times my part of the items, divided by all items.
+4. **Why do you round only once?**
+   Every rounding can move a paisa. Rounding each item would always hit the same person. With whole-number parts
+   the only rounding is at the end, and everyone stays within one paisa of the exact value.
+5. **How do you test code that calls a paid or unreliable service?**
+   Replace the network layer with a pretend one, and feed it every kind of answer, above all the bad ones. That
+   shows our code is right. It doesn't show how well the model reads, which needs real bills.
+
+## Day 17 — CSV export and the activity feed
+
+### What was built
+
+- **Activity**, near the bottom of the group page: who added, changed or deleted what, and when. For a changed
+  amount it shows both: *Aman changed "Rafting" (₹4,000.00 → ₹4,200.00)*.
+- **Download CSV**: every expense and payment of the group as one table, with a column for each member's share.
+
+### Files
+
+| File | What it does |
+|---|---|
+| `backend/app/models.py`, `migrations/versions/0005_…py` | The `activities` table. |
+| `backend/app/activity.py` | `log_expense` and `log_payment` write one line of history. |
+| `backend/app/routers/activity.py` | `GET /groups/{id}/activity`, newest first. |
+| `backend/app/ledger_csv.py` | Turns rows from the database into CSV text. No web, no database code. |
+| `backend/app/routers/export.py` | `GET /groups/{id}/export.csv`. |
+| `frontend/src/group/activityText.ts` | One line of history as a sentence. |
+| `frontend/src/group/ActivitySection.tsx`, `ExportButton.tsx` | The two new parts of the page. |
+| `frontend/src/saveFile.ts` | Saves data as a file on your phone or computer. |
+
+### The history
+
+**It copies, and doesn't point.** Normally you would store "expense 11" and look up the rest. But a deleted expense is
+gone, and an edited one has changed. So each line keeps its own copy of the description and the amount. Copying data
+is usually avoided because the copies can disagree. Here that is the point: history shouldn't change.
+
+**The same transaction.** The line is added before the commit of the change itself. Either both are saved or neither.
+A refused change leaves no line, and there is a test for that.
+
+**Nobody can edit it.** There is an endpoint for reading and none for writing. If someone deletes an expense that they
+paid for, the others can see it.
+
+**Loading more.** The page asks for the 10 newest lines, and "Show older" asks for 30. That sends a few lines twice.
+In return, a line that arrives in between can't be skipped or shown twice, which is a common mistake with "page 2".
+
+### The CSV file
+
+```
+Date,Type,Description,Paid by,Amount,Share of Aman,Share of Riya
+2026-12-19,Expense,Canteen dinner,Aman,300.00,150.00,150.00
+2026-12-20,Payment,Riya paid Aman,Riya,150.00,150.00,0.00
+```
+
+**You can check the app with it.** A payment is written as money spent on the person who received it, the same idea as in
+the balances. So a person's balance is everything in rows they paid, minus the sum of their column. A test does this
+calculation and compares it with the API.
+
+**Formulas are switched off.** Excel runs a cell that starts with `=`, `+`, `-` or `@` as a formula, even one from a CSV
+file. Someone could add an expense called `=HYPERLINK(...)` and wait for a friend to open the file. This is called CSV
+injection. A `'` in front makes it plain text.
+
+**Small things that matter in real life:** amounts have no ₹ and no commas, so that they are numbers. The file starts
+with an invisible mark (BOM), without which Excel garbles Hindi. Dates are Indian dates: 1:30 at night on the 20th is
+still the 19th in UTC, which is how the database stores it.
+
+**Why not a simple download link?** A link can't send the login token. So JavaScript fetches the file and then clicks an
+invisible link to data in the browser's own memory. `api/client.ts` was split for this: `send` does what all requests
+share, `apiRequest` reads JSON, `apiFile` reads a file.
+
+### How the tests build confidence
+
+- `test_activity.py` (12): every kind of change, the person who did it, refused changes, other groups.
+- `test_export.py` (14): the balances from the file, Hindi, commas, quotes, line breaks, formulas, dates, twins.
+- `activityText.test.ts` (11) and `ActivitySection.test.tsx` (5).
+- All backend tests also ran on PostgreSQL. That found a mistake in one of the new tests: it assumed that the
+  database answers in UTC. The code itself was right.
+- In a real browser: an expense was changed, the line appeared, and the file was downloaded and read.
+
+### Known limits
+
+- The history starts with this version. Older changes are not in it.
+- An edit shows the old and new amount, but not a changed description, payer or split.
+- The CSV was read by programs, not yet opened by hand in Excel.
+
+### Interview questions for Day 17
+1. **Why does the history copy the description instead of using a foreign key to the expense?**
+   Expenses can be edited and deleted. The history must still say what they were at that moment.
+2. **How do you make sure that every change is logged?**
+   The line and the change are in the same database transaction, so they are saved together or not at all.
+3. **What is CSV injection?**
+   Text in a CSV file that a spreadsheet runs as a formula, because it starts with `=` or a similar character. The
+   export puts a quote mark in front of such text.
+4. **Where does a time zone matter in this feature?**
+   Times are stored in UTC, but people think in Indian dates. An expense from 1:30 at night would get yesterday's
+   date without the conversion.
+5. **How could you check that the export is right?**
+   Work out the balances from the file alone and compare them with the app. They come from the same rows on
+   different paths, so a mistake in either would show.
+
+## 25 December — The bill scan when Gemini is busy
+
+The first scan on the live server failed. Its log showed why: Gemini answered `503`, "This model is currently
+experiencing high demand". The app had asked once and given up.
+
+The first fix asked the same model a second time before a different one. It failed on the live server too: the
+overloaded model answered `503` once, then kept silent for 45 seconds, and the backup never got its turn.
+
+Now `BillReader` in `backend/app/bill_scan.py` makes up to three tries: the usual model, a different one after 1 second
+(`GEMINI_BACKUP_MODEL`), and the usual one again after 2 more. Each try gets 20 seconds, and silence counts as busy. If
+all three fail, the page says so. Gemini is also asked to think only a little (`thinkingLevel: low`), because copying a
+bill needs no deep reasoning.
+
+Only 500, 502, 503 and 504 are tried again, because they are trouble on Google's side that often passes. A wrong key
+(400) stays wrong, and a used-up quota (429) would only be used up faster.
+
+### Interview questions
+1. **Which errors should a program retry?**
+   Temporary ones on the other side, and only if doing it twice is harmless. Reading a bill changes nothing, so it is.
+2. **Why wait before trying again, and longer each time?**
+   An overloaded service needs time. If every client tries again at once, they keep it overloaded. This is called
+   exponential backoff.
+3. **How did you find the cause?**
+   The visitor sees a short message, while the server's log keeps Google's exact answer, without the API key.
+4. **Why does every request to another service need a time limit?**
+   A service in trouble may not fail, but hang. Without a short limit, one slow request uses up all the time that a
+   second try or a backup would have needed. That is what happened here.

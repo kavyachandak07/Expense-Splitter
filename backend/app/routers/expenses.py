@@ -6,8 +6,9 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from app.activity import log_expense
 from app.deps import CurrentUser, DbSession, IdInUrl, MemberGroup, load_member_ids
-from app.models import Expense, ExpenseSplit, Group, utcnow
+from app.models import ActivityKind, Expense, ExpenseSplit, Group, utcnow
 from app.schemas import EqualSplit, ExactSplit, ExpenseInput, ExpenseOut
 from app.splits import SplitError, split_by_percent, split_equally, split_exactly
 
@@ -81,6 +82,7 @@ def add_expense(
         splits=build_splits(db, group, data),
     )
     db.add(expense)
+    log_expense(db, ActivityKind.EXPENSE_ADDED, current_user, expense)
     group.balances_changed()
     db.commit()
     return expense
@@ -102,10 +104,15 @@ def list_expenses(group: MemberGroup, db: DbSession) -> list[Expense]:
 
 @router.put("/{expense_id}", response_model=ExpenseOut)
 def edit_expense(
-    data: ExpenseInput, expense: ExpenseToChange, group: MemberGroup, db: DbSession
+    data: ExpenseInput,
+    expense: ExpenseToChange,
+    group: MemberGroup,
+    current_user: CurrentUser,
+    db: DbSession,
 ) -> Expense:
     """Replace the expense with the form as it is now, and work out every share again."""
     new_splits = build_splits(db, group, data)
+    old_amount = expense.amount_paise
 
     expense.description = data.description
     expense.amount_paise = data.amount_paise
@@ -121,14 +128,18 @@ def edit_expense(
     expense.splits.clear()
     db.flush()
     expense.splits = new_splits
+    log_expense(db, ActivityKind.EXPENSE_EDITED, current_user, expense, old_amount)
     group.balances_changed()
     db.commit()
     return expense
 
 
 @router.delete("/{expense_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_expense(expense: ExpenseToChange, group: MemberGroup, db: DbSession) -> None:
-    """Remove the expense. Its splits go with it."""
+def delete_expense(
+    expense: ExpenseToChange, group: MemberGroup, current_user: CurrentUser, db: DbSession
+) -> None:
+    """Remove the expense. Its splits go with it, but the history keeps a line about it."""
+    log_expense(db, ActivityKind.EXPENSE_DELETED, current_user, expense)
     db.delete(expense)
     group.balances_changed()
     db.commit()

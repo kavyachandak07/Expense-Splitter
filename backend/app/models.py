@@ -31,6 +31,16 @@ class SplitType(enum.StrEnum):
     PERCENT = "percent"
 
 
+class ActivityKind(enum.StrEnum):
+    GROUP_CREATED = "group_created"
+    MEMBER_ADDED = "member_added"
+    EXPENSE_ADDED = "expense_added"
+    EXPENSE_EDITED = "expense_edited"
+    EXPENSE_DELETED = "expense_deleted"
+    PAYMENT_RECORDED = "payment_recorded"
+    PAYMENT_UNDONE = "payment_undone"
+
+
 class User(Base):
     __tablename__ = "users"
 
@@ -154,4 +164,27 @@ class Settlement(Base):
     to_user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     amount_paise: Mapped[int] = mapped_column(Integer)
     created_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Activity(Base):
+    """One line of a group's history: who did what, and when. Lines are never changed or removed.
+
+    It copies the description and the amount instead of pointing to the expense, because an expense
+    can be edited or deleted, and the history should still say what it was.
+    """
+
+    __tablename__ = "activities"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    group_id: Mapped[int] = mapped_column(ForeignKey("groups.id", ondelete="CASCADE"), index=True)
+    actor_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    # Plain text, not a database enum: a new kind then needs no migration.
+    kind: Mapped[ActivityKind] = mapped_column(String(30))
+    # Which of these are filled in depends on the kind.
+    description: Mapped[str | None] = mapped_column(String(200))  # of the expense
+    amount_paise: Mapped[int | None] = mapped_column(Integer)
+    old_amount_paise: Mapped[int | None] = mapped_column(Integer)  # before an edit
+    payer_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))  # who paid
+    person_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))  # who was paid, or added
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

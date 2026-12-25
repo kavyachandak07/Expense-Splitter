@@ -1,12 +1,14 @@
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { Link, useParams } from "react-router";
 
 import { getGroup } from "../api/groups";
 import { getBalances } from "../api/settlements";
 import { ErrorMessage, LoadingMessage } from "../components/ui";
+import { ActivitySection } from "../group/ActivitySection";
 import { BalancesSection } from "../group/BalancesSection";
 import { ExpensesSection } from "../group/ExpensesSection";
 import { AddMemberForm, MemberList } from "../group/Members";
+import { ExportButton } from "../group/ExportButton";
 import { SettleUpSection } from "../group/SettleUpSection";
 import { useApiData } from "../hooks/useApiData";
 
@@ -31,6 +33,12 @@ function GroupView({ groupId }: { groupId: number }) {
   // Balances live here, not in a section, because expenses, payments and new members all change them.
   const loadBalances = useCallback(() => getBalances(groupId), [groupId]);
   const [balances, , reloadBalances] = useApiData(loadBalances);
+  const [changes, setChanges] = useState(0); // a new number tells the history to load again
+
+  function handleChanged() {
+    reloadBalances();
+    setChanges((count) => count + 1);
+  }
 
   if (group.status === "loading") {
     return <LoadingMessage />;
@@ -51,17 +59,19 @@ function GroupView({ groupId }: { groupId: number }) {
         <h1 className="mt-2 text-2xl font-semibold break-words">{group.data.name}</h1>
       </div>
       <BalancesSection balances={balances} members={group.data.members} />
-      <SettleUpSection group={group.data} balances={balances} onChanged={reloadBalances} />
-      <ExpensesSection group={group.data} onChanged={reloadBalances} />
+      <SettleUpSection group={group.data} balances={balances} onChanged={handleChanged} />
+      <ExpensesSection group={group.data} onChanged={handleChanged} />
       <MemberList group={group.data} />
       <AddMemberForm
         groupId={groupId}
         // The server replies with the whole updated group, so show that: no second request.
         onAdded={(updated) => {
           setGroup({ status: "ready", data: updated });
-          reloadBalances(); // the new member appears there too, with nothing owed
+          handleChanged(); // the new member appears in the balances too, with nothing owed
         }}
       />
+      <ActivitySection group={group.data} changes={changes} />
+      <ExportButton group={group.data} />
     </div>
   );
 }

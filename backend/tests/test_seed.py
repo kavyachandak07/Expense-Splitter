@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy import func, select
 
 from app import seed as seed_module
-from app.models import Expense, Settlement, SplitType, User
+from app.models import Activity, Expense, Settlement, SplitType, User
 from app.seed import DEMO_EMAILS, DEMO_PASSWORD, seed
 
 
@@ -37,6 +37,12 @@ def test_demo_data_shows_every_kind_of_split(db):
 def test_demo_data_includes_a_payment(db):
     seed(db)
     assert count(db, Settlement) == 1
+
+
+def test_demo_history_has_a_line_for_everything(db):
+    seed(db)
+    # 2 groups created, 2 + 3 friends added, then the expenses and the payment
+    assert count(db, Activity) == 2 + 5 + count(db, Expense) + count(db, Settlement)
 
 
 def test_seeding_twice_changes_nothing(db):

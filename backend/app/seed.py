@@ -11,9 +11,19 @@ from datetime import timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.activity import log_expense, log_payment
 from app.config import get_settings
 from app.db import SessionLocal
-from app.models import Expense, Group, GroupMember, Settlement, User, utcnow
+from app.models import (
+    Activity,
+    ActivityKind,
+    Expense,
+    Group,
+    GroupMember,
+    Settlement,
+    User,
+    utcnow,
+)
 from app.routers.expenses import build_splits
 from app.schemas import (
     EqualSplit,
@@ -74,16 +84,16 @@ def seed(db: Session) -> bool:
         # In basis points: 3000 is 30%.
         _by_percent((aman, 3000), (riya, 2000), (karan, 2500), (neha, 2500)),
     )
-    db.add(
-        Settlement(
-            group_id=trip.id,
-            from_user_id=karan.id,
-            to_user_id=aman.id,
-            amount_paise=500_00,
-            created_by_id=karan.id,
-            created_at=utcnow() - timedelta(days=3),
-        )
+    payment = Settlement(
+        group_id=trip.id,
+        from_user_id=karan.id,
+        to_user_id=aman.id,
+        amount_paise=500_00,
+        created_by_id=karan.id,
+        created_at=utcnow() - timedelta(days=3),
     )
+    db.add(payment)
+    log_payment(db, ActivityKind.PAYMENT_RECORDED, karan, payment).created_at = payment.created_at
 
     db.commit()  # one commit at the very end: all of the demo data, or none of it
     return True
@@ -91,13 +101,20 @@ def seed(db: Session) -> bool:
 
 def _add_group(db: Session, name: str, *members: User) -> Group:
     """The first person named is the one who created the group."""
+    when = utcnow() - timedelta(days=10)  # before the first expense
+    creator, *friends = members
     group = Group(
         name=name,
-        created_by_id=members[0].id,
+        created_by_id=creator.id,
+        created_at=when,
         members=[GroupMember(user_id=user.id) for user in members],
     )
     db.add(group)
     db.flush()
+    history = {"group_id": group.id, "actor_id": creator.id, "created_at": when}
+    db.add(Activity(**history, kind=ActivityKind.GROUP_CREATED))
+    for friend in friends:
+        db.add(Activity(**history, kind=ActivityKind.MEMBER_ADDED, person_id=friend.id))
     return group
 
 
@@ -115,19 +132,19 @@ def _add_expense(
         description=description, amount_paise=amount_paise, paid_by_id=paid_by.id, split=split
     )
     when = utcnow() - timedelta(days=days_ago)
-    db.add(
-        Expense(
-            group_id=group.id,
-            created_by_id=paid_by.id,
-            paid_by_id=paid_by.id,
-            description=form.description,
-            amount_paise=form.amount_paise,
-            split_type=split.type,
-            splits=build_splits(db, group, form),
-            created_at=when,
-            updated_at=when,
-        )
+    expense = Expense(
+        group_id=group.id,
+        created_by_id=paid_by.id,
+        paid_by_id=paid_by.id,
+        description=form.description,
+        amount_paise=form.amount_paise,
+        split_type=split.type,
+        splits=build_splits(db, group, form),
+        created_at=when,
+        updated_at=when,
     )
+    db.add(expense)
+    log_expense(db, ActivityKind.EXPENSE_ADDED, paid_by, expense).created_at = when
 
 
 def _equally(*users: User) -> EqualSplit:

@@ -44,14 +44,14 @@ Status legend: `[x]` done · `[ ]` pending
 
 ### Week 3 — "Tinker Twist" features
 - [x] **Day 15 (23 Dec):** UPI deep link (`upi://pay?...`) for each settle-up transfer + QR code
-- [ ] **Day 16 (24 Dec):** AI bill scan — upload a canteen bill photo, Google Gemini (free tier, model with image input) extracts items/total, pre-fills the expense form. Key read from the `GEMINI_API_KEY` environment variable (never committed); the feature is hidden when the key is missing, and tests mock the API. Decision: item-wise. List every item with its price, let the user tick who shared each one, and save the result as an exact split; tax and other charges are shared in proportion, in whole paise. Splitting only the total stays available, and the user always reviews and can correct the scan before saving
-- [ ] **Day 17 (24 Dec):** CSV export of group ledger; activity feed. Decision: one CSV per group with every expense and settlement, plus a column for each member's share. No separate monthly summary
+- [x] **Day 16 (24 Dec):** AI bill scan — upload a canteen bill photo, Google Gemini (free tier, model with image input) extracts items/total, pre-fills the expense form. Key read from the `GEMINI_API_KEY` environment variable (never committed); the feature is hidden when the key is missing, and tests mock the API. Decision: item-wise. List every item with its price, let the user tick who shared each one, and save the result as an exact split; tax and other charges are shared in proportion, in whole paise. Splitting only the total stays available, and the user always reviews and can correct the scan before saving
+- [x] **Day 17 (24 Dec):** CSV export of group ledger; activity feed. Decision: one CSV per group with every expense and settlement, plus a column for each member's share. No separate monthly summary
 - [ ] **Day 18 (25 Dec):** Mobile UI polish, empty states, error handling, loading states
 - [ ] **Day 19 (25 Dec):** Security pass — rate limiting on auth, input validation (including null characters in the login email), authorization tests
 
 ### Week 4 — Deploy, real users, demo
-- [ ] **Day 20 (26 Dec):** Deploy API to Render + DB on Supabase + Redis on Upstash
-- [ ] **Day 21 (26 Dec):** Deploy frontend to Vercel; end-to-end smoke test on live URLs
+- [ ] **Day 20 (26 Dec):** Deploy API to Render + DB on Supabase + Redis on Upstash. Live since 24 Dec: https://hostelsplit-api-nuoe.onrender.com (database works). Bill scan works on the live server (25 Dec, with a printed sample bill). Still to confirm: Redis on the live server
+- [ ] **Day 21 (26 Dec):** Deploy frontend to Vercel; end-to-end smoke test on live URLs. Live since 24 Dec: https://hostel-split-one.vercel.app. Tested live with two accounts on 25 Dec: sign-up, group, equal split, balances, settle-up, recording a payment, CSV, and reading a bill. Still to do: save a scanned bill with an uneven split
 - [ ] **Day 22 (27 Dec):** Real hostel test with 3–4 friends; fix edge cases found
 - [ ] **Day 23 (28 Dec):** Fixes from real usage; performance check
 - [ ] **Day 24 (28 Dec):** README with architecture diagram, screenshots, live link
