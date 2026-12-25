@@ -209,27 +209,206 @@ async function showGroups() {
 }
 
 // Group details screen
+
+ // ---------------------------------------------------------- group page
+// Money helpers. Money is whole paise, so we never do maths on decimals.
+function rupees(paise) {
+  const amount = Math.abs(paise) / 100;
+  return "\u20b9" + amount.toLocaleString("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+// "12.5" -> 1250. Also used for percentages: "33.33" -> 3333 (basis points).
+function toPaise(text) {
+  const match = String(text).trim().match(/^(\d+)(?:\.(\d{1,2}))?$/);
+  if (!match) return null;
+  const whole = parseInt(match[1], 10) * 100;
+  const fraction = parseInt((match[2] || "").padEnd(2, "0") || "0", 10);
+  return whole + fraction;
+}
+
 async function showGroup(groupId) {
   logoutButton.hidden = false;
+  const me = await api("/me");
   const group = await api("/groups/" + groupId);
+  const expenses = await api("/groups/" + groupId + "/expenses");
+  const money = await api("/groups/" + groupId + "/balances");
+
+  const names = {};
+  group.members.forEach((m) => {
+    names[m.id] = m.name;
+  });
+
+  const balanceLines = group.members.map((m) => {
+    const paise = money.balances[m.id] || 0;
+    if (paise > 0) return `<div>${esc(m.name)} <strong class="pos">is owed ${rupees(paise)}</strong></div>`;
+    if (paise < 0) return `<div>${esc(m.name)} <strong class="neg">owes ${rupees(paise)}</strong></div>`;
+    return `<div>${esc(m.name)} <span class="muted">is settled up</span></div>`;
+  });
+
+  const planLines = money.plan.map((step, i) => `
+    <div class="row plan">
+      <span>${esc(names[step.from])} pays ${esc(names[step.to])} <strong>${rupees(step.amount_paise)}</strong></span>
+      <button class="ghost pay" data-i="${i}">Mark paid</button>
+    </div>`);
+
+  const expenseLines = expenses.map((e) => `
+    <div class="expense">
+      <div>
+        <strong>${esc(e.description)}</strong> ${rupees(e.amount_paise)}
+        <div class="muted">${esc(names[e.paid_by])} paid, split ${esc(e.split_type)}</div>
+      </div>
+      <button class="ghost del" data-id="${e.id}">Delete</button>
+    </div>`);
+
+  const people = (kind) => group.members.map((m) => `
+    <div class="row person">
+      <label>${esc(m.name)}</label>
+      <input id="${kind}-${m.id}" inputmode="decimal" placeholder="${kind === "pct" ? "%" : "\u20b9"}">
+    </div>`).join("");
 
   app.innerHTML = `
     <div class="card">
       <h2>${esc(group.name)}</h2>
       <p class="muted">Invite code: <strong>${esc(group.invite_code)}</strong></p>
-      <p class="muted">Members: ${group.members.map((m) => esc(m.name)).join(", ")}</p>
     </div>
 
     <div class="card">
-      <p class="muted">Expenses and balances will be added in the next step.</p>
+      <h2>Balances</h2>
+      ${balanceLines.join("")}
+    </div>
+
+    <div class="card">
+      <h2>Settle up</h2>
+      ${planLines.length ? planLines.join("") : '<p class="muted">Nothing to pay. Everyone is settled.</p>'}
+    </div>
+
+    <div class="card">
+      <h2>Add an expense</h2>
+      <label>What was it for?</label>
+      <input id="desc" placeholder="Dinner">
+      <label>Amount (\u20b9)</label>
+      <input id="amount" inputmode="decimal" placeholder="300">
+      <label>Paid by</label>
+      <select id="paid-by">
+        ${group.members.map((m) => `<option value="${m.id}" ${m.id === me.id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}
+      </select>
+      <div class="tabs">
+        <button id="s-equal" class="on" type="button">Equal</button>
+        <button id="s-exact" type="button">Exact</button>
+        <button id="s-percent" type="button">Percent</button>
+      </div>
+      <div id="f-equal">
+        <p class="muted">Split equally between:</p>
+        ${group.members.map((m) => `
+          <label class="check"><input type="checkbox" id="eq-${m.id}" checked> ${esc(m.name)}</label>`).join("")}
+      </div>
+      <div id="f-exact" hidden>
+        <p class="muted">How much does each person owe? (must add up to the total)</p>
+        ${people("ex")}
+      </div>
+      <div id="f-percent" hidden>
+        <p class="muted">What percent does each person pay? (must add up to 100)</p>
+        ${people("pct")}
+      </div>
+      <button id="add-expense" type="button">Add expense</button>
+    </div>
+
+    <div class="card">
+      <h2>Expenses</h2>
+      ${expenseLines.length ? expenseLines.join("") : '<p class="muted">No expenses yet.</p>'}
     </div>
 
     <button class="ghost" id="back" type="button">Back to groups</button>`;
+
+  // The three tabs show and hide their fields. Nothing is thrown away,
+  // so what you typed is still there if you switch back.
+  let splitType = "equal";
+  function pickType(type) {
+    splitType = type;
+    ["equal", "exact", "percent"].forEach((t) => {
+      document.getElementById("s-" + t).className = t === type ? "on" : "";
+      document.getElementById("f-" + t).hidden = t !== type;
+    });
+  }
+  ["equal", "exact", "percent"].forEach((t) => {
+    document.getElementById("s-" + t).onclick = () => pickType(t);
+  });
+
+  document.getElementById("add-expense").onclick = async () => {
+    const amount = toPaise(val("amount"));
+    if (amount === null || amount <= 0) return toast("Enter the amount like 250 or 99.50");
+
+    const body = {
+      description: val("desc"),
+      amount_paise: amount,
+      paid_by: parseInt(val("paid-by"), 10),
+      split_type: splitType,
+      participants: [],
+      values: null,
+    };
+
+    if (splitType === "equal") {
+      body.participants = group.members
+        .filter((m) => document.getElementById("eq-" + m.id).checked)
+        .map((m) => m.id);
+    } else {
+      const prefix = splitType === "exact" ? "ex-" : "pct-";
+      body.values = {};
+      for (const m of group.members) {
+        const text = val(prefix + m.id);
+        if (text.trim() === "") continue;
+        const number = toPaise(text);
+        if (number === null) return toast("Check the number for " + m.name);
+        body.values[m.id] = number;
+      }
+    }
+
+    try {
+      await api("/groups/" + groupId + "/expenses", "POST", body);
+      toast("Expense added");
+      showGroup(groupId);
+    } catch (error) {
+      toast(error.message);
+    }
+  };
+
+  document.querySelectorAll(".del").forEach((button) => {
+    button.onclick = async () => {
+      if (!confirm("Delete this expense?")) return;
+      try {
+        await api("/expenses/" + button.dataset.id, "DELETE");
+        showGroup(groupId);
+      } catch (error) {
+        toast(error.message);
+      }
+    };
+  });
+
+  document.querySelectorAll(".pay").forEach((button) => {
+    button.onclick = async () => {
+      const step = money.plan[button.dataset.i];
+      try {
+        await api("/groups/" + groupId + "/settlements", "POST", {
+          from_user: step.from,
+          to_user: step.to,
+          amount_paise: step.amount_paise,
+        });
+        toast("Payment recorded");
+        showGroup(groupId);
+      } catch (error) {
+        toast(error.message);
+      }
+    };
+  });
 
   document.getElementById("back").onclick = () => {
     location.hash = "";
   };
 }
+
 
 // Page navigation
 async function route() {

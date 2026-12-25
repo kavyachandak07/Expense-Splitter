@@ -107,3 +107,64 @@ form button { width: 100%; margin-top: 16px; }
 }
 
 #toast.show { opacity: 1; }
+
+
+select {
+  width: 100%;
+  padding: 10px;
+  font-size: 16px;
+  border: 1px solid #cdd3df;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.pos { color: #15803d; }
+.neg { color: #b91c1c; }
+
+.expense {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  border-bottom: 1px solid #eef0f5;
+}
+.expense:last-child { border-bottom: 0; }
+
+.plan {
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 0;
+}
+
+.person {
+  align-items: center;
+  margin-top: 6px;
+}
+
+.person label {
+  margin: 0;
+  width: 40%;
+  color: #1c2433;
+}
+
+label.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+  color: #1c2433;
+}
+
+label.check input { width: auto; }
+
+button.ghost.del,
+button.ghost.pay {
+  padding: 6px 10px;
+  font-size: 14px;
+}
+
+#add-expense {
+  width: 100%;
+  margin-top: 16px;
+}
