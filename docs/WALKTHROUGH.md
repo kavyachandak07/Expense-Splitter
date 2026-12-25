@@ -1884,7 +1884,7 @@ connections, and a handful of people scanning at once would otherwise block ever
 
 ### How the tests build confidence
 
-- `test_bill_scan.py` (36): a **pretend Gemini** (`httpx.MockTransport`) gives good answers, nonsense, errors and
+- `test_bill_scan.py` (42): a **pretend Gemini** (`httpx.MockTransport`) gives good answers, nonsense, errors and
   nothing at all. No test needs a key or the internet.
 - `billDraft.test.ts` (22): the maths, including 300 random bills that must add up to the paisa.
 - `BillScan.test.tsx` (8): the page with a fake backend.
@@ -2007,3 +2007,24 @@ share, `apiRequest` reads JSON, `apiFile` reads a file.
 5. **How could you check that the export is right?**
    Work out the balances from the file alone and compare them with the app. They come from the same rows on
    different paths, so a mistake in either would show.
+
+## 25 December — The bill scan when Gemini is busy
+
+The first scan on the live server failed. Its log showed why: Gemini answered `503`, "This model is currently
+experiencing high demand". The app had asked once and given up.
+
+Now `BillReader` in `backend/app/bill_scan.py` makes up to three tries: the usual model, the same one after 1 second, and
+a different model (`GEMINI_BACKUP_MODEL`) after 2 more. If all are busy, the page says so.
+
+Only 500, 502, 503 and 504 are tried again, because they are trouble on Google's side that often passes. A wrong key
+(400) stays wrong, and a used-up quota (429) would only be used up faster. A request without any answer isn't tried
+again either, because it may already have taken 45 seconds.
+
+### Interview questions
+1. **Which errors should a program retry?**
+   Temporary ones on the other side, and only if doing it twice is harmless. Reading a bill changes nothing, so it is.
+2. **Why wait before trying again, and longer each time?**
+   An overloaded service needs time. If every client tries again at once, they keep it overloaded. This is called
+   exponential backoff.
+3. **How did you find the cause?**
+   The visitor sees a short message, while the server's log keeps Google's exact answer, without the API key.

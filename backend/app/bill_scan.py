@@ -9,6 +9,7 @@ Without GEMINI_API_KEY there is no BillReader, and the web app doesn't show the 
 import base64
 import logging
 import re
+import time
 from decimal import Decimal
 from functools import lru_cache
 
@@ -23,6 +24,10 @@ logger = logging.getLogger(__name__)
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 MAX_NAME_LENGTH = 100
 MAX_ITEMS = 100
+
+# Google's own trouble, mostly "this model is experiencing high demand". It often passes in seconds.
+BUSY_STATUSES = {500, 502, 503, 504}
+PAUSES = (1, 2)  # seconds to wait before the second and the third try
 
 PROMPT = """\
 This is a photo of a bill from a canteen, restaurant or shop in India. Copy what is printed on it.
@@ -123,8 +128,9 @@ def to_paise(text: str) -> int | None:
 
 
 class BillReader:
-    def __init__(self, api_key: str, model: str, http: httpx.Client) -> None:
-        self._url = GEMINI_URL.format(model=model)
+    def __init__(self, api_key: str, model: str, backup_model: str, http: httpx.Client) -> None:
+        # The usual model gets a second chance. After that, a different one, which may be less busy.
+        self._models = (model, model, backup_model)
         self._api_key = api_key
         self._http = http
 
@@ -144,13 +150,11 @@ class BillReader:
                 "responseJsonSchema": ANSWER_SCHEMA,
             },
         }
-        try:
-            # The key goes in a header, not in the address, because addresses end up in logs.
-            reply = self._http.post(self._url, json=body, headers={"x-goog-api-key": self._api_key})
-        except httpx.HTTPError as error:
-            logger.warning("Gemini could not be reached: %s", type(error).__name__)
-            raise BillScanError("The bill reader did not answer. Please try again") from None
-
+        reply = self._post_until_not_busy(body)
+        if reply.status_code in BUSY_STATUSES:
+            raise BillScanError(
+                "The bill reader is busy. Try again in a few minutes, or type the bill in"
+            )
         if reply.status_code == httpx.codes.TOO_MANY_REQUESTS:
             raise ScanLimitError("Too many bills were scanned. Try again later, or type it in")
         if reply.is_error:
@@ -165,6 +169,30 @@ class BillReader:
             # For example, no candidates: Gemini's own safety filter stopped the answer.
             logger.warning("Gemini sent no answer: %s", reply.text[:500])
             raise BillScanError("This photo could not be read. Please try another one") from None
+
+    def _post_until_not_busy(self, body: dict) -> httpx.Response:
+        """The first reply that isn't "busy", or the last one if every try was."""
+        for model, pause in zip(self._models, (*PAUSES, None), strict=True):
+            reply = self._post(model, body)
+            if reply.status_code not in BUSY_STATUSES:
+                break
+            logger.warning("%s is busy (%s): %s", model, reply.status_code, reply.text[:200])
+            if pause is not None:
+                time.sleep(pause)
+        return reply
+
+    def _post(self, model: str, body: dict) -> httpx.Response:
+        try:
+            # The key goes in a header, not in the address, because addresses end up in logs.
+            return self._http.post(
+                GEMINI_URL.format(model=model),
+                json=body,
+                headers={"x-goog-api-key": self._api_key},
+            )
+        except httpx.HTTPError as error:
+            # Not tried again: this may already have taken 45 seconds.
+            logger.warning("Gemini could not be reached: %s", type(error).__name__)
+            raise BillScanError("The bill reader did not answer. Please try again") from None
 
 
 def _check_answer(text: str) -> BillScanOut:
@@ -205,4 +233,9 @@ def get_bill_reader() -> BillReader | None:
         return None
     # Reading a long bill takes several seconds, so wait longer than httpx's usual 5.
     http = httpx.Client(timeout=httpx.Timeout(45, connect=5))
-    return BillReader(settings.gemini_api_key.get_secret_value(), settings.gemini_model, http)
+    return BillReader(
+        settings.gemini_api_key.get_secret_value(),
+        settings.gemini_model,
+        settings.gemini_backup_model,
+        http,
+    )

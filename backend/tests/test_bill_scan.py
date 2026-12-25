@@ -6,6 +6,7 @@ import json
 import httpx
 import pytest
 
+from app import bill_scan
 from app.bill_scan import BillReader, get_bill_reader, image_type, to_paise
 from app.config import Settings
 from app.main import app
@@ -31,23 +32,33 @@ def gemini_says(answer):
 
 
 @pytest.fixture()
-def gemini():
-    """Set gemini.reply to choose what comes back. gemini.requests holds what was sent."""
+def gemini(monkeypatch):
+    """Set gemini.reply to choose what comes back. gemini.requests holds what was sent.
+
+    gemini.first holds replies that come before it, one for each try.
+    """
+    monkeypatch.setattr(bill_scan, "PAUSES", (0, 0))  # no waiting in tests
 
     class PretendGemini:
         reply = gemini_says(CANTEEN_BILL)
+        first: list[httpx.Response] = []
         requests: list[httpx.Request] = []
 
         def handle(self, request):
             self.requests.append(request)
+            if self.first:
+                return self.first.pop(0)
             if isinstance(self.reply, Exception):
                 raise self.reply
             return self.reply
 
     pretend = PretendGemini()
     pretend.requests = []
+    pretend.first = []
     http = httpx.Client(transport=httpx.MockTransport(pretend.handle))
-    app.dependency_overrides[get_bill_reader] = lambda: BillReader("secret-key", "some-model", http)
+    app.dependency_overrides[get_bill_reader] = lambda: BillReader(
+        "secret-key", "some-model", "backup-model", http
+    )
     yield pretend
     app.dependency_overrides.pop(get_bill_reader, None)
 
@@ -182,7 +193,8 @@ def test_image_types():
     [
         (httpx.ConnectTimeout("slow"), 502, "did not answer"),
         (httpx.Response(429, json={}), 429, "Try again later"),
-        (httpx.Response(400, json={"error": "bad key"}), 502, "type the bill in"),
+        (httpx.Response(400, json={"error": "bad key"}), 502, "not working"),
+        (httpx.Response(503, json={"error": "high demand"}), 502, "busy"),
         (httpx.Response(200, text="not json"), 502, "could not be read"),
         (httpx.Response(200, json={"promptFeedback": {}}), 502, "could not be read"),
         (gemini_says("Sure! Here is your bill:"), 502, "could not be read"),
@@ -196,6 +208,35 @@ def test_every_failure_gets_a_readable_message(client, people, gemini, reply, st
     assert response.status_code == status
     assert words in response.json()["detail"]
     assert "secret-key" not in response.text
+
+
+def models_asked(gemini):
+    return [request.url.path.split("/")[-1].split(":")[0] for request in gemini.requests]
+
+
+def test_a_busy_gemini_is_asked_again(client, people, gemini):
+    gemini.first = [httpx.Response(503)]
+    assert scan(client, people["Riya"]).status_code == 200
+    assert models_asked(gemini) == ["some-model", "some-model"]
+
+
+def test_the_backup_model_is_asked_when_the_first_one_stays_busy(client, people, gemini):
+    gemini.first = [httpx.Response(503), httpx.Response(503)]
+    assert scan(client, people["Riya"]).status_code == 200
+    assert models_asked(gemini) == ["some-model", "some-model", "backup-model"]
+
+
+def test_it_gives_up_after_three_busy_answers(client, people, gemini):
+    gemini.reply = httpx.Response(503)
+    assert scan(client, people["Riya"]).status_code == 502
+    assert len(gemini.requests) == 3
+
+
+@pytest.mark.parametrize("reply", [httpx.Response(400), httpx.Response(429)])
+def test_a_wrong_key_or_a_used_up_quota_is_not_asked_again(client, people, gemini, reply):
+    gemini.reply = reply
+    scan(client, people["Riya"])
+    assert len(gemini.requests) == 1
 
 
 # --- With and without a key ----------------------------------------------------------------------
