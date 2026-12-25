@@ -11,6 +11,13 @@ const PORT = process.env.PORT || 5000;
 
 app.use(cors());
 app.use(express.json());
+const authRoutes = require('./routes/auth');
+app.use('/api/auth', authRoutes);
+const groupRoutes = require('./routes/groups');
+app.use('/api/groups', groupRoutes);
+const expenseRoutes = require('./routes/expenses');
+app.use('/api/expenses', expenseRoutes);
+
 
 // 1. MongoDB Atlas se connect karna
 mongoose.connect(process.env.MONGO_URI)
@@ -32,10 +39,18 @@ app.get('/api/expenses', async (req, res) => {
   }
 });
 
-// 3. Naya expense database mein save karna (POST)
+// 3. Naya expense database mein save karna (POST) - Integer Paise mein
 app.post('/api/expenses', async (req, res) => {
   try {
-    const newExpense = new Expense(req.body);
+    const amountInPaise = Math.round(Number(req.body.amount) * 100);
+    if (!Number.isFinite(amountInPaise) || amountInPaise <= 0) {
+      return res.status(400).json({ error: 'Valid positive amount required' });
+    }
+
+    const newExpense = new Expense({
+      ...req.body,
+      amount: amountInPaise,
+    });
     const saved = await newExpense.save();
     res.status(201).json(saved);
   } catch (err) {
