@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react'
 import { supabase } from './supabase'
-
-function Groups() {
+import GroupDetail from './GroupDetail'
+function Groups({userId}) {
   const [groups, setGroups] = useState([])
   const [name, setName] = useState('')
   const [message, setMessage] = useState('')
   const [refresh, setRefresh] = useState(0)
+   const [selected, setSelected] = useState(null)
 
   useEffect(() => {
     let ignore = false
@@ -13,7 +14,7 @@ function Groups() {
     async function load() {
       const { data, error } = await supabase
         .from('groups')
-        .select('id, name')
+        .select('id, name,created_by')
         .order('created_at', { ascending: false })
       if (ignore) return
       if (error) setMessage(error.message)
@@ -38,6 +39,17 @@ function Groups() {
     }
   }
 
+    if (selected) {
+    return (
+      <GroupDetail
+        group={selected}
+        userId={userId}
+        onBack={() => setSelected(null)}
+      />
+    )
+  }
+
+
   return (
     <div>
       <h2>Your groups</h2>
@@ -48,9 +60,11 @@ function Groups() {
       />
       <button onClick={handleCreate}>Create group</button>
       <p>{message}</p>
-      <ul>
+       <ul>
         {groups.map((g) => (
-          <li key={g.id}>{g.name}</li>
+          <li key={g.id}>
+            <button onClick={() => setSelected(g)}>{g.name}</button>
+          </li>
         ))}
       </ul>
     </div>

@@ -75,3 +75,78 @@ revoke execute on function public.add_creator_as_member() from public, anon, aut
 create trigger on_group_created
   after insert on public.groups
   for each row execute function public.add_creator_as_member();
+
+
+
+
+create table public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  email text
+);
+
+alter table public.profiles enable row level security;
+grant select on public.profiles to authenticated;
+
+insert into public.profiles (id, email)
+select id, email from auth.users
+on conflict do nothing;
+
+create function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  insert into public.profiles (id, email) values (new.id, new.email);
+  return new;
+end;
+$$;
+
+revoke execute on function public.handle_new_user() from public, anon, authenticated;
+
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+create policy "see profiles in my groups" on public.profiles
+  for select to authenticated
+  using (
+    id = auth.uid()
+    or exists (
+      select 1 from public.group_members gm
+      where gm.user_id = profiles.id
+        and public.is_group_member(gm.group_id)
+    )
+  );
+
+create function public.add_member_by_email(gid bigint, member_email text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  uid uuid;
+begin
+  if not exists (
+    select 1 from public.groups where id = gid and created_by = auth.uid()
+  ) then
+    raise exception 'Only the group creator can add members';
+  end if;
+
+  select id into uid from public.profiles
+  where lower(email) = lower(trim(member_email));
+
+  if uid is null then
+    raise exception 'No user with that email. Ask them to sign up first.';
+  end if;
+
+  insert into public.group_members (group_id, user_id)
+  values (gid, uid)
+  on conflict do nothing;
+end;
+$$;
+
+revoke execute on function public.add_member_by_email(bigint, text) from public, anon;
+grant execute on function public.add_member_by_email(bigint, text) to authenticated; 
