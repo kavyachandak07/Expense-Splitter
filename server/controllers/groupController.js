@@ -1,4 +1,5 @@
 const pool = require('../config/db');
+const { groupExists, isGroupMember } = require('../utils/groupAccess');
 
 async function getGroupMembers(executor, groupId) {
   const [members] = await executor.execute(
@@ -10,14 +11,6 @@ async function getGroupMembers(executor, groupId) {
     [groupId]
   );
   return members;
-}
-
-async function isGroupMember(groupId, userId) {
-  const [rows] = await pool.execute(
-    'SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?',
-    [groupId, userId]
-  );
-  return rows.length > 0;
 }
 
 /**
@@ -34,6 +27,9 @@ async function createGroup(req, res, next) {
 
   if (!name) {
     return res.status(400).json({ error: 'Group name is required' });
+  }
+  if (name.length > 120) {
+    return res.status(400).json({ error: 'Group name must be 120 characters or fewer' });
   }
 
   const connection = await pool.getConnection();
@@ -172,6 +168,10 @@ async function addGroupMember(req, res, next) {
     }
     if (!email) {
       return res.status(400).json({ error: 'Member email is required' });
+    }
+
+    if (!(await groupExists(groupId))) {
+      return res.status(404).json({ error: 'Group not found' });
     }
 
     const requesterIsMember = await isGroupMember(groupId, req.user.id);

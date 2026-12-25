@@ -42,13 +42,33 @@ Persists normalized relational data using parameterized SQL queries across six c
 - `settlements`: `id`, `group_id`, `from_user_id`, `to_user_id`, `amount_paise`, `settled_at`
 
 ## Tech Stack
-- **Frontend:** React (JavaScript), React Router, responsive mobile-first CSS
+- **Frontend:** React (JavaScript, Vite), React Router, responsive mobile-first CSS
 - **Backend:** Node.js, Express
-- **Auth & Security:** JSON Web Tokens (JWT), `bcrypt` password hashing
+- **Auth & Security:** JSON Web Tokens (JWT), `bcryptjs` password hashing
 - **Database:** MySQL
 
-## 4-Week Roadmap
-- **Week 1 — Web & Database Basics:** Set up the project, create the MySQL schema, and implement user signup/login plus group creation and listing.
-- **Week 2 — Expense Tracking (Core MVP):** Build the "Add Expense" flow supporting Equal, Exact, and Percentage splits in integer paise, along with group expense history and edit/delete endpoints.
-- **Week 3 — Settle-Up Plan & UI:** Implement net balance calculation and the minimum-transfer Settle-Up algorithm, add the "Record Settlement" action, and polish the responsive, mobile-friendly UI.
-- **Week 4 — Testing, Stretch & Demo:** Test edge cases (odd-paise splits, multi-payer expenses, edits/deletions) with 3–4 friends on real bills, deploy live, and record a 2-minute demo video. *(Optional stretch: UPI payment links or CSV export.)*
+## 4-Week Roadmap & Current Progress
+- **[Done] Week 1 — Web & Database Basics:** Created `server/schema.sql` with all 6 MySQL tables, Express auth (`/api/auth/signup`, `/api/auth/login`, `/api/auth/me`) and group endpoints (`/api/groups`, `/api/groups/:id`, `/api/groups/:id/members`), and the React signup, login, dashboard, and group detail pages.
+- **[Done] Week 2 — Expense Tracking (Core MVP):** Implemented integer-paise split calculation with unit tests (`server/utils/splitCalculator.js`), transactional expense CRUD endpoints (`/api/groups/:id/expenses`), and the React Add/Edit Expense form + history UI supporting Equal, Exact, and Percentage splits.
+- **[Next] Week 3 — Settle-Up Plan & UI:** Implement net balance calculation and the minimum-transfer Settle-Up algorithm, add the "Record Settlement" action, and polish the responsive, mobile-friendly UI.
+- **[Pending] Week 4 — Testing, Stretch & Demo:** Test edge cases (odd-paise splits, multi-payer expenses, edits/deletions) with 3–4 friends on real bills, deploy live, and record a 2-minute demo video. *(Optional stretch: UPI payment links or CSV export.)*
+
+## Local Setup & Verification (Up to Week 2)
+1. **Initialize MySQL database:**
+   ```powershell
+   mysql -u root -p < server/schema.sql
+   ```
+2. **Start Backend (`server/`):**
+   ```powershell
+   cd server
+   Copy-Item .env.example .env   # set DB_PASSWORD and JWT_SECRET
+   npm install
+   npm test                      # runs splitCalculator unit tests
+   npm run dev                   # starts API on http://localhost:5000
+   ```
+3. **Start Frontend (`client/`):**
+   ```powershell
+   cd client
+   npm install
+   npm run dev                   # starts React app on http://localhost:5173
+   ```

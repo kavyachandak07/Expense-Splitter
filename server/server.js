@@ -5,6 +5,7 @@ const cors = require('cors');
 const pool = require('./config/db');
 const authRoutes = require('./routes/authRoutes');
 const groupRoutes = require('./routes/groupRoutes');
+const expenseRoutes = require('./routes/expenseRoutes');
 
 if (!process.env.JWT_SECRET) {
   console.error('Missing JWT_SECRET in environment variables.');
@@ -32,6 +33,7 @@ app.get('/api/health', async (req, res, next) => {
 
 app.use('/api/auth', authRoutes);
 app.use('/api/groups', groupRoutes);
+app.use('/api/groups/:id/expenses', expenseRoutes);
 
 app.use((req, res) => {
   res.status(404).json({ error: 'Route not found' });

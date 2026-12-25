@@ -40,7 +40,7 @@ export default function SignupPage({ onAuthSuccess }) {
             required
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="Nithin Reddy"
+            placeholder="John Doe"
           />
         </label>
 
