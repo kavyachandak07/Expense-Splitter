@@ -43,7 +43,7 @@ def _load_group_with_members(db: Session, group_id: int) -> Group | None:
     )
 
 
-def _get_group_for_member(db: Session, group_id: int, user_id: int) -> Group:
+def get_group_for_member(db: Session, group_id: int, user_id: int) -> Group:
     group = _load_group_with_members(db, group_id)
     if group is None:
         raise HTTPException(
@@ -177,7 +177,7 @@ def get_group(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    group = _get_group_for_member(db, group_id, current_user.id)
+    group = get_group_for_member(db, group_id, current_user.id)
     return _serialize_group_detail(group)
 
 
@@ -192,7 +192,7 @@ def add_member_by_email(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    group = _get_group_for_member(db, group_id, current_user.id)
+    group = get_group_for_member(db, group_id, current_user.id)
 
     target_user = db.query(User).filter(User.email == payload.email).first()
     if target_user is None:
@@ -210,7 +210,7 @@ def regenerate_invite_code(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    group = _get_group_for_member(db, group_id, current_user.id)
+    group = get_group_for_member(db, group_id, current_user.id)
     if group.created_by != current_user.id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -230,7 +230,7 @@ def leave_group(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    group = _get_group_for_member(db, group_id, current_user.id)
+    group = get_group_for_member(db, group_id, current_user.id)
     # Week 2 will also block leaving when the member has a non-zero net balance.
     member_count = len(group.memberships)
 

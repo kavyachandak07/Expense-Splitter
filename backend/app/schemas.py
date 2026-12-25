@@ -1,11 +1,13 @@
-import re
 from datetime import datetime
+from decimal import Decimal, InvalidOperation
+import re
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 UPI_ID_REGEX = re.compile(r"^[a-zA-Z0-9._-]{2,256}@[a-zA-Z0-9]{2,64}$")
 GroupCategory = Literal["Room", "Mess / Canteen", "Trip", "Club", "Other"]
+SplitType = Literal["equal", "exact", "percentage"]
 
 
 def _normalize_email(value: EmailStr | str) -> str:
@@ -190,3 +192,79 @@ class ExpenseOut(BaseModel):
     splits: list[ExpenseSplitOut] = []
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class ExpenseParticipantIn(BaseModel):
+    user_id: int = Field(..., gt=0)
+    amount_paise: int | None = None
+    percentage: Decimal | None = None
+
+    @field_validator("percentage", mode="before")
+    @classmethod
+    def coerce_percentage_decimal(cls, v):
+        if v is None or isinstance(v, Decimal):
+            return v
+        if isinstance(v, bool):
+            raise ValueError("Invalid percentage value")
+        # Convert float/int/str via str() so JSON decimals become exact Decimal values.
+        try:
+            return Decimal(str(v))
+        except InvalidOperation as exc:
+            raise ValueError("Invalid percentage value") from exc
+
+
+class ExpenseCreate(BaseModel):
+    paid_by_user_id: int = Field(..., gt=0)
+    description: str = Field(..., min_length=1, max_length=200)
+    amount_paise: int = Field(..., gt=0)
+    split_type: SplitType
+    expense_date: datetime | None = None
+    participants: list[ExpenseParticipantIn] = Field(..., min_length=1)
+
+    @field_validator("description")
+    @classmethod
+    def validate_description(cls, v: str) -> str:
+        return _require_non_blank(v, "Description")
+
+
+class ExpenseUpdate(BaseModel):
+    paid_by_user_id: int | None = Field(default=None, gt=0)
+    description: str | None = Field(default=None, min_length=1, max_length=200)
+    amount_paise: int | None = Field(default=None, gt=0)
+    split_type: SplitType | None = None
+    expense_date: datetime | None = None
+    participants: list[ExpenseParticipantIn] | None = None
+
+    @field_validator("description")
+    @classmethod
+    def validate_description(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        return _require_non_blank(v, "Description")
+
+
+class ExpensePayerOut(BaseModel):
+    id: int
+    name: str
+    email: str
+
+
+class ExpenseSplitDetailOut(BaseModel):
+    id: int
+    user_id: int
+    name: str
+    owed_paise: int
+
+
+class ExpenseDetailOut(BaseModel):
+    id: int
+    group_id: int
+    paid_by_user_id: int
+    paid_by: ExpensePayerOut
+    description: str
+    amount_paise: int
+    split_type: str
+    expense_date: datetime
+    created_by: int
+    created_at: datetime
+    splits: list[ExpenseSplitDetailOut]

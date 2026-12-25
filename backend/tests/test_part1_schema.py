@@ -93,6 +93,7 @@ def test_constraints_and_cascades(db):
         Expense(
             group_id=group.id,
             paid_by_user_id=user.id,
+            created_by=user.id,
             description="Zero bill",
             amount_paise=0,
             split_type="equal",
@@ -102,10 +103,11 @@ def test_constraints_and_cascades(db):
         db.commit()
     db.rollback()
 
-    # Negative split must fail CheckConstraint("owed_paise >= 0")
+    # Non-positive split must fail CheckConstraint("owed_paise > 0")
     expense = Expense(
         group_id=group.id,
         paid_by_user_id=user.id,
+        created_by=user.id,
         description="Chai",
         amount_paise=5000,
         split_type="equal",

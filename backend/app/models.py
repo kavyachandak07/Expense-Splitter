@@ -81,6 +81,10 @@ class Expense(Base):
     __tablename__ = "expenses"
     __table_args__ = (
         CheckConstraint("amount_paise > 0", name="ck_expense_amount_positive"),
+        CheckConstraint(
+            "split_type IN ('equal', 'exact', 'percentage')",
+            name="ck_expense_split_type",
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
@@ -95,12 +99,19 @@ class Expense(Base):
     # IEEE-754 rounding drift never breaks zero-sum group balances.
     amount_paise: Mapped[int] = mapped_column(Integer, nullable=False)
     split_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    expense_date: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, nullable=False
+    )
+    created_by: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utc_now, nullable=False
     )
 
     group: Mapped["Group"] = relationship(back_populates="expenses")
     payer: Mapped["User"] = relationship(foreign_keys=[paid_by_user_id])
+    creator: Mapped["User"] = relationship(foreign_keys=[created_by])
     splits: Mapped[list["ExpenseSplit"]] = relationship(
         back_populates="expense", cascade="all, delete-orphan"
     )
@@ -109,7 +120,9 @@ class Expense(Base):
 class ExpenseSplit(Base):
     __tablename__ = "expense_splits"
     __table_args__ = (
-        CheckConstraint("owed_paise >= 0", name="ck_expense_split_owed_non_negative"),
+        # Zero-share participants are omitted from this table; every stored split is > 0.
+        CheckConstraint("owed_paise > 0", name="ck_expense_split_owed_positive"),
+        UniqueConstraint("expense_id", "user_id", name="uq_expense_split_user"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
