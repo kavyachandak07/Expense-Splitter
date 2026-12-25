@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { supabase } from './supabase'
+import Groups from './Groups'
 
 function App() {
   const [session, setSession] = useState(null)
@@ -35,6 +36,7 @@ function App() {
         <h1>Expense Splitter</h1>
         <p>Logged in as {session.user.email}</p>
         <button onClick={handleLogout}>Log out</button>
+        <Groups userId ={session.user.id} />
       </div>
     )
   }
