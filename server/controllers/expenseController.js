@@ -306,7 +306,8 @@ const createExpense = async (req, res) => {
             .sort((a, b) => a.index - b.index)
             .map(split => ({
                 userId: split.userId,
-                amountOwed: split.amountOwed
+                amountOwed: split.amountOwed,
+                percentage: splits[split.index].percentage
             }));
     }
 
@@ -350,12 +351,13 @@ const createExpense = async (req, res) => {
         for (const split of calculatedSplits) {
             await connection.execute(
                 `INSERT INTO expense_splits
-                    (expense_id, user_id, amount_owed)
-                 VALUES (?, ?, ?)`,
+                    (expense_id, user_id, amount_owed, percentage)
+                 VALUES (?, ?, ?, ?)`,
                 [
                     expenseId,
                     split.userId,
-                    split.amountOwed
+                    split.amountOwed,
+                    split.percentage ?? null
                 ]
             );
         }
@@ -435,7 +437,7 @@ const getExpenses = async (req, res) => {
         // Fetch split details
         const [splits] = await pool.execute(
             `SELECT es.expense_id, es.user_id, u.name,
-                    es.amount_owed
+                    es.amount_owed, es.percentage
              FROM expense_splits es
              JOIN users u ON es.user_id = u.id
              WHERE es.expense_id IN (${placeholders})`,
@@ -464,7 +466,8 @@ const getExpenses = async (req, res) => {
                 .map(split => ({
                     userId: split.user_id,
                     name: split.name,
-                    amountOwed: split.amount_owed
+                    amountOwed: split.amount_owed,
+                    percentage: split.percentage
                 }))
         }));
 
@@ -526,7 +529,7 @@ const getExpenseById = async (req, res) => {
 
         // Fetch split details
         const [splits] = await pool.execute(
-            `SELECT es.user_id, u.name, es.amount_owed
+            `SELECT es.user_id, u.name, es.amount_owed, es.percentage
              FROM expense_splits es
              JOIN users u ON es.user_id = u.id
              WHERE es.expense_id = ?`,
@@ -552,7 +555,8 @@ const getExpenseById = async (req, res) => {
                 splits: splits.map(split => ({
                     userId: split.user_id,
                     name: split.name,
-                    amountOwed: split.amount_owed
+                    amountOwed: split.amount_owed,
+                    percentage: split.percentage
                 }))
             }
         });
@@ -812,7 +816,8 @@ const updateExpense = async (req, res) => {
             .sort((a, b) => a.index - b.index)
             .map(split => ({
                 userId: split.userId,
-                amountOwed: split.amountOwed
+                amountOwed: split.amountOwed,
+                percentage: splits[split.index].percentage
             }));
     }
 
@@ -916,12 +921,13 @@ const updateExpense = async (req, res) => {
         for (const split of calculatedSplits) {
             await connection.execute(
                 `INSERT INTO expense_splits
-                    (expense_id, user_id, amount_owed)
-                 VALUES (?, ?, ?)`,
+                    (expense_id, user_id, amount_owed, percentage)
+                 VALUES (?, ?, ?, ?)`,
                 [
                     expenseId,
                     split.userId,
-                    split.amountOwed
+                    split.amountOwed,
+                    split.percentage ?? null
                 ]
             );
         }

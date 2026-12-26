@@ -46,6 +46,7 @@ CREATE TABLE `expense_splits` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `expense_id` (`expense_id`,`user_id`),
   KEY `user_id` (`user_id`),
+  percentage DECIMAL(5, 2) NULL CHECK (percentage BETWEEN 0 AND 100),
   CONSTRAINT `expense_splits_ibfk_1` FOREIGN KEY (`expense_id`) REFERENCES `expenses` (`id`),
   CONSTRAINT `expense_splits_ibfk_2` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`),
   CONSTRAINT `expense_splits_chk_1` CHECK ((`amount_owed` >= 0))
