@@ -3,6 +3,9 @@ import sqlite3
 import secrets
 import random
 import string
+from pathlib import Path
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from typing import Dict, List, Literal, Optional
 
@@ -573,4 +576,18 @@ def record_settlement(group_id: int, body: SettleIn, user=Depends(current_user))
         conn.close()
 
     return {"ok": True}
+
+
+# ----------------------------------------------------------------
+# Frontend (the pages in the static folder)
+# ----------------------------------------------------------------
+
+STATIC = Path(__file__).resolve().parent.parent / "static"
+
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+
+@app.get("/")
+def index():
+    return FileResponse(STATIC / "index.html")
 

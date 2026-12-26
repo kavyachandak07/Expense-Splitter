@@ -85,3 +85,8 @@ def test_me_and_logout(client):
     # Confirm the token no longer works
     response = client.get("/api/me", headers=headers)
     assert response.status_code == 401
+
+def test_home_page_is_served(client):
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "SplitUp" in response.text
