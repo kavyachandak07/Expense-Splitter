@@ -127,13 +127,6 @@ function GroupList({ supabase, userId, preview = false, balances, revision = 0, 
   </>
 }
 
-export function Settlements() {
-  return <Panel title="Past payments">
-    <Row title="Meera paid Aarti" icon={ArrowRight} detail="Sarojini Bhawan · 8 Dec">₹150</Row>
-    <Row title="Aarti paid Kabir" icon={ArrowRight} detail="Rishikesh weekend · 6 Dec">₹300</Row>
-  </Panel>
-}
-
 export function Dashboard({ name, supabase, userId }) {
   const balances = useBalances(supabase, userId)
   return <>

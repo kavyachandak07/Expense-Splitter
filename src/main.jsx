@@ -4,7 +4,8 @@ import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation } from 're
 import { AuthPage, AccountMenu } from './Auth'
 import { Profile, useProfile } from './Profile'
 import { ArrowLeftRight, LayoutDashboard, ReceiptText, Split, Users } from 'lucide-react'
-import { Dashboard, Groups, Settlements } from './pages'
+import { Dashboard, Groups } from './pages'
+import { Settlements } from './Settlements'
 import { Expenses } from './Expenses'
 import './index.css'
 
@@ -79,9 +80,6 @@ function DashboardLayout({ supabase, user }) {
           <Route key={path} path={path} element={<>
             <div className="flex items-center justify-between mb-5">
               <h1 className="text-2xl md:text-3xl font-bold tracking-tight">{label}</h1>
-              {path === '/settlements' && <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-900">
-                Sample data
-              </span>}
             </div>
             <Page name={profile.name} supabase={supabase} userId={user.id}/>
           </>}/>)}
