@@ -38,7 +38,8 @@ take about a minute)
   each one means for you; see the balances and the Settle-Up plan, record payments and undo them
 
 **Tried by students:** on 27 December 2026, 4–5 friends used the live app on their phones and laptops to split expenses,
-scan a bill and settle up. Their feedback was positive, and they reported no problems.
+scan a bill and settle up. Their feedback was positive, and they reported no problems. In the words of one of them:
+*"Merko toh accha laga"* ("I liked it").
 
 ## Strengths and next steps
 
