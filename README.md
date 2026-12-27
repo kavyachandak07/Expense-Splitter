@@ -40,6 +40,27 @@ take about a minute)
 **Tried by students:** on 27 December 2026, 4–5 friends used the live app on their phones and laptops to split expenses,
 scan a bill and settle up. Their feedback was positive, and they reported no problems.
 
+## Strengths and next steps
+
+**What stands out**
+
+- **Exact to the paisa.** Money is stored as whole paise, never as decimals. In a test on the live app, every balance was
+  worked out a second way after each of 24 random changes, without a single difference.
+- **From a photo to a settled bill.** Scan a bill, tick who shared what, and everybody's share includes their part of the
+  tax. The Settle-Up plan then needs only a few payments.
+- **Keeps working when something else fails.** If Redis is down, the database answers. If one Gemini model is busy, a
+  second one is asked. If the free server is asleep, the app wakes it up and waits.
+- **Safe when friends act at the same moment.** Changes to a group take turns, so nobody can leave with ₹0 while a
+  friend is adding a dinner with them.
+- **More than 600 automated tests**, run on every push.
+
+**What comes next**
+
+- Notifications when a friend adds an expense or records a payment
+- Expenses that repeat every month, like Wi-Fi or the mess bill
+- Handing a group over to another member, so that its creator can leave too
+- More tests of the bill scan with crumpled, faded and handwritten bills
+
 ## Tech stack
 
 FastAPI · SQLAlchemy 2.0 · PostgreSQL · Redis · React + TypeScript + Tailwind · GitHub Actions
