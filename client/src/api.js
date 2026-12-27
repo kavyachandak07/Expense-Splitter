@@ -55,6 +55,8 @@ export const api = {
     request("/auth/login", { method: "POST", body: JSON.stringify(payload) }),
   register: (payload) =>
     request("/auth/register", { method: "POST", body: JSON.stringify(payload) }),
+  updateUpi: (upiId) =>
+    request("/auth/upi", { method: "PUT", body: JSON.stringify({ upiId }) }),
 
   // Groups
   getGroups: () => request("/groups"),

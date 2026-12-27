@@ -9,8 +9,8 @@ const router = express.Router();
 router.get('/', auth, async (req, res) => {
   try {
     const groups = await Group.find({ members: req.user.id })
-      .populate('members', 'name email')
-      .populate('createdBy', 'name email')
+      .populate('members', 'name email upiId')
+      .populate('createdBy', 'name email upiId')
       .sort({ createdAt: -1 });
 
     res.json(groups);
@@ -34,7 +34,7 @@ router.post('/', auth, async (req, res) => {
       members: [req.user.id],
     });
 
-    const populated = await group.populate('members', 'name email');
+    const populated = await group.populate('members', 'name email upiId');
     res.status(201).json(populated);
   } catch (err) {
     res.status(500).json({ message: 'Failed to create group' });
@@ -70,7 +70,7 @@ router.post('/:groupId/members', auth, async (req, res) => {
     group.members.push(user._id);
     await group.save();
 
-    const updated = await group.populate('members', 'name email');
+    const updated = await group.populate('members', 'name email upiId');
     res.json(updated);
   } catch (err) {
     res.status(500).json({ message: 'Failed to add member' });
