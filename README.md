@@ -37,6 +37,9 @@ take about a minute)
   and add friends to it by email; add, edit and delete expenses with any of the three splits, and see what
   each one means for you; see the balances and the Settle-Up plan, record payments and undo them
 
+**Tried by students:** on 27 December 2026, 4–5 friends used the live app on their phones and laptops to split expenses,
+scan a bill and settle up. Their feedback was positive, and they reported no problems.
+
 ## Tech stack
 
 FastAPI · SQLAlchemy 2.0 · PostgreSQL · Redis · React + TypeScript + Tailwind · GitHub Actions
