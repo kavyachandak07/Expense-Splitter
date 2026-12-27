@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from decimal import Decimal
 from enum import Enum
 from typing import TYPE_CHECKING
 
@@ -10,7 +11,9 @@ from sqlalchemy import (
     Enum as SAEnum,
     ForeignKey,
     Index,
+    Numeric,
     String,
+    Text,
     UniqueConstraint,
     func,
 )
@@ -28,8 +31,8 @@ class SplitType(str, Enum):
     """Supported bill-splitting methods for an expense."""
 
     EQUAL = "equal"
-    EXACT = "exact"
     PERCENTAGE = "percentage"
+    CUSTOM = "custom"
 
 
 class Expense(Base):
@@ -63,6 +66,7 @@ class Expense(Base):
         index=True,
     )
     expense_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime,
         nullable=False,
@@ -142,6 +146,10 @@ class ExpenseSplit(Base):
     __table_args__ = (
         UniqueConstraint("expense_id", "user_id"),
         CheckConstraint("owed_amount >= 0", name="non_negative_owed_amount"),
+        CheckConstraint(
+            "percentage IS NULL OR (percentage >= 0 AND percentage <= 100)",
+            name="valid_percentage_range",
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
@@ -158,6 +166,7 @@ class ExpenseSplit(Base):
         index=True,
     )
     owed_amount: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    percentage: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)
     split_type: Mapped[SplitType] = mapped_column(
         SAEnum(
             SplitType,

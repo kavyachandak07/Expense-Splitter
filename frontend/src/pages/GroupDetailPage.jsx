@@ -2,12 +2,15 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   AlertCircle,
   ArrowLeft,
+  ArrowLeftRight,
   Calendar,
   CheckCircle2,
   Loader2,
   Mail,
   Pencil,
+  Receipt,
   RefreshCw,
+  Scale,
   ShieldCheck,
   Trash2,
   UserMinus,
@@ -271,32 +274,55 @@ export function GroupDetailPage() {
           </Badge>
         }
         actions={
-          isAdmin ? (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  setStatusMessage('')
-                  setIsEditOpen(true)
-                }}
-                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
-              >
-                <Pencil className="h-4 w-4" />
-                Edit Group
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setDeleteError('')
-                  setIsDeleteOpen(true)
-                }}
-                className="inline-flex items-center gap-2 rounded-xl border border-rose-200 bg-white px-3.5 py-2 text-sm font-medium text-rose-700 transition-colors hover:bg-rose-50"
-              >
-                <Trash2 className="h-4 w-4" />
-                Delete Group
-              </button>
-            </>
-          ) : null
+          <>
+            <Link
+              to={`${APP_ROUTES.EXPENSES}?groupId=${group.id}`}
+              className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-3.5 py-2 text-sm font-medium text-white shadow-xs transition-colors hover:bg-emerald-700"
+            >
+              <Receipt className="h-4 w-4" />
+              Expenses
+            </Link>
+            <Link
+              to={`${APP_ROUTES.BALANCES}?groupId=${group.id}`}
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
+            >
+              <Scale className="h-4 w-4" />
+              Balances
+            </Link>
+            <Link
+              to={`${APP_ROUTES.SETTLEMENTS}?groupId=${group.id}`}
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
+            >
+              <ArrowLeftRight className="h-4 w-4" />
+              Settlements
+            </Link>
+            {isAdmin && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStatusMessage('')
+                    setIsEditOpen(true)
+                  }}
+                  className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
+                >
+                  <Pencil className="h-4 w-4" />
+                  Edit Group
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDeleteError('')
+                    setIsDeleteOpen(true)
+                  }}
+                  className="inline-flex items-center gap-2 rounded-xl border border-rose-200 bg-white px-3.5 py-2 text-sm font-medium text-rose-700 transition-colors hover:bg-rose-50"
+                >
+                  <Trash2 className="h-4 w-4" />
+                  Delete Group
+                </button>
+              </>
+            )}
+          </>
         }
       />
 
