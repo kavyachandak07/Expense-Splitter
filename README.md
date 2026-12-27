@@ -40,7 +40,7 @@ take about a minute)
 **Tried by students:** on 27 December 2026, 4–5 friends used the live app on their phones and laptops to split expenses,
 scan a bill and settle up. Their feedback was positive, and they reported no problems.
 
-Our own tests on the live app, in the days before, had already led to improvements: a second Gemini model for when the
+Our own earlier tests on the live app had already led to improvements: a second Gemini model for when the
 first one is busy, protection against saving an expense twice, and a way to leave or delete a group. A useful next step
 would be a full month of daily use by one hostel wing, to see which features people miss.
 
