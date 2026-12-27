@@ -14,7 +14,9 @@ import { formatRupees, hundredthsToText } from "../money";
 import { BillScan } from "./BillScan";
 import { draftFromExpense, emptyDraft, type ExpenseDraft } from "./expenseDraft";
 import { ExpenseForm } from "./ExpenseForm";
-import { capitalised, makeNameOf } from "./names";
+import { capitalised, everyoneIn, makeNameOf } from "./names";
+
+const PAGE = 10;
 
 interface ExpensesSectionProps {
   group: GroupDetail;
@@ -33,6 +35,8 @@ export function ExpensesSection({ group, onChanged }: ExpensesSectionProps) {
   const [features] = useApiData(getFeatures);
   const canScan = features.status === "ready" && features.data.bill_scan;
   const [open, setOpen] = useState<Open>(null);
+  // All expenses are loaded, but a long list would push the rest of the page far down.
+  const [shown, setShown] = useState(PAGE);
 
   /** Shows a change the server has confirmed, without asking for the whole list again. */
   function updateList(change: (list: Expense[]) => Expense[]) {
@@ -94,7 +98,7 @@ export function ExpensesSection({ group, onChanged }: ExpensesSectionProps) {
           aria-label="Expenses"
           className="divide-y divide-slate-200 rounded-xl bg-white shadow-sm ring-1 ring-slate-200"
         >
-          {expenses.data.map((expense) => (
+          {expenses.data.slice(0, shown).map((expense) => (
             <ExpenseRow
               key={expense.id}
               expense={expense}
@@ -104,6 +108,11 @@ export function ExpensesSection({ group, onChanged }: ExpensesSectionProps) {
             />
           ))}
         </ul>
+      )}
+      {expenses.status === "ready" && expenses.data.length > shown && (
+        <RowButton className="mt-1" onClick={() => setShown(shown + 2 * PAGE)}>
+          Show older ({expenses.data.length - shown} more)
+        </RowButton>
       )}
     </section>
   );
@@ -119,7 +128,7 @@ interface ExpenseRowProps {
 /** One expense. Tap it to see everyone's share; Edit swaps the row for the form. */
 function ExpenseRow({ expense, group, onEdited, onDeleted }: ExpenseRowProps) {
   const me = useCurrentUser();
-  const nameOf = makeNameOf(group.members, me.id);
+  const nameOf = makeNameOf(everyoneIn(group), me.id);
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);

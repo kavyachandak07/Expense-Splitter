@@ -20,6 +20,16 @@ export function addMember(groupId: number, email: string): Promise<GroupDetail> 
   return apiRequest<GroupDetail>(`/groups/${groupId}/members`, { method: "POST", json: { email } });
 }
 
+/** Only with a balance of ₹0. */
+export function leaveGroup(groupId: number): Promise<void> {
+  return apiRequest<void>(`/groups/${groupId}/members/me`, { method: "DELETE" });
+}
+
+/** Only for the creator, and only once everybody is settled up. */
+export function deleteGroup(groupId: number): Promise<void> {
+  return apiRequest<void>(`/groups/${groupId}`, { method: "DELETE" });
+}
+
 /** Newest first. */
 export function listActivity(groupId: number, limit: number): Promise<Activity[]> {
   return apiRequest<Activity[]>(`/groups/${groupId}/activity?limit=${limit}`);

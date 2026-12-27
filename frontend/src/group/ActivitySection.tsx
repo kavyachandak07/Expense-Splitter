@@ -9,7 +9,7 @@ import { Card, LoadError, LoadingMessage, RowButton } from "../components/ui";
 import { shortDate } from "../dates";
 import { useApiData } from "../hooks/useApiData";
 import { activityText } from "./activityText";
-import { makeNameOf } from "./names";
+import { everyoneIn, makeNameOf } from "./names";
 
 const PAGE = 10;
 const MOST = 200; // the server's limit
@@ -22,7 +22,7 @@ interface ActivitySectionProps {
 
 export function ActivitySection({ group, changes }: ActivitySectionProps) {
   const me = useCurrentUser();
-  const nameOf = makeNameOf(group.members, me.id);
+  const nameOf = makeNameOf(everyoneIn(group), me.id);
   const [limit, setLimit] = useState(PAGE);
   // "Show older" asks for a longer list from the start. That repeats a few lines, but new lines
   // that arrived in the meantime can't cause a gap or a double.

@@ -4,7 +4,15 @@ from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import select
 
 from app.activity import log_payment
-from app.deps import CurrentUser, DbSession, IdInUrl, MemberGroup, load_member_ids
+from app.deps import (
+    CurrentUser,
+    DbSession,
+    IdInUrl,
+    MemberGroup,
+    MemberGroupToChange,
+    load_member_ids,
+    require_nobody_left,
+)
 from app.models import ActivityKind, Settlement, User
 from app.schemas import SettlementInput, SettlementOut
 
@@ -22,7 +30,7 @@ def require_payer_or_receiver(payment: Settlement | SettlementInput, user: User)
 
 @router.post("", response_model=SettlementOut, status_code=status.HTTP_201_CREATED)
 def record_settlement(
-    data: SettlementInput, group: MemberGroup, current_user: CurrentUser, db: DbSession
+    data: SettlementInput, group: MemberGroupToChange, current_user: CurrentUser, db: DbSession
 ) -> Settlement:
     """Write down a payment that was made outside the app. No money moves here."""
     if not {data.from_user_id, data.to_user_id}.issubset(load_member_ids(db, group)):
@@ -56,7 +64,10 @@ def list_settlements(group: MemberGroup, db: DbSession) -> list[Settlement]:
 
 @router.delete("/{settlement_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_settlement(
-    settlement_id: IdInUrl, group: MemberGroup, current_user: CurrentUser, db: DbSession
+    settlement_id: IdInUrl,
+    group: MemberGroupToChange,
+    current_user: CurrentUser,
+    db: DbSession,
 ) -> None:
     """Undo a payment recorded by mistake. The balances go back to what they were."""
     settlement = db.scalar(
@@ -65,6 +76,7 @@ def delete_settlement(
     if settlement is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Settlement not found")
     require_payer_or_receiver(settlement, current_user)
+    require_nobody_left(db, group, {settlement.from_user_id, settlement.to_user_id})
     log_payment(db, ActivityKind.PAYMENT_UNDONE, current_user, settlement)
     db.delete(settlement)
     group.balances_changed()

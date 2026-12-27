@@ -74,6 +74,19 @@ describe("the expense list", () => {
     expect(within(await expenseRow("Room heater")).queryByText("Edit")).not.toBeInTheDocument();
   });
 
+  it("shows the newest ten, and older ones when asked", async () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({ ...dinner, id: 100 - i, description: `Dinner ${12 - i}` }));
+    const { user } = openRoom214({ "GET /groups/5/expenses": { body: many } });
+
+    await screen.findByText("Dinner 12");
+    expect(screen.getByText("Dinner 3")).toBeInTheDocument();
+    expect(screen.queryByText("Dinner 2")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Show older (2 more)" }));
+    expect(screen.getByText("Dinner 1")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Show older/ })).not.toBeInTheDocument();
+  });
+
   it("invites me to add the first expense", async () => {
     openRoom214();
     expect(await screen.findByText(/No expenses yet/)).toBeInTheDocument();

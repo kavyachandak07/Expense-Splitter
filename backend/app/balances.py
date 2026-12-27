@@ -26,12 +26,16 @@ class Debt:
 
 
 def net_balances(member_ids: Iterable[int], paid_for: PaidFor) -> dict[int, int]:
-    """One number per member. Positive: the group owes them. Negative: they owe the group.
+    """One number per person. Positive: the group owes them. Negative: they owe the group.
+
+    People who have left still appear in paid_for, so they get a number too. It is always 0.
 
     The balances always sum to zero, because each amount is added once and subtracted once.
     """
     balances = {member_id: 0 for member_id in member_ids}
     for (payer_id, person_id), paise in paid_for.items():
+        balances.setdefault(payer_id, 0)
+        balances.setdefault(person_id, 0)
         balances[payer_id] += paise
         balances[person_id] -= paise  # the payer's own share lands here too, and cancels out
     return balances

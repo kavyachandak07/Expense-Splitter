@@ -118,6 +118,7 @@ class GroupDetail(BaseModel):
     name: str
     created_by_id: int
     members: list[UserOut]
+    former_members: list[UserOut]  # they left, but old expenses still need their names
 
 
 # ₹1 crore. Far above any hostel expense, and safely inside PostgreSQL's INTEGER column, which

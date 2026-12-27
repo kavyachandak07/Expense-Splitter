@@ -10,7 +10,7 @@ import { Button, Card, ErrorMessage, LoadError, LoadingMessage, RowButton } from
 import { shortDate } from "../dates";
 import { useApiData, type LoadState } from "../hooks/useApiData";
 import { formatRupees } from "../money";
-import { capitalised, makeNameOf } from "./names";
+import { capitalised, everyoneIn, makeNameOf } from "./names";
 import { emptyPayment, paymentFromPlan } from "./paymentDraft";
 import { PaymentForm } from "./PaymentForm";
 import { UpiPanel } from "./UpiPanel";
@@ -135,7 +135,7 @@ interface PlanRowProps extends Omit<PlanProps, "plan"> {
 
 function PlanRow({ debt, outdated, group, savePayment }: PlanRowProps) {
   const me = useCurrentUser();
-  const nameOf = makeNameOf(group.members, me.id);
+  const nameOf = makeNameOf(everyoneIn(group), me.id);
   const [showingUpi, setShowingUpi] = useState(false);
   const [recording, setRecording] = useState(false);
   // The same rule as the backend: only the two people involved know that the money arrived.
@@ -197,7 +197,7 @@ interface PaymentRowProps {
 
 function PaymentRow({ payment, group, onUndone }: PaymentRowProps) {
   const me = useCurrentUser();
-  const nameOf = makeNameOf(group.members, me.id);
+  const nameOf = makeNameOf(everyoneIn(group), me.id);
   const [undoing, setUndoing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isMine = payment.from_user_id === me.id || payment.to_user_id === me.id;

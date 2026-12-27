@@ -34,6 +34,7 @@ class SplitType(enum.StrEnum):
 class ActivityKind(enum.StrEnum):
     GROUP_CREATED = "group_created"
     MEMBER_ADDED = "member_added"
+    MEMBER_LEFT = "member_left"
     EXPENSE_ADDED = "expense_added"
     EXPENSE_EDITED = "expense_edited"
     EXPENSE_DELETED = "expense_deleted"
@@ -83,7 +84,11 @@ class Group(Base):
 
 
 class GroupMember(Base):
-    """Join table: which users belong to which groups."""
+    """Join table: which users belong to which groups.
+
+    Someone who leaves keeps their row, with left_at filled in. The old expenses still need their
+    name, and if they are added again they simply come back.
+    """
 
     __tablename__ = "group_members"
 
@@ -93,6 +98,7 @@ class GroupMember(Base):
     # The primary key is sorted by group first, so "all groups of this user" needs its own index.
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True, index=True)
     joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    left_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     group: Mapped[Group] = relationship(back_populates="members")
     user: Mapped[User] = relationship(back_populates="memberships")

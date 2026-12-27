@@ -9,6 +9,8 @@ import { BalancesSection } from "../group/BalancesSection";
 import { ExpensesSection } from "../group/ExpensesSection";
 import { AddMemberForm, MemberList } from "../group/Members";
 import { ExportButton } from "../group/ExportButton";
+import { LeaveOrDelete } from "../group/LeaveOrDelete";
+import { everyoneIn } from "../group/names";
 import { SettleUpSection } from "../group/SettleUpSection";
 import { useApiData } from "../hooks/useApiData";
 
@@ -71,7 +73,7 @@ function GroupView({ groupId }: { groupId: number }) {
           , then split the first expense with them.
         </Card>
       )}
-      <BalancesSection balances={balances} members={group.data.members} onRetry={reloadBalances} />
+      <BalancesSection balances={balances} members={everyoneIn(group.data)} onRetry={reloadBalances} />
       <SettleUpSection group={group.data} balances={balances} onChanged={handleChanged} />
       <ExpensesSection group={group.data} onChanged={handleChanged} />
       <MemberList group={group.data} />
@@ -85,6 +87,7 @@ function GroupView({ groupId }: { groupId: number }) {
       />
       <ActivitySection group={group.data} changes={changes} />
       <ExportButton group={group.data} />
+      <LeaveOrDelete group={group.data} balances={balances} />
     </div>
   );
 }

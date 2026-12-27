@@ -26,6 +26,7 @@ take about a minute)
   a QR code to scan. HostelSplit moves no money; you record the payment afterwards
 - Bill scan (optional, needs a free Gemini API key): take a photo of a bill, check the items that were read, tick who
   shared each one, and tax is shared in proportion. Nothing is saved before you have checked it
+- Leave a group once your balance is ₹0; its creator can delete it once everybody is settled up
 - Activity: who added, changed or deleted what, and when, also for expenses that are gone
 - CSV export: every expense and payment with each member's share, for Excel or Google Sheets
 - Security: limits on password guessing, sign-ups and bill scans (429 with the time to wait), bcrypt, and a test that

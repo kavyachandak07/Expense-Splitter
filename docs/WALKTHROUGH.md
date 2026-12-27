@@ -2248,3 +2248,53 @@ correctly. That is not a test with real users, and the bill was a printed sample
 3. **How do you test calculations without trusting the program that you test?**
    Work them out a second way. Here the balances were added up from the list of expenses and payments, and
    compared with what the server said.
+
+## 27 December — Leaving and deleting a group
+
+The live test left a test group behind that nobody could remove. Now there are two ways to end a group:
+
+- **Leave:** for everybody except the creator, with a balance of exactly ₹0.
+- **Delete:** only for the creator, and only when *everybody* is at ₹0, because it removes everybody's records.
+
+The expense list also shows only the newest 10 now, with **Show older** below.
+
+### How it works
+
+- `group_members.left_at` (migration 0006) says when somebody left. The row stays, because old expenses still need the
+  name. Adding the person again empties `left_at`, and everything is as before.
+- `load_member_ids` in `deps.py` returns only people who are still in the group. So the check "everyone must be in this
+  group" also refuses new expenses with someone who left, without any new code.
+- `require_nobody_left` refuses to change an **old** expense or payment of someone who left (409). They left with ₹0,
+  and a change would give them a debt in a group that they can't open.
+- Deleting is a single `DELETE`. The database removes the expenses, splits, payments and history (`ON DELETE CASCADE`).
+- `LeaveOrDelete.tsx` greys the button out while it isn't allowed, but the server decides.
+
+### The race, and the lock
+
+Karan has ₹0 and leaves. In the same instant Riya adds a dinner with him. Each request checks first, and each finds
+everything in order. Both succeed, and Karan owes money in a group that he has left.
+
+`MemberGroupToChange` prevents this. It loads the group with `SELECT ... FOR UPDATE`, so changes to one group take turns.
+Whoever comes second sees what the first one did. It also replaces the old lock on a single expense. Two tests on
+PostgreSQL fail without the lock.
+
+### Known limits
+
+- "Who owes whom" can still show an arrow through a person who left, if they owed one friend exactly what another
+  friend owed them. Their own total is ₹0, and the Settle-Up plan leaves them out.
+- The creator can't hand the group over to somebody else.
+
+### Interview questions
+1. **What is a race condition? Give an example from your project.**
+   Two requests that are correct alone and wrong together, like leaving a group while a friend adds a dinner. Each
+   checks before the other one has saved.
+2. **What does `SELECT ... FOR UPDATE` do, and what does it cost?**
+   It locks the row until the transaction ends, so the next one has to wait. Changes to the same group happen one
+   after the other. Other groups, and everybody who only reads, are not held up.
+3. **Why mark a member as left instead of deleting the row?**
+   This is called a soft delete. The past still refers to the person: their name in old expenses and in the CSV.
+4. **Why does a group really get deleted, and isn't only marked?**
+   Nothing outside refers to it, and people who delete something expect that it is gone.
+5. **Why check in the server what the button already prevents?**
+   Anybody can send a request without the web page. And the page may be out of date: a friend can add an expense
+   while I look at it.

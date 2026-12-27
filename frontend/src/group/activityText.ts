@@ -15,6 +15,8 @@ export function activityText(activity: Activity, nameOf: (userId: number) => str
       return `${who} created the group`;
     case "member_added":
       return `${who} added ${person} to the group`;
+    case "member_left":
+      return `${who} left the group`;
     case "expense_added":
       // "Riya added …, paid by Riya" would say the same thing twice.
       return `${who} added ${expense} (${amount})${activity.payer_id === activity.actor_id ? "" : `, paid by ${payer}`}`;
