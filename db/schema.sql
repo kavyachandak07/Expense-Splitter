@@ -89,3 +89,8 @@ CREATE INDEX IF NOT EXISTS idx_expenses_group_id ON public.expenses(group_id) WH
 CREATE INDEX IF NOT EXISTS idx_splits_expense_id ON public.splits(expense_id);
 CREATE INDEX IF NOT EXISTS idx_splits_user_id ON public.splits(user_id);
 CREATE INDEX IF NOT EXISTS idx_settlements_group_id ON public.settlements(group_id) WHERE is_deleted = FALSE;
+
+-- Ensure Supabase service_role can access all tables and sequences
+GRANT USAGE ON SCHEMA public TO postgres, anon, authenticated, service_role;
+GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO postgres, service_role;
+GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO postgres, service_role;
