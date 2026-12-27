@@ -2224,3 +2224,27 @@ is still typing. While the server is awake nothing is asked: every reply is reme
    Doing it twice has the same effect as doing it once. Reading is, adding an expense isn't.
 3. **What happens when three requests start at the same time?**
    They share one promise, so the server is asked once and all three wait for the same answer.
+
+## 27 December — A test on the live site, and two fixes
+
+Claude used the live app in the browser with three accounts in one group. It made 24 random changes (adding, editing,
+payments) and worked out every balance separately after each one: no difference. It also tried wrong amounts, groups of
+other people, 15 expenses at the same moment, the CSV, and a dark, tilted, blurred copy of the sample bill, which was read
+correctly. That is not a test with real users, and the bill was a printed sample.
+
+**Two things were wrong, both in the forms:**
+
+1. Two clicks on Save in the same instant added the expense twice. The button is greyed out while saving, but only when
+   React draws the page again. `hooks/useSave.ts` now locks with a ref, which changes at once.
+2. After an error was corrected, its message stayed until the next Save. Every change now clears it.
+
+### Interview questions
+1. **What is the difference between state and a ref in React?**
+   Changing state makes React draw again, and the new value is there only then. A ref changes at once and draws
+   nothing. A lock needs the first property, a greyed-out button the second, so both are used.
+2. **Would the lock also help if the internet connection drops?**
+   No. If the request arrived but the reply got lost, the user presses Save again and gets two expenses. That
+   would need a unique key sent with each form, which the server remembers. It is a known limit.
+3. **How do you test calculations without trusting the program that you test?**
+   Work them out a second way. Here the balances were added up from the list of expenses and payments, and
+   compared with what the server said.

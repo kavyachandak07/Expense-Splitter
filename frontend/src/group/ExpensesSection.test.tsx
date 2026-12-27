@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { Expense } from "../api/types";
@@ -115,6 +115,22 @@ describe("adding an expense", () => {
     expect(screen.queryByRole("form", { name: "New expense" })).not.toBeInTheDocument();
   });
 
+  it("adds the expense only once when Save is clicked twice in the same instant", async () => {
+    const { api, user } = openRoom214({ "POST /groups/5/expenses": { status: 201, body: dinner } });
+
+    await user.click(await screen.findByRole("button", { name: "Add expense" }));
+    await user.type(screen.getByLabelText("What was it for?"), "Canteen dinner");
+    await user.type(screen.getByLabelText("Amount (₹)"), "300");
+    const save = screen.getByRole<HTMLButtonElement>("button", { name: "Save" });
+    act(() => {
+      save.click(); // user.click would give React time to grey out the button in between
+      save.click();
+    });
+
+    await screen.findByText("Canteen dinner");
+    expect(api.calls.filter((call) => call.method === "POST")).toHaveLength(1);
+  });
+
   it("can leave someone out and say that somebody else paid", async () => {
     const { api, user } = openRoom214({
       "GET /groups/5": { body: { ...room214, members: [riya, aman, karan] } },
@@ -151,6 +167,7 @@ describe("adding an expense", () => {
     expect(api.calls.some((call) => call.method === "POST")).toBe(false);
 
     await user.type(screen.getByLabelText("You"), ".5");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument(); // the message was about the old numbers
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     await screen.findByText("Canteen dinner");

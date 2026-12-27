@@ -2,10 +2,10 @@
 
 import { useState, type FormEvent } from "react";
 
-import { errorText } from "../api/client";
 import type { ExpenseInput, SplitType, User } from "../api/types";
 import { useCurrentUser } from "../auth/authContext";
 import { Button, Choice, ErrorMessage, SelectField, TextField } from "../components/ui";
+import { useSave } from "../hooks/useSave";
 import { checkDraft, splitHint, type ExpenseDraft, type TextByUser } from "./expenseDraft";
 import { capitalised, makeNameOf } from "./names";
 
@@ -28,28 +28,21 @@ export function ExpenseForm({ title, members, start, save, onCancel }: ExpenseFo
   const me = useCurrentUser();
   const nameOf = makeNameOf(members, me.id);
   const [draft, setDraft] = useState(start);
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const { saving, error, setError, run } = useSave(save);
 
   function change(changes: Partial<ExpenseDraft>) {
     setDraft((old) => ({ ...old, ...changes }));
+    setError(null); // it was about the old values
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const result = checkDraft(draft);
     if (!result.ok) {
       setError(result.message);
       return;
     }
-    setError(null);
-    setSaving(true);
-    try {
-      await save(result.input); // on success the parent closes this form
-    } catch (caught) {
-      setError(errorText(caught));
-      setSaving(false);
-    }
+    void run(result.input); // on success the parent closes this form
   }
 
   return (

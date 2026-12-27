@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 
-import { errorText } from "../api/client";
 import { createGroup, listGroups } from "../api/groups";
 import type { GroupSummary } from "../api/types";
 import { Button, Card, ErrorMessage, LoadError, LoadingMessage, TextField } from "../components/ui";
 import { useApiData } from "../hooks/useApiData";
+import { useSave } from "../hooks/useSave";
 
 /** The home page: every group you are in, and a form to start a new one. */
 export function GroupsPage() {
@@ -59,20 +59,14 @@ function memberCountText(count: number): string {
 function CreateGroupForm() {
   const navigate = useNavigate();
   const [name, setName] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+  const { saving, error, run } = useSave(async (newName: string) => {
+    const group = await createGroup(newName);
+    navigate(`/groups/${group.id}`);
+  });
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(null);
-    setSubmitting(true);
-    try {
-      const group = await createGroup(name);
-      navigate(`/groups/${group.id}`);
-    } catch (caught) {
-      setError(errorText(caught));
-      setSubmitting(false);
-    }
+    void run(name);
   }
 
   return (
@@ -88,8 +82,8 @@ function CreateGroupForm() {
           onChange={(e) => setName(e.target.value)}
         />
         {error && <ErrorMessage>{error}</ErrorMessage>}
-        <Button type="submit" disabled={submitting || name.trim() === ""}>
-          {submitting ? "Creating…" : "Create group"}
+        <Button type="submit" disabled={saving || name.trim() === ""}>
+          {saving ? "Creating…" : "Create group"}
         </Button>
       </form>
     </Card>
