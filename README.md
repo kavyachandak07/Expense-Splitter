@@ -7,10 +7,10 @@ Log who paid, split it equally, by exact amounts or by percentage, see live bala
 **Live app:** https://hostel-split-one.vercel.app (the free server sleeps when idle, so the first request can
 take about a minute)
 
-> Built for Tinkering Lab IITR Winter Projects 2026. 🚧 Work in progress, see [docs/ROADMAP.md](docs/ROADMAP.md).
+> Built for Tinkering Lab IITR Winter Projects 2026. Build plan: [docs/ROADMAP.md](docs/ROADMAP.md).
 > Submitted through pull requests to [kavyachandak07/Expense-Splitter](https://github.com/kavyachandak07/Expense-Splitter).
 
-## Working so far
+## Features
 
 - Signup and login: bcrypt password hashing, JWT access tokens
 - Groups: create one, list yours, add members by email; only members can see a group
