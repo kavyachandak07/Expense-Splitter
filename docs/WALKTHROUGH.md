@@ -2369,3 +2369,48 @@ endpoints.
 5. **Which index helps the balances, and why?**
    The one on `expenses.group_id`. The database goes straight to the expenses of this group and doesn't read those of all
    the others.
+
+## Day 24 — The README: a diagram and three screenshots
+
+Somebody who opens the repository should understand in a minute what the app does and how it is built. The README now
+starts with three screenshots and has a section called Architecture.
+
+- **The screenshots** (`docs/images/`) come from the app on a computer, filled by `python -m app.seed`. Aman, Riya, Karan and
+  Neha don't exist, and no bank uses the UPI ending `@example`. The live site was not used, because real names and
+  email addresses would be in the pictures.
+- **There is no picture of the bill scan.** The scan needs a Gemini key, which exists only on the live server. Showing
+  invented items as if they had been read from a photo would not be honest.
+- **The diagram** is text inside the README (Mermaid), and GitHub draws it. A change to it shows up in Git like a change
+  to code, and there is no separate drawing that gets out of date.
+
+### One request through the whole diagram
+
+Karan opens the Rishikesh trip, and his browser asks for `GET /groups/2/balances`:
+
+1. `api/client.ts` sends the request with his login token. If the server is asleep, `wakeServer.ts` wakes it up first.
+2. `guards.py` checks the size. `deps.py` turns the token into a user and checks that Karan is in this group. If not, he
+   gets 404, and nothing after this step runs.
+3. `routers/balances.py` asks Redis for the finished balances of this version of the group (`cache.py`).
+4. If they aren't there, PostgreSQL adds up who paid how much for whom. `balances.py` and `settle_up.py` turn that into
+   balances and payments, and the result is kept in Redis for an hour.
+5. The reply goes back as JSON. React draws "You pay Aman ₹1,142.50", and `upi.ts` builds the link and the QR code in the
+   browser. The server isn't needed for that.
+
+If you can tell this story without looking, you can explain the project.
+
+### Interview questions
+1. **Explain your architecture in three sentences.**
+   A React app in the browser talks to a FastAPI server in JSON. The server checks who is asking, works out the money in
+   whole paise and keeps everything in PostgreSQL. Redis and Gemini make it faster and more convenient, but it works
+   without them.
+2. **Why is the money maths separate from the routers?**
+   It is plain functions with numbers in and numbers out. They can be tested without a server or a database, and changing the
+   web part can't break them.
+3. **What happens if PostgreSQL is down?**
+   Then the app doesn't work. It is the only part that can't be replaced, because it holds the only copy of the data.
+4. **Why are the web app and the API on two different services?**
+   The web app is only files, which Vercel sends from a server near the visitor. The API is a running program. The price is
+   CORS: the API has to allow the address of the web app.
+5. **Does a failing test stop a bad version from going online?**
+   No. Render and Vercel start at the push and don't wait for GitHub Actions. That is why all tests are run before pushing. A
+   bigger team would let the deployment wait for the tests.
