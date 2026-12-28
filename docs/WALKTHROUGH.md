@@ -2298,3 +2298,74 @@ PostgreSQL fail without the lock.
 5. **Why check in the server what the button already prevents?**
    Anybody can send a request without the web page. And the page may be out of date: a friend can add an expense
    while I look at it.
+
+## Day 23 — The performance check
+
+Day 22 found no problems to fix, so this day only asks one question: does the app get slow when a group gets old? A
+hostel wing that writes down three expenses a day has about 1000 after a year.
+
+### Measuring first
+
+`backend/tests/measure_speed.py` builds two groups of 10 people, one with 50 expenses and one with 1000, and opens every
+page 20 times. It is a script, not a test: `python -m tests.measure_speed`. These are its numbers on PostgreSQL, on the
+computer where the code was written:
+
+| 1000 expenses | Time | Queries | Size | Sent |
+|---|---|---|---|---|
+| My groups | 8 ms | 2 | 0.1 kB | 0.1 kB |
+| One group | 9 ms | 3 | 0.8 kB | 0.8 kB |
+| Balances | 15 ms | 5 | 1.8 kB | 0.2 kB |
+| **Expenses** | **207 ms** | 5 | **721 kB** | **28 kB** |
+| Payments | 10 ms | 3 | 12 kB | 0.6 kB |
+| Activity | 8 ms | 3 | 0 kB | 0 kB |
+| CSV export | 153 ms | 7 | 119 kB | 9 kB |
+
+With 50 expenses, every page takes 8 to 16 ms. (The history is empty in this test data. It never sends more than 200 lines.)
+
+- **The balances stay fast.** The database adds up the 10,000 shares and sends back one line per pair of people.
+- **The number of queries doesn't grow with the group**, or hardly: SQLAlchemy loads the shares of 500 expenses per
+  query, so 1000 expenses need one more.
+- **The list of expenses was too big**: 721 kB, which takes several seconds on a slow phone connection.
+
+### The fix: compression
+
+One line in `main.py` adds `GZipMiddleware`. The browser says in every request that it understands gzip
+(`Accept-Encoding`), the server packs the reply, and the browser unpacks it. The React code doesn't notice. Packing took
+less time than the measurements vary by.
+
+A list of expenses is easy to pack, because every line repeats the same words (`"share_paise":`, `"user_id":`). The test
+data is even easier than real data, since all descriptions are alike, so expect less than a factor of 26 in real life.
+
+**The order matters.** The guards in `guards.py` pass a reply on in pieces. If gzip came after them, it couldn't know how
+long the reply is, and would pack even an empty list. So it is added *before* the guards, which puts it closer to the
+endpoints.
+
+### The tests
+
+`tests/test_performance.py` tests no times, because they depend on the computer. It tests what makes an app slow:
+
+- A group with 40 expenses must need exactly as many queries as one with 2. Without `selectinload` in the expense list,
+  this test fails.
+- Long replies are packed and still say the same, short ones are not packed.
+
+### Known limits
+
+- The numbers don't include the network, or the free server, which has a slower processor. The live site was not measured.
+- The app loads all expenses of a group and shows 10. With several thousand, the server should send them page by
+  page. For a hostel wing that is years away, so the simpler code stays.
+
+### Interview questions
+1. **What is the N+1 problem?**
+   One query for a list, and then one more for each of its N entries. With 1000 expenses that would be 1001 trips to
+   the database. `selectinload` fetches all the shares together.
+2. **How do you find out why a page is slow?**
+   Measure before changing anything: the time, the number of queries and the size of the reply. Here the time was fine and
+   the size wasn't, so a faster query would have fixed the wrong thing.
+3. **Why does a test count queries and not milliseconds?**
+   A time depends on the computer and on what else it is doing, so such a test fails at random. The number of queries is
+   the same everywhere.
+4. **What does gzip cost, and when is it not worth it?**
+   Some processor time for every reply. Short replies hardly get smaller, and photos are already compressed.
+5. **Which index helps the balances, and why?**
+   The one on `expenses.group_id`. The database goes straight to the expenses of this group and doesn't read those of all
+   the others.

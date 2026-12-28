@@ -54,7 +54,7 @@ Status legend: `[x]` done · `[ ]` pending
 - [x] **Day 21 (26 Dec):** Deploy frontend to Vercel; end-to-end smoke test on live URLs. Live since 24 Dec: https://hostel-split-one.vercel.app. Tested live with two accounts on 25 Dec: sign-up, group, equal split, balances, settle-up, recording a payment, CSV, and reading a bill. Second live test on 27 Dec by Claude in the browser, with three accounts: 24 random changes with every balance worked out separately, wrong input, permissions, 15 expenses at once, and two scanned bills, one saved with an uneven split
 - [x] **Extra (27 Dec):** Leave group, delete group, and "Show older" for long lists of expenses. Found missing during the live test
 - [x] **Day 22 (27 Dec):** Real hostel test with 3–4 friends; fix edge cases found. 4–5 friends of Vaibhav tried the live app on phones and laptops. He reports that they liked it and found no problems. Covered: equal and uneven splits, a scanned bill (a sample image, not a paper bill), recording payments, leaving and deleting a group
-- [ ] **Day 23 (28 Dec):** Fixes from real usage (none needed: Day 22 found no problems); performance check
+- [x] **Day 23 (28 Dec):** Fixes from real usage (none needed: Day 22 found no problems); performance check. Measured on a computer, not on the live site: with 1000 expenses the list was 721 kB, now it is sent compressed
 - [ ] **Day 24 (28 Dec):** README with architecture diagram, screenshots, live link. Keep its sections "Tried by students", "Strengths and next steps" and "AI use" as they are
 - [ ] **Day 25 (29 Dec):** Demo script + walkthrough doc final pass
 - [ ] **Day 26 (30 Dec):** Buffer / final fixes
