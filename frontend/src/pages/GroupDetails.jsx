@@ -12,6 +12,11 @@ import {
   updateExpense,
   deleteExpense,
 } from '../services/expenseService'
+import {
+  getGroupBalances,
+  getSettlementPlan,
+  recordSettlement,
+} from '../services/balanceSettlementService'
 
 function GroupDetails() {
   const { groupId } = useParams()
@@ -36,8 +41,18 @@ function GroupDetails() {
   const [expenseSplits, setExpenseSplits] = useState([])
   const [creatingExpense, setCreatingExpense] = useState(false)
   const [editingExpenseId, setEditingExpenseId] = useState(null)
-const [updatingExpense, setUpdatingExpense] = useState(false)
-const [deletingExpenseId, setDeletingExpenseId] = useState(null)
+  const [updatingExpense, setUpdatingExpense] = useState(false)
+  const [deletingExpenseId, setDeletingExpenseId] = useState(null)
+  const [balances, setBalances] = useState([])
+  const [balancesLoading, setBalancesLoading] = useState(true)
+  const [balancesError, setBalancesError] = useState('')
+
+  const [settlementPlan, setSettlementPlan] = useState([])
+  const [settlementLoading, setSettlementLoading] = useState(true)
+  const [settlementError, setSettlementError] = useState('')
+
+  const [recordingSettlement, setRecordingSettlement] = useState(null)
+  const [settlementSuccess, setSettlementSuccess] = useState('')
 
 useEffect(() => {
   const loadGroup = async () => {
@@ -84,6 +99,74 @@ useEffect(() => {
 
   loadExpenses()
 }, [groupId])
+
+useEffect(() => {
+  const loadBalanceData = async () => {
+    try {
+      setBalancesError('')
+      setSettlementError('')
+
+      const [balanceResponse, settlementResponse] = await Promise.all([
+        getGroupBalances(groupId),
+        getSettlementPlan(groupId),
+      ])
+
+      setBalances(balanceResponse.balances)
+      setSettlementPlan(settlementResponse.settlementPlan)
+    } catch (err) {
+      const message =
+        err.response?.data?.message ||
+        'Unable to fetch balance and settlement information.'
+
+      setBalancesError(message)
+      setSettlementError(message)
+    } finally {
+      setBalancesLoading(false)
+      setSettlementLoading(false)
+    }
+  }
+
+  loadBalanceData()
+}, [groupId])
+
+const handleRecordSettlement = async (paidBy, paidTo, amount, receiverName) => {
+  const amountInRupees = (amount / 100).toFixed(2)
+
+  if (
+    !window.confirm(
+      `Confirm that you paid ₹${amountInRupees} to ${receiverName}?`
+    )
+  ) {
+    return
+  }
+
+  try {
+    setRecordingSettlement(`${paidBy}-${paidTo}`)
+    setSettlementError('')
+    setSettlementSuccess('')
+
+    await recordSettlement(groupId, {
+      paidBy,
+      paidTo,
+      amount,
+    })
+
+    const [balanceResponse, settlementResponse] = await Promise.all([
+      getGroupBalances(groupId),
+      getSettlementPlan(groupId),
+    ])
+
+    setBalances(balanceResponse.balances)
+    setSettlementPlan(settlementResponse.settlementPlan)
+    setSettlementSuccess('Settlement recorded successfully.')
+  } catch (err) {
+    setSettlementError(
+      err.response?.data?.message || 'Unable to record settlement.'
+    )
+  } finally {
+    setRecordingSettlement(null)
+  }
+}
 
   const isCreator = group?.created_by === user?.id
 
@@ -573,6 +656,101 @@ const handleEditExpense = (expense) => {
                   </div>
                 </div>
               ))}
+            </div>
+          )}
+        </section>
+
+        <section className="groups-section">
+          <h2>Group Balances</h2>
+
+          {balancesLoading ? (
+            <p>Loading balances...</p>
+          ) : balancesError ? (
+            <p className="error-message">{balancesError}</p>
+          ) : balances.length === 0 ? (
+            <p>No balance information available.</p>
+          ) : (
+            <div className="groups-list">
+              {balances.map((balance) => (
+                <div className="group-card" key={balance.userId}>
+                  <h3>{balance.name}</h3>
+
+                  <p>
+                    Total Paid: ₹{(balance.totalPaid / 100).toFixed(2)}
+                  </p>
+
+                  <p>
+                    Total Owed: ₹{(balance.totalOwed / 100).toFixed(2)}
+                  </p>
+
+                  <p>
+                    Net Balance:{' '}
+                    <strong>
+                      {balance.netBalance > 0
+                        ? `Gets back ₹${(balance.netBalance / 100).toFixed(2)}`
+                        : balance.netBalance < 0
+                          ? `Owes ₹${(Math.abs(balance.netBalance) / 100).toFixed(2)}`
+                          : 'Settled'}
+                    </strong>
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="groups-section">
+          <h2>Settlement Plan</h2>
+
+          {settlementSuccess && (
+            <p className="success-message">{settlementSuccess}</p>
+          )}
+
+          {settlementLoading ? (
+            <p>Loading settlement plan...</p>
+          ) : settlementError ? (
+            <p className="error-message">{settlementError}</p>
+          ) : settlementPlan.length === 0 ? (
+            <p>All balances are settled. No payments required.</p>
+          ) : (
+            <div className="groups-list">
+              {settlementPlan.map((settlement, index) => {
+                const isCurrentUserPayer = user.id === settlement.paidBy
+                const settlementKey = `${settlement.paidBy}-${settlement.paidTo}`
+
+                return (
+                  <div className="group-card" key={index}>
+                    <h3>
+                      {settlement.payerName} → {settlement.receiverName}
+                    </h3>
+
+                    <p>
+                      Amount: ₹{(settlement.amount / 100).toFixed(2)}
+                    </p>
+
+                    {isCurrentUserPayer ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleRecordSettlement(
+                            settlement.paidBy,
+                            settlement.paidTo,
+                            settlement.amount,
+                            settlement.receiverName
+                          )
+                        }
+                        disabled={recordingSettlement !== null}
+                      >
+                        {recordingSettlement === settlementKey
+                          ? 'Recording...'
+                          : 'Mark as Paid'}
+                      </button>
+                    ) : (
+                      <p>Waiting for {settlement.payerName} to make this payment.</p>
+                    )}
+                  </div>
+                )
+              })}
             </div>
           )}
         </section>
