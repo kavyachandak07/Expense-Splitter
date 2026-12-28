@@ -1,3 +1,4 @@
+from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 import sqlite3
@@ -133,3 +134,4 @@ def login(payload: LoginRequest):
 @app.get("/me", response_model=UserResponse)
 def me(current_user: Annotated[dict, Depends(get_current_user)]):
     return current_user
+app.mount("/", StaticFiles(directory="static", html=True), name="static")

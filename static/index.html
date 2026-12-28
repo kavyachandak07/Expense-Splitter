@@ -1,0 +1,103 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Expense Splitter</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; }
+    .row { display: flex; gap: 1rem; flex-wrap: wrap; }
+    .card { border: 1px solid #ddd; border-radius: 8px; padding: 1rem; flex: 1 1 280px; }
+    input, button { padding: 0.45rem 0.65rem; margin: 0.25rem 0; }
+    pre { background: #f6f8fa; padding: 0.75rem; border-radius: 6px; overflow: auto; }
+  </style>
+</head>
+<body>
+  <h1>Expense Splitter</h1>
+  <div id="health">Checking /health...</div>
+
+  <div class="row">
+    <div class="card">
+      <h2>Auth</h2>
+      <input id="name" placeholder="Name (register)" />
+      <input id="email" placeholder="Email" value="shubham@example.com" />
+      <input id="password" type="password" placeholder="Password" value="secret123" />
+      <div>
+        <button onclick="auth('/register')">Register</button>
+        <button onclick="auth('/login')">Login</button>
+        <button onclick="loadMe()">Me</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Groups</h2>
+      <input id="groupName" placeholder="New group name" />
+      <button onclick="createGroup()">Create Group</button>
+      <button onclick="loadGroups()">Refresh Groups</button>
+      <ul id="groupsList"></ul>
+    </div>
+  </div>
+
+  <h2>Output</h2>
+  <pre id="out">Ready.</pre>
+
+  <script>
+    let token = localStorage.getItem("token") || "";
+    const out = (v) => { document.getElementById("out").textContent = typeof v === "string" ? v : JSON.stringify(v, null, 2); };
+    const headers = () => token ? { "Content-Type": "application/json", "Authorization": `Bearer ${token}` } : { "Content-Type": "application/json" };
+
+    async function api(path, opts = {}) {
+      const res = await fetch(path, { ...opts, headers: { ...headers(), ...(opts.headers || {}) } });
+      const text = await res.text();
+      let data = text;
+      try { data = JSON.parse(text); } catch {}
+      if (!res.ok) throw { status: res.status, data };
+      return data;
+    }
+
+    async function auth(path) {
+      try {
+        const body = { email: email.value, password: password.value };
+        if (path === "/register") body.name = name.value || "User";
+        const data = await api(path, { method: "POST", body: JSON.stringify(body) });
+        if (data.access_token) {
+          token = data.access_token;
+          localStorage.setItem("token", token);
+        }
+        out(data);
+      } catch (e) { out(e); }
+    }
+
+    async function loadMe() {
+      try { out(await api("/me")); } catch (e) { out(e); }
+    }
+
+    async function createGroup() {
+      try {
+        const data = await api("/groups", { method: "POST", body: JSON.stringify({ name: groupName.value }) });
+        out(data);
+        await loadGroups();
+      } catch (e) { out(e); }
+    }
+
+    async function loadGroups() {
+      try {
+        const groups = await api("/groups");
+        const ul = document.getElementById("groupsList");
+        ul.innerHTML = "";
+        (Array.isArray(groups) ? groups : []).forEach((g) => {
+          const li = document.createElement("li");
+          li.textContent = `${g.id ?? ""}: ${g.name ?? JSON.stringify(g)}`;
+          ul.appendChild(li);
+        });
+        out(groups);
+      } catch (e) { out(e); }
+    }
+
+    fetch("/health").then(r => r.json()).then(d => {
+      document.getElementById("health").textContent = `API health: ${d.status} (${d.env})`;
+    }).catch(() => {
+      document.getElementById("health").textContent = "API health: unreachable";
+    });
+  </script>
+</body>
+</html>
