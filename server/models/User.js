@@ -20,6 +20,11 @@ const userSchema = new mongoose.Schema(
       minlength: 6,
       select: false,
     },
+    upiId: {
+      type: String,
+      trim: true,
+      default: '',
+    },
   },
   { timestamps: true }
 );

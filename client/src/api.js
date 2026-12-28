@@ -1,4 +1,4 @@
-const API_BASE = "http://localhost:5000/api";
+const API_BASE = `${import.meta.env.VITE_API_URL || "http://localhost:5000"}/api`;
 
 export function getToken() {
   return localStorage.getItem("token");
@@ -55,6 +55,8 @@ export const api = {
     request("/auth/login", { method: "POST", body: JSON.stringify(payload) }),
   register: (payload) =>
     request("/auth/register", { method: "POST", body: JSON.stringify(payload) }),
+  updateUpi: (upiId) =>
+    request("/auth/upi", { method: "PUT", body: JSON.stringify({ upiId }) }),
 
   // Groups
   getGroups: () => request("/groups"),

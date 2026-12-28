@@ -15,6 +15,11 @@ export default function App() {
     setUser(null);
   }
 
+  function handleUpdateUser(updatedUser) {
+    setStoredUser(updatedUser);
+    setUser(updatedUser);
+  }
+
   if (!user) {
     return <AuthPage onAuthSuccess={(u) => setUser(u)} />;
   }
@@ -23,6 +28,7 @@ export default function App() {
     return (
       <GroupDetailPage
         group={activeGroup}
+        currentUser={user}
         onBack={() => setActiveGroup(null)}
       />
     );
@@ -31,6 +37,7 @@ export default function App() {
   return (
     <GroupsPage
       user={user}
+      onUpdateUser={handleUpdateUser}
       onSelectGroup={(group) => setActiveGroup(group)}
       onLogout={handleLogout}
     />

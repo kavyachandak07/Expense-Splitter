@@ -1,12 +1,21 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
 
-export default function GroupsPage({ user, onSelectGroup, onLogout }) {
+export default function GroupsPage({ user, onUpdateUser, onSelectGroup, onLogout }) {
   const [groups, setGroups] = useState([]);
   const [newGroupName, setNewGroupName] = useState("");
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState("");
+
+  // UPI ID state
+  const [upiInput, setUpiInput] = useState(user?.upiId || "");
+  const [savingUpi, setSavingUpi] = useState(false);
+  const [upiMsg, setUpiMsg] = useState("");
+
+  useEffect(() => {
+    setUpiInput(user?.upiId || "");
+  }, [user?.upiId]);
 
   async function loadGroups() {
     setError("");
@@ -23,6 +32,30 @@ export default function GroupsPage({ user, onSelectGroup, onLogout }) {
   useEffect(() => {
     loadGroups();
   }, []);
+
+  async function handleSaveUpi(e) {
+    e.preventDefault();
+    const trimmed = upiInput.trim();
+    if (!trimmed || !trimmed.includes("@")) {
+      setError("Please enter a valid UPI ID (e.g. anish@okaxis).");
+      return;
+    }
+
+    setSavingUpi(true);
+    setError("");
+    setUpiMsg("");
+    try {
+      const data = await api.updateUpi(trimmed);
+      if (data?.user && onUpdateUser) {
+        onUpdateUser(data.user);
+      }
+      setUpiMsg("UPI ID saved!");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSavingUpi(false);
+    }
+  }
 
   async function handleCreateGroup(e) {
     e.preventDefault();
@@ -56,6 +89,27 @@ export default function GroupsPage({ user, onSelectGroup, onLogout }) {
             Log out
           </button>
         </header>
+
+        {/* UPI ID Section */}
+        <form onSubmit={handleSaveUpi} style={styles.upiBox}>
+          <div style={styles.upiLabel}>Your UPI ID (for receiving settlements)</div>
+          <div style={styles.upiRow}>
+            <input
+              style={styles.input}
+              type="text"
+              placeholder="e.g. anish@okaxis"
+              value={upiInput}
+              onChange={(e) => {
+                setUpiInput(e.target.value);
+                setUpiMsg("");
+              }}
+            />
+            <button type="submit" style={styles.upiSaveBtn} disabled={savingUpi}>
+              {savingUpi ? "Saving..." : "Save UPI"}
+            </button>
+          </div>
+          {upiMsg && <p style={styles.successMsg}>{upiMsg}</p>}
+        </form>
 
         <form onSubmit={handleCreateGroup} style={styles.newGroupForm}>
           <input
@@ -120,7 +174,7 @@ const styles = {
     display: "flex",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: "20px",
+    marginBottom: "16px",
   },
   title: { margin: 0, fontSize: "22px", color: "#1c1c1a" },
   subtitle: { margin: "4px 0 0", fontSize: "13px", color: "#666660" },
@@ -132,6 +186,40 @@ const styles = {
     fontSize: "13px",
     color: "#444440",
     cursor: "pointer",
+  },
+  upiBox: {
+    backgroundColor: "#fff",
+    border: "1px solid #e6e6e1",
+    borderRadius: "10px",
+    padding: "12px",
+    marginBottom: "16px",
+  },
+  upiLabel: {
+    fontSize: "12px",
+    fontWeight: 600,
+    color: "#555550",
+    marginBottom: "8px",
+  },
+  upiRow: {
+    display: "flex",
+    gap: "8px",
+  },
+  upiSaveBtn: {
+    padding: "10px 14px",
+    fontSize: "13px",
+    fontWeight: 600,
+    color: "#1f4e3d",
+    backgroundColor: "#e8f2ee",
+    border: "1px solid #b9d7ca",
+    borderRadius: "8px",
+    cursor: "pointer",
+    whiteSpace: "nowrap",
+  },
+  successMsg: {
+    margin: "6px 0 0",
+    fontSize: "12px",
+    color: "#1f6f4a",
+    fontWeight: 500,
   },
   newGroupForm: { display: "flex", gap: "8px", marginBottom: "16px" },
   input: {

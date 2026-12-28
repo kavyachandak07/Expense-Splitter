@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import { formatPaise, rupeesToPaise } from "../utils/money";
+import { generateUpiLink } from "../utils/upi";
 
 export default function GroupDetailPage({ group, onBack }) {
   const [tab, setTab] = useState("expenses"); // "expenses" | "balances" | "settle"
@@ -45,10 +46,14 @@ export default function GroupDetailPage({ group, onBack }) {
     loadLedger();
   }, [group._id]);
 
-  // All group members normalized as [{ _id, name, email }]
+  // All group members normalized as [{ _id, name, email, upiId }]
   const membersList = useMemo(() => {
     return (group.members || [])
-      .map((m) => (typeof m === "object" && m._id ? m : { _id: String(m), name: `Member (${String(m).slice(-4)})` }))
+      .map((m) =>
+        typeof m === "object" && m._id
+          ? m
+          : { _id: String(m), name: `Member (${String(m).slice(-4)})`, upiId: "" }
+      )
       .filter((m) => m._id);
   }, [group.members]);
 
@@ -71,7 +76,19 @@ export default function GroupDetailPage({ group, onBack }) {
     return map;
   }, [membersList, ledger.expenses]);
 
+  // Map userId -> upiId from group members
+  const userUpiMap = useMemo(() => {
+    const map = {};
+    membersList.forEach((m) => {
+      if (m.upiId) {
+        map[m._id] = m.upiId;
+      }
+    });
+    return map;
+  }, [membersList]);
+
   const getName = (id) => userNameMap[id] || `Member (${String(id).slice(-4)})`;
+  const getUpiId = (id) => userUpiMap[id] || "";
 
   function handleCustomChange(userId, value) {
     setCustomValues((prev) => ({ ...prev, [userId]: value }));
@@ -99,7 +116,9 @@ export default function GroupDetailPage({ group, onBack }) {
       }));
       const total = customSplits.reduce((acc, s) => acc + s.sharePaise, 0);
       if (total !== paise) {
-        setError(`Exact amounts must add up to ${formatPaise(paise)} (currently ${formatPaise(total)}).`);
+        setError(
+          `Exact amounts must add up to ${formatPaise(paise)} (currently ${formatPaise(total)}).`
+        );
         return;
       }
       payload.customSplits = customSplits;
@@ -186,7 +205,10 @@ export default function GroupDetailPage({ group, onBack }) {
           <div style={{ width: "64px" }} />
         </header>
 
-        <form onSubmit={handleAddMember} style={{ display: "flex", gap: "8px", marginBottom: "12px" }}>
+        <form
+          onSubmit={handleAddMember}
+          style={{ display: "flex", gap: "8px", marginBottom: "12px" }}
+        >
           <input
             style={{ ...styles.input, flex: 1 }}
             type="email"
@@ -373,23 +395,42 @@ export default function GroupDetailPage({ group, onBack }) {
                 ) : (
                   ledger.suggestedSettlements.map((s, idx) => {
                     const key = `${s.from}-${s.to}-${idx}`;
+                    const payeeName = getName(s.to);
+                    const payeeUpi = getUpiId(s.to);
+                    const upiLink = generateUpiLink({
+                      upiId: payeeUpi,
+                      payeeName,
+                      amount: (s.amountPaise / 100).toFixed(2),
+                      note: `Settle ${group.name}`,
+                    });
+
                     return (
                       <div key={key} style={styles.expenseRow}>
                         <div>
                           <div style={styles.expDesc}>
-                            {getName(s.from)} pays {getName(s.to)}
+                            {getName(s.from)} pays {payeeName}
                           </div>
                           <div style={styles.expMeta}>
                             {formatPaise(s.amountPaise)}
+                            {!upiLink && (
+                              <span style={styles.noUpi}> · No UPI ID</span>
+                            )}
                           </div>
                         </div>
-                        <button
-                          onClick={() => handleMarkPaid(s, key)}
-                          disabled={settlingKey === key}
-                          style={styles.settleBtn}
-                        >
-                          {settlingKey === key ? "Saving..." : "Mark Paid"}
-                        </button>
+                        <div style={styles.settleActions}>
+                          {upiLink && (
+                            <a href={upiLink} style={styles.upiBtn}>
+                              Pay via UPI
+                            </a>
+                          )}
+                          <button
+                            onClick={() => handleMarkPaid(s, key)}
+                            disabled={settlingKey === key}
+                            style={styles.settleBtn}
+                          >
+                            {settlingKey === key ? "Saving..." : "Mark Paid"}
+                          </button>
+                        </div>
                       </div>
                     );
                   })
@@ -543,10 +584,27 @@ const styles = {
     border: "1px solid #e6e6e1",
     borderRadius: "10px",
     padding: "14px 16px",
+    gap: "10px",
   },
   expDesc: { fontSize: "15px", fontWeight: 500, color: "#1c1c1a" },
   expMeta: { fontSize: "13px", color: "#666660", marginTop: "2px" },
+  noUpi: { fontSize: "12px", color: "#999990" },
   expAmount: { fontSize: "15px", fontWeight: 600, color: "#1c1c1a" },
+  settleActions: {
+    display: "flex",
+    alignItems: "center",
+    gap: "8px",
+  },
+  upiBtn: {
+    padding: "7px 12px",
+    fontSize: "13px",
+    fontWeight: 600,
+    color: "#fff",
+    backgroundColor: "#1f6f4a",
+    borderRadius: "7px",
+    textDecoration: "none",
+    whiteSpace: "nowrap",
+  },
   settleBtn: {
     padding: "7px 12px",
     fontSize: "13px",
@@ -556,5 +614,6 @@ const styles = {
     border: "1px solid #b9d7ca",
     borderRadius: "7px",
     cursor: "pointer",
+    whiteSpace: "nowrap",
   },
 };

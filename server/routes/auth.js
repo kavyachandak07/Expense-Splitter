@@ -40,7 +40,12 @@ router.post('/register', async (req, res) => {
 
     res.status(201).json({
       token,
-      user: { id: user._id, name: user.name, email: user.email },
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        upiId: user.upiId || '',
+      },
     });
   } catch (err) {
     res.status(500).json({ message: 'Server error during registration.' });
@@ -74,7 +79,12 @@ router.post('/login', async (req, res) => {
 
     res.json({
       token,
-      user: { id: user._id, name: user.name, email: user.email },
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        upiId: user.upiId || '',
+      },
     });
   } catch (err) {
     res.status(500).json({ message: 'Server error during login.' });
@@ -88,9 +98,48 @@ router.get('/me', authMiddleware, async (req, res) => {
     if (!user) {
       return res.status(404).json({ message: 'User not found.' });
     }
-    res.json({ user: { id: user._id, name: user.name, email: user.email } });
+    res.json({
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        upiId: user.upiId || '',
+      },
+    });
   } catch (err) {
     res.status(500).json({ message: 'Server error fetching profile.' });
+  }
+});
+
+// PUT /api/auth/upi (Protected)
+router.put('/upi', authMiddleware, async (req, res) => {
+  try {
+    const { upiId } = req.body;
+
+    if (!upiId || typeof upiId !== 'string' || !upiId.includes('@')) {
+      return res.status(400).json({ message: 'Please enter a valid UPI ID (e.g. name@okaxis).' });
+    }
+
+    const user = await User.findByIdAndUpdate(
+      req.user.id,
+      { upiId: upiId.trim() },
+      { new: true }
+    );
+
+    if (!user) {
+      return res.status(404).json({ message: 'User not found.' });
+    }
+
+    res.json({
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        upiId: user.upiId || '',
+      },
+    });
+  } catch (err) {
+    res.status(500).json({ message: 'Server error updating UPI ID.' });
   }
 });
 
