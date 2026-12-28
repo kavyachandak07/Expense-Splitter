@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Expense Splitter</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 32rem; margin: 2rem auto; padding: 0 1rem; }
+  </style>
+</head>
+<body>
+  <h1>Expense Splitter</h1>
+  <p id="status">Checking the server...</p>
+
+  <script>
+    // Ask the server whether it can reach the database, then show the answer.
+    async function showStatus() {
+      const status = document.getElementById("status");
+      try {
+        const response = await fetch("/api/health");
+        if (!response.ok) throw new Error(response.status);
+        const data = await response.json();
+        status.textContent = "Server is running. Database: " + data.database;
+      } catch (error) {
+        status.textContent = "Cannot reach the server or database.";
+      }
+    }
+    showStatus();
+  </script>
+</body>
+</html>
