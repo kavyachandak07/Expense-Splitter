@@ -11,6 +11,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 
 from app.cache import describe_redis, get_redis
 from app.config import get_settings
@@ -30,6 +31,10 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title=settings.app_name, version="0.1.0", lifespan=lifespan)
 
+# Long replies are sent compressed, and the browser unpacks them by itself. Replies under 1000 bytes
+# are not worth it. This has to come before the guards: they pass a reply on in pieces, and in
+# pieces its length is unknown, so even the shortest one would be compressed.
+app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=5)
 install_guards(app)
 # Added after the guards, so it wraps around them. Then a refusal has the CORS headers too, and the
 # web app can read the reason.
