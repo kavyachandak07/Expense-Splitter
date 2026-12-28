@@ -3,6 +3,7 @@ import express from 'express';
 import cors from 'cors';
 import { requireAuth } from './middleware/auth.js';
 import groupsRouter from './routes/groups.js';
+import expensesRouter from './routes/expenses.js';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -27,8 +28,9 @@ app.get('/me', requireAuth, (req, res) => {
   });
 });
 
-// Group management routes
+// Group & expense management routes
 app.use('/groups', requireAuth, groupsRouter);
+app.use('/groups/:id/expenses', requireAuth, expensesRouter);
 
 app.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`);

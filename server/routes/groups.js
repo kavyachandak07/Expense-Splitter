@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { supabase } from '../lib/supabase.js';
+import { computeBalances } from '../utils/balances.js';
 
 const router = Router();
 
@@ -97,6 +98,74 @@ router.post('/join', async (req, res) => {
   }
 
   return res.json({ group });
+});
+
+/**
+ * GET /groups/:id
+ * Returns group details, members, active expenses with splits, and live net balances.
+ */
+router.get('/:id', async (req, res) => {
+  const groupId = req.params.id;
+
+  const { data: group, error: groupError } = await supabase
+    .from('groups')
+    .select('id, name, invite_code, created_by, created_at')
+    .eq('id', groupId)
+    .maybeSingle();
+
+  if (groupError) {
+    return res.status(500).json({ error: groupError.message });
+  }
+  if (!group) {
+    return res.status(404).json({ error: 'Group not found.' });
+  }
+
+  const { data: memberRows, error: membersError } = await supabase
+    .from('group_members')
+    .select('users ( id, name, email, upi_id )')
+    .eq('group_id', groupId);
+
+  if (membersError) {
+    return res.status(500).json({ error: membersError.message });
+  }
+
+  const members = (memberRows || []).map((row) => row.users).filter(Boolean);
+  const isMember = members.some((m) => m.id === req.user.id);
+  if (!isMember) {
+    return res.status(403).json({ error: 'You are not a member of this group.' });
+  }
+
+  const { data: expenses, error: expensesError } = await supabase
+    .from('expenses')
+    .select(
+      'id, group_id, paid_by, description, amount_paise, split_type, is_deleted, created_at, updated_at, splits ( id, user_id, owed_paise )'
+    )
+    .eq('group_id', groupId)
+    .eq('is_deleted', false)
+    .order('created_at', { ascending: false });
+
+  if (expensesError) {
+    return res.status(500).json({ error: expensesError.message });
+  }
+
+  const { data: settlements, error: settlementsError } = await supabase
+    .from('settlements')
+    .select('id, from_user, to_user, amount_paise, is_deleted, created_at')
+    .eq('group_id', groupId)
+    .eq('is_deleted', false);
+
+  if (settlementsError) {
+    return res.status(500).json({ error: settlementsError.message });
+  }
+
+  const balances = computeBalances(members, expenses || [], settlements || []);
+
+  return res.json({
+    group,
+    members,
+    expenses: expenses || [],
+    balances,
+  });
 });
 
 export default router;
