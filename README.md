@@ -10,6 +10,12 @@ take about a minute)
 > Built for Tinkering Lab IITR Winter Projects 2026. Build plan: [docs/ROADMAP.md](docs/ROADMAP.md).
 > Submitted through pull requests to [kavyachandak07/Expense-Splitter](https://github.com/kavyachandak07/Expense-Splitter).
 
+| Balances and Settle-Up plan | An uneven split | Paying by UPI |
+|---|---|---|
+| <img src="docs/images/balances.png" alt="What everybody owes, and the three payments that clear it" width="260"> | <img src="docs/images/split.png" alt="The Add Expense form, split by percentages" width="260"> | <img src="docs/images/upi.png" alt="A QR code with the amount filled in" width="260"> |
+
+*The app on a phone, with the demo data from `python -m app.seed`. The people and UPI IDs are made up.*
+
 ## Features
 
 - Signup and login: bcrypt password hashing, JWT access tokens
@@ -64,6 +70,43 @@ would be a full month of daily use by one hostel wing, to see which features peo
 - Expenses that repeat every month, like Wi-Fi or the mess bill
 - Handing a group over to another member, so that its creator can leave too
 - More tests of the bill scan with crumpled, faded and handwritten bills
+
+## Architecture
+
+```mermaid
+flowchart TD
+    browser["Web app in the browser<br>React, TypeScript"]
+    upi["UPI app of the payer"]
+    subgraph render["API on Render: FastAPI"]
+        direction LR
+        checks["Checks<br>size, login,<br>group membership"]
+        routers["Routers<br>one file per feature"]
+        maths["Money maths<br>splits, balances, settle-up<br>in whole paise"]
+        checks --> routers <--> maths
+    end
+    gemini["Google Gemini<br>reads bill photos<br>optional"]
+    db[("PostgreSQL<br>on Supabase<br>everything that is saved")]
+    redis[("Redis on Upstash<br>finished balances, rate limits<br>optional")]
+
+    browser -- "JSON over HTTPS, with a login token" --> render
+    browser -. "link or QR code" .-> upi
+    render --> db
+    render --> redis
+    render --> gemini
+```
+
+- **PostgreSQL holds the truth.** Balances are never stored there, only worked out from the expenses and payments, so
+  they can't disagree with them.
+- **Redis and Gemini are optional.** Without Redis the balances are worked out for every request, and
+  the rate limits count in memory. Without Gemini the scan button is hidden.
+- **The money maths knows nothing about the web or the database**, so it can be tested with plain numbers.
+- **No money passes through HostelSplit.** The UPI link only opens the payer's own app.
+
+Vercel serves the web app as plain files. After a push to `main`, GitHub Actions runs all tests, and Render and Vercel put
+the new version online. They don't wait for the tests, so those are run before pushing too.
+
+With 1000 expenses in a group of 10, the balances take about 15 ms and the list of expenses about 0.2 s, measured on a
+computer without the network (`python -m tests.measure_speed` in `backend/`).
 
 ## Tech stack
 
@@ -175,6 +218,7 @@ frontend/
 docs/
   ROADMAP.md     # day-by-day build plan
   WALKTHROUGH.md # design notes and code walkthrough
+  images/        # the screenshots above
 ```
 
 ## AI use
