@@ -1,3 +1,5 @@
+from fastapi.middleware.cors import CORSMiddleware
+from app.config import settings
 import sqlite3
 from contextlib import asynccontextmanager
 from typing import Annotated
@@ -19,6 +21,20 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="Expense Splitter", lifespan=lifespan)
+
+if settings.cors_origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+
+@app.get("/health")
+def health_check():
+    return {"status": "ok", "env": settings.app_env}
 app.include_router(groups_router)
 app.include_router(expenses_router)
 app.include_router(payments_router)
