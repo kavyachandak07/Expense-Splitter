@@ -72,6 +72,21 @@ class User(Base):
         foreign_keys="Settlement.receiver_id",
         back_populates="receiver",
     )
+    created_settlements: Mapped[list["Settlement"]] = relationship(
+        "Settlement",
+        foreign_keys="Settlement.created_by",
+        back_populates="creator",
+    )
+    confirmed_settlements: Mapped[list["Settlement"]] = relationship(
+        "Settlement",
+        foreign_keys="Settlement.confirmed_by",
+        back_populates="confirmer",
+    )
+    cancelled_settlements: Mapped[list["Settlement"]] = relationship(
+        "Settlement",
+        foreign_keys="Settlement.cancelled_by",
+        back_populates="canceller",
+    )
     password_reset_tokens: Mapped[list["PasswordResetToken"]] = relationship(
         "PasswordResetToken",
         back_populates="user",

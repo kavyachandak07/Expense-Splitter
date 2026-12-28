@@ -8,7 +8,7 @@ from app.models.category import ExpenseCategory
 from app.models.expense import Expense, ExpensePayer, ExpenseSplit, SplitType
 from app.models.group import Group, GroupMember, GroupRole
 from app.models.password_reset import PasswordResetToken
-from app.models.settlement import Settlement, SettlementStatus
+from app.models.settlement import Settlement, SettlementInitiatedBy, SettlementStatus
 from app.models.user import User
 
 __all__ = [
@@ -21,6 +21,7 @@ __all__ = [
     "GroupRole",
     "PasswordResetToken",
     "Settlement",
+    "SettlementInitiatedBy",
     "SettlementStatus",
     "SplitType",
     "User",

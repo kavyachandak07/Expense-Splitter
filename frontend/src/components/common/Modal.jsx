@@ -45,9 +45,9 @@ export function Modal({
         }}
       />
       <div
-        className={`relative z-10 w-full ${maxWidthClass} rounded-2xl border border-slate-200 bg-white shadow-xl`}
+        className={`relative z-10 flex max-h-[calc(100vh-2rem)] w-full flex-col ${maxWidthClass} rounded-2xl border border-slate-200 bg-white shadow-xl`}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-slate-200/80 px-5 py-4 sm:px-6">
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-200/80 px-5 py-4 sm:px-6">
           <div className="min-w-0">
             <h2 id="modal-title" className="text-lg font-semibold text-slate-900">
               {title}
@@ -64,7 +64,7 @@ export function Modal({
             <X className="h-5 w-5" />
           </button>
         </div>
-        <div className="px-5 py-5 sm:px-6">{children}</div>
+        <div className="overflow-y-auto px-5 py-5 sm:px-6">{children}</div>
       </div>
     </div>
   )

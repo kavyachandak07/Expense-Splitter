@@ -45,21 +45,21 @@ export const NAV_ITEMS = [
     label: 'Expenses',
     path: APP_ROUTES.EXPENSES,
     description: 'Receipts & splits',
-    status: 'planned',
+    status: 'ready',
   },
   {
     id: 'balances',
     label: 'Balances',
     path: APP_ROUTES.BALANCES,
     description: 'Net positions',
-    status: 'planned',
+    status: 'ready',
   },
   {
     id: 'settlements',
     label: 'Settlements',
     path: APP_ROUTES.SETTLEMENTS,
     description: 'Reimbursements',
-    status: 'planned',
+    status: 'ready',
   },
   {
     id: 'analytics',
@@ -76,3 +76,15 @@ export const NAV_ITEMS = [
     status: 'foundation',
   },
 ]
+
+export const SPLIT_TYPES = {
+  EQUAL: 'equal',
+  PERCENTAGE: 'percentage',
+  CUSTOM: 'custom',
+}
+
+export const SPLIT_TYPE_LABELS = {
+  [SPLIT_TYPES.EQUAL]: 'Equal',
+  [SPLIT_TYPES.PERCENTAGE]: 'Percentage',
+  [SPLIT_TYPES.CUSTOM]: 'Custom',
+}

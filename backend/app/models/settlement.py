@@ -9,6 +9,7 @@ from sqlalchemy import (
     Enum as SAEnum,
     ForeignKey,
     Index,
+    Text,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -26,6 +27,13 @@ class SettlementStatus(str, Enum):
     PENDING = "pending"
     COMPLETED = "completed"
     CANCELLED = "cancelled"
+
+
+class SettlementInitiatedBy(str, Enum):
+    """Participant side on whose behalf a settlement record was initiated."""
+
+    PAYER = "payer"
+    RECEIVER = "receiver"
 
 
 class Settlement(Base):
@@ -69,11 +77,50 @@ class Settlement(Base):
         default=SettlementStatus.PENDING,
         index=True,
     )
+    initiated_by_role: Mapped[SettlementInitiatedBy] = mapped_column(
+        SAEnum(
+            SettlementInitiatedBy,
+            native_enum=False,
+            length=20,
+            values_callable=lambda enum_cls: [member.value for member in enum_cls],
+        ),
+        nullable=False,
+        default=SettlementInitiatedBy.PAYER,
+        server_default=SettlementInitiatedBy.PAYER.value,
+    )
     settled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    confirmed_by: Mapped[int | None] = mapped_column(
+        BigInteger,
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=True,
+        index=True,
+    )
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    cancelled_by: Mapped[int | None] = mapped_column(
+        BigInteger,
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=True,
+        index=True,
+    )
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    cancellation_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_by: Mapped[int | None] = mapped_column(
+        BigInteger,
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=True,
+        index=True,
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime,
         nullable=False,
         server_default=func.now(),
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
     )
 
     group: Mapped["Group"] = relationship(
@@ -89,4 +136,19 @@ class Settlement(Base):
         "User",
         foreign_keys=[receiver_id],
         back_populates="settlements_received",
+    )
+    creator: Mapped["User | None"] = relationship(
+        "User",
+        foreign_keys=[created_by],
+        back_populates="created_settlements",
+    )
+    confirmer: Mapped["User | None"] = relationship(
+        "User",
+        foreign_keys=[confirmed_by],
+        back_populates="confirmed_settlements",
+    )
+    canceller: Mapped["User | None"] = relationship(
+        "User",
+        foreign_keys=[cancelled_by],
+        back_populates="cancelled_settlements",
     )
