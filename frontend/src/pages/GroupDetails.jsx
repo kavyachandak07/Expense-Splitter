@@ -31,7 +31,7 @@ function GroupDetails() {
   const [showExpenseForm, setShowExpenseForm] = useState(false)
   const [expenseDescription, setExpenseDescription] = useState('')
   const [expenseAmount, setExpenseAmount] = useState('')
-  const expenseSplitType = 'equal'
+  const [expenseSplitType, setExpenseSplitType] = useState('equal')
   const [expensePayers, setExpensePayers] = useState([])
   const [expenseSplits, setExpenseSplits] = useState([])
   const [creatingExpense, setCreatingExpense] = useState(false)
@@ -149,6 +149,20 @@ useEffect(() => {
     )
   }
 
+  const resetExpenseForm = () => {
+    setEditingExpenseId(null)
+    setExpenseDescription('')
+    setExpenseAmount('')
+    setExpenseSplitType('equal')
+    setExpensePayers([{ userId: user.id, amountPaid: '' }])
+    setExpenseSplits(members.map((member) => ({
+      userId: member.id,
+      amountOwed: '',
+      percentage: '',
+    })))
+    setExpensesError('')
+  }
+
   const handleCreateExpense = async (event) => {
   event.preventDefault()
 
@@ -195,9 +209,25 @@ useEffect(() => {
       return
     }
 
-    const splits = expenseSplits.map((split) => ({
-      userId: Number(split.userId),
-    }))
+    const splits = expenseSplits.map((split) => {
+      const userId = Number(split.userId)
+
+      if (expenseSplitType === 'exact') {
+        return {
+          userId,
+          amountOwed: Math.round(Number(split.amountOwed) * 100),
+        }
+      }
+
+      if (expenseSplitType === 'percentage') {
+        return {
+          userId,
+          percentage: Number(split.percentage),
+        }
+      }
+
+      return { userId }
+    })
 
     const expenseData = {
       description: expenseDescription.trim(),
@@ -213,9 +243,7 @@ useEffect(() => {
       await createExpense(groupId, expenseData)
     }
 
-    setExpenseDescription('')
-    setExpenseAmount('')
-    setExpensePayers([{ userId: user.id, amountPaid: '' }])
+    resetExpenseForm()
 
     const response = await getExpenses(groupId)
     setExpenses(response.expenses)
@@ -256,6 +284,7 @@ const handleDeleteExpense = async (expenseId) => {
 const handleEditExpense = (expense) => {
   setEditingExpenseId(expense.id)
   setExpenseDescription(expense.description)
+  setExpenseSplitType(expense.splitType)
   setExpenseAmount((expense.totalAmount / 100).toFixed(2))
 
   setExpensePayers(
@@ -265,13 +294,11 @@ const handleEditExpense = (expense) => {
     }))
   )
 
-  setExpenseSplits(
-    expense.splits.map((split) => ({
-      userId: split.userId,
-      amountOwed: '',
-      percentage: '',
-    }))
-  )
+  setExpenseSplits(expense.splits.map((split) => ({
+    userId: split.userId,
+    amountOwed: (split.amountOwed / 100).toFixed(2),
+    percentage: split.percentage == null ? '' : String(split.percentage),
+  })))
 
   setExpensesError('')
   setShowExpenseForm(true)
@@ -336,7 +363,54 @@ const handleEditExpense = (expense) => {
                 required
               />
 
-              <p>Split equally among all group members.</p>
+              <label>
+                Split type
+                <select
+                  value={expenseSplitType}
+                  onChange={(event) => setExpenseSplitType(event.target.value)}
+                >
+                  <option value="equal">Equal</option>
+                  <option value="exact">Exact amounts</option>
+                  <option value="percentage">Percentage</option>
+                </select>
+              </label>
+              {expenseSplitType !== 'equal' && (
+                <fieldset>
+                  <legend>
+                    {expenseSplitType === 'exact' ? 'Amount owed' : 'Percentage owed'}
+                  </legend>
+
+                  {members.map((member) => {
+                    const split = expenseSplits.find(
+                      (item) => item.userId === member.id
+                    )
+                    const field = expenseSplitType === 'exact' ? 'amountOwed' : 'percentage'
+
+                    return (
+                      <label key={member.id}>
+                        {member.name}
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          value={split?.[field] ?? ''}
+                          onChange={(event) => {
+                            const value = event.target.value
+                            setExpenseSplits((current) =>
+                              current.map((item) =>
+                                item.userId === member.id
+                                  ? { ...item, [field]: value }
+                                  : item
+                              )
+                            )
+                          }}
+                          placeholder={field === 'amountOwed' ? 'Amount (₹)' : 'Percentage (%)'}
+                          required
+                        />
+                      </label>
+                    )
+                  })}
+                </fieldset>
+              )}
 
               <fieldset>
                 <legend>Who paid?</legend>
@@ -386,7 +460,7 @@ const handleEditExpense = (expense) => {
                 <button
                   type="button"
                   onClick={() => {
-                    setEditingExpenseId(null)
+                    resetExpenseForm()
                     setShowExpenseForm(false)
                   }}
                   disabled={creatingExpense || updatingExpense}
