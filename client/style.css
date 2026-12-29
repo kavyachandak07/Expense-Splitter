@@ -239,3 +239,52 @@ legend { padding: 0; }
   fieldset { min-width: 0; }
   .add-friend .secondary { padding: 0 13px; }
 }
+
+.payer-select {
+  width: 100%;
+  height: 48px;
+  margin-top: 9px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.payer-select:focus {
+  outline: none;
+  border-color: var(--teal);
+  box-shadow: 0 0 0 3px #08765e15;
+}
+
+.split-preview {
+  margin-top: 22px;
+  padding: 18px;
+  background: #f0f9f5;
+  border: 1px solid #d2e9df;
+  border-radius: 16px;
+}
+
+.split-preview h3 {
+  margin: 0 0 12px;
+  color: var(--teal);
+}
+
+.split-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 0;
+  font-size: 14px;
+}
+
+.split-row + .split-row {
+  border-top: 1px solid #d2e9df;
+}
+
+.split-row strong {
+  color: var(--teal);
+  font-variant-numeric: tabular-nums;
+}

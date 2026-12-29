@@ -16,6 +16,8 @@ function GroupForm({ group, user, request, onClose, onSave, onExit }) {
   const [friend, setFriend] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [showExpense, setShowExpense] = useState(false);
+  const [amount, setAmount] = useState("");
 
   useEffect(() => {
     const modal = dialog.current;
@@ -104,6 +106,64 @@ function GroupForm({ group, user, request, onClose, onSave, onExit }) {
         <p className="hint">Names are private to you. No invitations will be sent.</p>
       </>}
       {error && <p role="alert">{error}</p>}
+      {group && (
+        <button type="button" className="primary submit"
+          onClick={() => setShowExpense(true)}
+        >
+          + Add expense
+        </button>
+      )}
+      {showExpense && (
+        <div>
+          <h2>Add Expense</h2>
+          <label className="field">
+            Description
+            <input type="text" placeholder="e.g.Hotel Bill" />
+          </label>
+          <label className="field">
+            Amount (₹)
+            <input
+              type="number"
+              placeholder="0.00"
+              min="0.01"
+              step="0.01"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+            />
+          </label>
+
+          <label className="field">
+            Paid By
+            <select className="payer-select">
+              {names.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {Number(amount) > 0 && (
+            <div className="split-preview">
+              <h3>Split Equally</h3>
+
+              {names.map((name, index) => {
+                const paise = Math.round(Number(amount) * 100);
+                const share = Math.floor(paise / names.length);
+                const extra = index < paise % names.length ? 1 : 0;
+
+                return (
+                  <div className="split-row" key={name}>
+                    <span>{name}</span>
+                    <strong>
+                      ₹{((share + extra) / 100).toFixed(2)}
+                    </strong>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
       {group ? <button className="primary submit" type="button" disabled={busy} onClick={onClose}>Done</button> :
         <button className="primary submit" value="save" disabled={busy}>{busy ? 'Creating…' : 'Create group'}</button>}
     </form>
