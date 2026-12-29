@@ -35,6 +35,11 @@ app.use('/api/groups', expenseRoutes);
 app.use('/api/groups', balanceRoutes);
 app.use('/api/groups', settlementRoutes);
 
-app.listen(PORT, () => {
-    console.log(`Server running on port ${PORT}`);
-});
+// Start server only when executed directly
+if (require.main === module) {
+    app.listen(PORT, () => {
+        console.log(`Server running on port ${PORT}`);
+    });
+}
+
+module.exports = app;
