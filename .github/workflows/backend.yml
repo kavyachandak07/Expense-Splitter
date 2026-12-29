@@ -3,9 +3,10 @@ name: backend
 on:
   push:
     branches: [main]
-    paths: ["backend/**", ".github/workflows/backend.yml"]
+    # The docs too: a test compares the demo script with the app.
+    paths: ["backend/**", "docs/**", ".github/workflows/backend.yml"]
   pull_request:
-    paths: ["backend/**", ".github/workflows/backend.yml"]
+    paths: ["backend/**", "docs/**", ".github/workflows/backend.yml"]
 
 jobs:
   test:
