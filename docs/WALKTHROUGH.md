@@ -2057,7 +2057,8 @@ The first fix asked the same model a second time before a different one. It fail
 overloaded model answered `503` once, then kept silent for 45 seconds, and the backup never got its turn.
 
 Now `BillReader` in `backend/app/bill_scan.py` makes up to three tries: the usual model, a different one after 1 second
-(`GEMINI_BACKUP_MODEL`), and the usual one again after 2 more. Each try gets 20 seconds, and silence counts as busy. If
+(`GEMINI_BACKUP_MODEL`), and the usual one again after 2 more. Silence counts as busy. The first try gets 8 seconds and
+the others 20: on 29 December the usual model stayed silent, and the backup answered correctly in under 2 seconds. If
 all three fail, the page says so. Gemini is also asked to think only a little (`thinkingLevel: low`), because copying a
 bill needs no deep reasoning.
 

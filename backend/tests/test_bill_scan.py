@@ -229,6 +229,14 @@ def test_the_backup_model_is_asked_when_the_first_one_is_busy(client, people, ge
     assert models_asked(gemini) == ["some-model", "backup-model"]
 
 
+def test_the_first_try_gives_up_early(client, people, gemini):
+    """A silent model once cost 20 seconds, while the backup would have answered in 2."""
+    gemini.reply = httpx.Response(503)
+    scan(client, people["Riya"])
+    limits = [request.extensions["timeout"]["read"] for request in gemini.requests]
+    assert limits == [8, 20, 20]
+
+
 def test_the_first_model_gets_a_second_chance(client, people, gemini):
     gemini.first = [httpx.Response(503), httpx.ReadTimeout("silence")]
     assert scan(client, people["Riya"]).status_code == 200

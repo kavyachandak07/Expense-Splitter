@@ -28,7 +28,9 @@ MAX_ITEMS = 100
 # Google's own trouble, mostly "this model is experiencing high demand". It often passes in seconds.
 BUSY_STATUSES = {500, 502, 503, 504}
 PAUSES = (1, 2)  # seconds to wait before the second and the third try
-SECONDS_PER_TRY = 20  # an overloaded model may also just stay silent
+# An overloaded model may also just stay silent. A bill usually takes 2 to 4 seconds, and the backup
+# model is often free, so the first try gives up early. The later ones have more time.
+SECONDS_PER_TRY = (8, 20, 20)
 
 PROMPT = """\
 This is a photo of a bill from a canteen, restaurant or shop in India. Copy what is printed on it.
@@ -177,8 +179,10 @@ class BillReader:
 
     def _post_until_not_busy(self, body: dict) -> httpx.Response | None:
         """The first reply that isn't "busy". If all fail: the last one, or None for silence."""
-        for model, pause in zip(self._models, (*PAUSES, None), strict=True):
-            reply = self._post(model, body)
+        for model, seconds, pause in zip(
+            self._models, SECONDS_PER_TRY, (*PAUSES, None), strict=True
+        ):
+            reply = self._post(model, body, seconds)
             if reply is not None:
                 if reply.status_code not in BUSY_STATUSES:
                     break
@@ -187,7 +191,7 @@ class BillReader:
                 time.sleep(pause)
         return reply
 
-    def _post(self, model: str, body: dict) -> httpx.Response | None:
+    def _post(self, model: str, body: dict, seconds: float) -> httpx.Response | None:
         """One try. None if there was no answer in time."""
         try:
             # The key goes in a header, not in the address, because addresses end up in logs.
@@ -195,6 +199,7 @@ class BillReader:
                 GEMINI_URL.format(model=model),
                 json=body,
                 headers={"x-goog-api-key": self._api_key},
+                timeout=httpx.Timeout(seconds, connect=5),
             )
         except httpx.HTTPError as error:
             logger.warning("%s did not answer: %s", model, type(error).__name__)
@@ -237,8 +242,7 @@ def get_bill_reader() -> BillReader | None:
     settings = get_settings()
     if settings.gemini_api_key is None:
         return None
-    # Reading a long bill takes several seconds, so wait longer than httpx's usual 5.
-    http = httpx.Client(timeout=httpx.Timeout(SECONDS_PER_TRY, connect=5))
+    http = httpx.Client()
     return BillReader(
         settings.gemini_api_key.get_secret_value(),
         settings.gemini_model,
