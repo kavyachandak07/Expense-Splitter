@@ -62,3 +62,81 @@ export interface GroupDetailResponse {
     createdAt: string;
     members: GroupMemberResponse[];
 }
+
+export type SplitType = 'EQUAL' | 'EXACT' | 'PERCENT' | string;
+
+export interface SplitItemRequest {
+    userid: string;
+    amountOwed?: number | null;
+    shareBps?: number | null;
+}
+
+export interface CreateExpenseRequest {
+    paidByUserid: string;
+    Description: string;
+    totalAmount: number;
+    splittype: SplitType;
+    splits: SplitItemRequest[];
+}
+
+export interface ExpenseSplitResponse {
+    id: string;
+    userid: string;
+    userName: string;
+    owedAmountPaise: number;
+    shareBps: number | null;
+}
+
+export interface CreateExpenseResponse {
+    id: string;
+    groupid: string;
+    paidByUserid: string;
+    paidByName: string;
+    Description: string;
+    totalamount: number;
+    splittype: SplitType;
+    settlement: boolean;
+    splits: ExpenseSplitResponse[];
+}
+
+export interface MemberBalanceReport {
+    userID: string;
+    username: string;
+    owedPaise: number;
+    paidPaise: number;
+    settlementPaidPaise: number ;
+    settlementReceivedPaise: number ;
+    netBalancePaise: number;
+}
+
+export interface CreateSettlementRequest {
+    fromUserId: string;
+    toUserId: string;
+    amountPaise: number;
+}
+
+export interface SettlementResponse {
+    fromUserId: string;
+    toUserId: string;
+    fromUserName: string;
+    toUserName: string;
+    amountPaise: number;
+}
+
+export interface SettlementPlanResponse {
+    groupId: string;
+    totalSettlementPaise: number;
+    transferCount: number;
+    transfers: SettlementResponse[];
+}
+
+export interface SettlementRecordResponse {
+    settlementId: string;
+    groupId: string;
+    fromUserId: string;
+    fromUserName: string;
+    toUserId: string;
+    toUserName: string;
+    amountPaise: number;
+    createdAt: string;
+}

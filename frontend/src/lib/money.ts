@@ -6,3 +6,11 @@ export function formatPaise(paise: number): string {
     }).format(rupees);
     return `${paise < 0 ? '-' : ''}₹${formatted}`;
 }
+export function rupeesToPaise(input: string): number {
+    const normalized = input.trim();
+    if (!/^\d+(\.\d{1,2})?$/.test(normalized)) {
+        throw new Error('Enter a valid amount in rupees (up to 2 decimal places).');
+    }
+    const [rupees, paise = ''] = normalized.split('.');
+    return Number(rupees) * 100 + Number(paise.padEnd(2, '0'));
+}
