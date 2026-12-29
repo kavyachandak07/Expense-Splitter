@@ -38,7 +38,7 @@ def gemini(monkeypatch):
 
     gemini.first holds replies that come before it, one for each try.
     """
-    monkeypatch.setattr(bill_scan, "PAUSES", (0, 0))  # no waiting in tests
+    monkeypatch.setattr(bill_scan, "PAUSE", 0)  # no waiting in tests
 
     class PretendGemini:
         reply = gemini_says(CANTEEN_BILL)
@@ -57,7 +57,7 @@ def gemini(monkeypatch):
     pretend.first = []
     http = httpx.Client(transport=httpx.MockTransport(pretend.handle))
     app.dependency_overrides[get_bill_reader] = lambda: BillReader(
-        "secret-key", "some-model", "backup-model", http
+        "secret-key", ["some-model", "second-model", "third-model"], http
     )
     yield pretend
     app.dependency_overrides.pop(get_bill_reader, None)
@@ -222,38 +222,37 @@ def models_asked(gemini):
     return [request.url.path.split("/")[-1].split(":")[0] for request in gemini.requests]
 
 
-@pytest.mark.parametrize("trouble", [httpx.Response(503), httpx.ReadTimeout("silence")])
-def test_the_backup_model_is_asked_when_the_first_one_is_busy(client, people, gemini, trouble):
+@pytest.mark.parametrize(
+    "trouble",
+    [
+        httpx.Response(503),  # busy
+        httpx.ReadTimeout("silence"),
+        httpx.Response(429),  # out of quota. Each model has its own
+        httpx.Response(404),  # retired by Google
+    ],
+)
+def test_the_next_model_is_asked_when_one_has_trouble(client, people, gemini, trouble):
     gemini.first = [trouble]
     assert scan(client, people["Riya"]).status_code == 200
-    assert models_asked(gemini) == ["some-model", "backup-model"]
+    assert models_asked(gemini) == ["some-model", "second-model"]
 
 
-def test_the_first_try_gives_up_early(client, people, gemini):
-    """A silent model once cost 20 seconds, while the backup would have answered in 2."""
-    gemini.reply = httpx.Response(503)
-    scan(client, people["Riya"])
-    limits = [request.extensions["timeout"]["read"] for request in gemini.requests]
-    assert limits == [8, 20, 20]
-
-
-def test_the_first_model_gets_a_second_chance(client, people, gemini):
-    gemini.first = [httpx.Response(503), httpx.ReadTimeout("silence")]
+def test_every_model_is_asked_and_the_first_one_twice(client, people, gemini):
+    gemini.first = [httpx.Response(503), httpx.ReadTimeout("silence"), httpx.Response(503)]
     assert scan(client, people["Riya"]).status_code == 200
-    assert models_asked(gemini) == ["some-model", "backup-model", "some-model"]
+    assert models_asked(gemini) == ["some-model", "second-model", "third-model", "some-model"]
 
 
-def test_it_gives_up_after_three_busy_answers(client, people, gemini):
+def test_it_gives_up_after_four_tries(client, people, gemini):
     gemini.reply = httpx.Response(503)
     assert scan(client, people["Riya"]).status_code == 502
-    assert len(gemini.requests) == 3
+    assert len(gemini.requests) == 4
 
 
-@pytest.mark.parametrize("reply", [httpx.Response(400), httpx.Response(429)])
-def test_a_wrong_key_or_a_used_up_quota_is_not_asked_again(client, people, gemini, reply):
-    gemini.reply = reply
-    scan(client, people["Riya"])
-    assert len(gemini.requests) == 1
+def test_a_reply_says_more_than_silence(client, people, gemini):
+    gemini.first = [httpx.Response(503)]
+    gemini.reply = httpx.ReadTimeout("silence")
+    assert "busy" in scan(client, people["Riya"]).json()["detail"]
 
 
 # --- With and without a key ----------------------------------------------------------------------

@@ -1862,7 +1862,7 @@ The button only appears if the server has a `GEMINI_API_KEY`.
 |---|---|
 | `backend/app/bill_scan.py` | The instructions for Gemini, the request, and the checks on its answer. |
 | `backend/app/routers/bill_scan.py` | `POST /groups/{id}/bill-scan` (photo in, form out) and `GET /features`. |
-| `backend/app/config.py` | `gemini_api_key` and `gemini_model`, from the environment. |
+| `backend/app/config.py` | `gemini_api_key` and `gemini_models`, from the environment. |
 | `frontend/src/group/shrinkPhoto.ts` | Makes the photo smaller in the browser before it is sent. |
 | `frontend/src/group/billDraft.ts` | The maths: who pays what. Plain functions without React. |
 | `frontend/src/group/BillScan.tsx` | Choosing the photo, and the form for checking what was read. |
@@ -2056,21 +2056,21 @@ experiencing high demand". The app had asked once and given up.
 The first fix asked the same model a second time before a different one. It failed on the live server too: the
 overloaded model answered `503` once, then kept silent for 45 seconds, and the backup never got its turn.
 
-Now `BillReader` in `backend/app/bill_scan.py` makes up to three tries: the usual model, a different one after 1 second
-(`GEMINI_BACKUP_MODEL`), and the usual one again after 2 more. Silence counts as busy. The first try gets 8 seconds and
-the others 20: on 29 December the usual model stayed silent, and the backup answered correctly in under 2 seconds. If
-all three fail, the page says so. Gemini is also asked to think only a little (`thinkingLevel: low`), because copying a
+On 29 December a rehearsal of the demo failed as well. The log had the numbers: the usual model stayed silent four times
+within an hour, while the backup answered correctly in about 2 seconds, except once, when it was busy too.
+
+So `BillReader` in `backend/app/bill_scan.py` now asks the fastest model first, then two others, then the first one again
+(`GEMINI_MODELS`). Each try gets 10 seconds, with a pause of 1 second in between. Whatever goes wrong with one model, the
+next one is asked: it may be busy (503), silent, out of its own quota (429) or retired by Google (404). Only a wrong key
+fails for all of them, and quickly. Gemini is also asked to think only a little (`thinkingLevel: low`), because copying a
 bill needs no deep reasoning.
 
-Only 500, 502, 503 and 504 are tried again, because they are trouble on Google's side that often passes. A wrong key
-(400) stays wrong, and a used-up quota (429) would only be used up faster.
-
 ### Interview questions
-1. **Which errors should a program retry?**
-   Temporary ones on the other side, and only if doing it twice is harmless. Reading a bill changes nothing, so it is.
-2. **Why wait before trying again, and longer each time?**
-   An overloaded service needs time. If every client tries again at once, they keep it overloaded. This is called
-   exponential backoff.
+1. **When may a program simply try again?**
+   When doing it twice is harmless. Reading a bill changes nothing, so it is. Adding an expense is not.
+2. **Why ask a different model, and not the same one again?**
+   An overloaded model often stays overloaded for minutes. A different one has its own computers and its own limits, so
+   it can answer at once. This is called a fallback.
 3. **How did you find the cause?**
    The visitor sees a short message, while the server's log keeps Google's exact answer, without the API key.
 4. **Why does every request to another service need a time limit?**

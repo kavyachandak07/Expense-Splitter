@@ -36,8 +36,8 @@ class Settings(BaseSettings):
     # Optional. With a key, people can scan a bill instead of typing it in. SecretStr shows up as
     # ********** when printed, so the key can't end up in a log by accident.
     gemini_api_key: SecretStr | None = None
-    gemini_model: str = "gemini-3.8-flash"  # Google retires models; then change this, not the code
-    gemini_backup_model: str = "gemini-3.5-flash-lite"  # asked when the first one is overloaded
+    # Asked in this order, the fastest first. Google retires models; then change this, not the code.
+    gemini_models: str = "gemini-3.5-flash-lite,gemini-3.8-flash,gemini-3.1-flash-lite"
 
     # bcrypt work factor: each +1 doubles the time needed to hash (and to guess) a password.
     bcrypt_rounds: int = Field(default=12, ge=4, le=16)

@@ -44,7 +44,7 @@ The words are a suggestion. Say them in your own way, and leave out anything you
 |---|---|---|
 | 0:00 | Nothing yet. *Your groups* is open. | "In a hostel somebody always pays for everybody: food, trips, the room heater. After a month nobody knows who owes whom. HostelSplit keeps track." |
 | 0:12 | Open **Rishikesh trip**. Open **Who owes whom**. | "I am Karan, and I owe ₹1,142.50. Between the four of us there are 6 debts. The Settle-Up plan clears all of them with 3 payments." |
-| 0:30 | Scroll down to *Expenses* → **Scan a bill** → choose the sample bill. | "Now a dinner. I take a photo of the bill, and Google's Gemini reads the items, the tax and the total. That takes a few seconds." (On 29 Dec it took 11 and 23 seconds. If you have to wait, cut it from the video.) |
+| 0:30 | Scroll down to *Expenses* → **Scan a bill** → choose the sample bill. | "Now a dinner. I take a photo of the bill, and Google's Gemini reads the items, the tax and the total. That takes a few seconds." (If you have to wait longer, cut it from the video.) |
 | 0:45 | At *Chicken curry*, untick **Neha**. Point at the shares at the bottom. | "I check what was read. Neha had no chicken, so she pays ₹178.50 and everybody else ₹276.50. The tax is shared in proportion. Together that is exactly ₹1,008.00." |
 | 1:02 | **Save**. Scroll up to *Balances*. | "I paid the dinner, so I owe less now: ₹411.00. The plan was worked out again." |
 | 1:12 | **Pay by UPI** next to *You pay Aman*. | "This code opens a UPI app with the name and the amount filled in. HostelSplit itself never touches the money." |
@@ -55,7 +55,7 @@ The words are a suggestion. Say them in your own way, and leave out anything you
 ## If something goes wrong
 
 - **The server is still asleep.** The page says so and waits. Keep talking about the problem, or cut this from the video.
-- **Gemini is busy, or the scan takes too long.** The app tries three times, which can take a minute. Cancel, and use **Add
+- **Gemini is busy, or the scan takes too long.** The app asks three models, which can take 45 seconds. Cancel, and use **Add
   expense** instead: *Demo Canteen*, 1008, exact amounts 276.50 for Aman, Riya and Karan and 178.50 for Neha. Everything
   after that is the same. Say what happened: "The free bill reader is busy, so I type it in."
 - **No internet.** On your own computer, `python -m app.seed` makes the same group with the same amounts (see *Run the
