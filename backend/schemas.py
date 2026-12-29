@@ -1,6 +1,14 @@
 from datetime import datetime
+from typing import Literal
 
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import (
+    BaseModel,
+    EmailStr,
+    Field,
+    StrictInt,
+    field_validator,
+    model_validator,
+)
 
 
 class SignupRequest(BaseModel):
@@ -94,3 +102,69 @@ class GroupMemberResponse(BaseModel):
     name: str
     email: EmailStr
     joined_at: datetime
+
+
+class ExpenseSplitInput(BaseModel):
+    user_id: StrictInt = Field(gt=0)
+    value: StrictInt = Field(ge=0)
+
+
+class ExpenseWriteRequest(BaseModel):
+    description: str = Field(max_length=200)
+    amount_paise: StrictInt = Field(gt=0)
+    paid_by: StrictInt = Field(gt=0)
+    split_type: Literal["equal", "exact", "percentage"]
+    participant_ids: list[StrictInt] | None = None
+    splits: list[ExpenseSplitInput] | None = None
+
+    @field_validator("description", mode="before")
+    @classmethod
+    def strip_and_reject_blank_description(cls, value):
+        if isinstance(value, str):
+            value = value.strip()
+            if not value:
+                raise ValueError("description must not be blank")
+        return value
+
+    @model_validator(mode="after")
+    def validate_split_fields(self):
+        if self.split_type == "equal":
+            if self.splits is not None:
+                raise ValueError("splits must be omitted when split_type is 'equal'")
+            if not self.participant_ids:
+                raise ValueError(
+                    "participant_ids must be a non-empty list when split_type is 'equal'"
+                )
+            if any(uid <= 0 for uid in self.participant_ids):
+                raise ValueError("participant_ids must contain positive integers")
+            if len(set(self.participant_ids)) != len(self.participant_ids):
+                raise ValueError("participant_ids must not contain duplicates")
+        else:
+            if self.participant_ids is not None:
+                raise ValueError(
+                    "participant_ids must be omitted for 'exact' and 'percentage' splits"
+                )
+            if not self.splits:
+                raise ValueError(
+                    "splits must be a non-empty list for 'exact' and 'percentage' splits"
+                )
+            uids = [item.user_id for item in self.splits]
+            if len(set(uids)) != len(uids):
+                raise ValueError("splits must not contain duplicate user_ids")
+        return self
+
+
+class ExpenseSplitResponse(BaseModel):
+    user_id: int
+    amount_paise: int
+
+
+class ExpenseResponse(BaseModel):
+    id: int
+    group_id: int
+    paid_by: int
+    amount_paise: int
+    split_type: Literal["equal", "exact", "percentage"]
+    description: str
+    created_at: datetime
+    splits: list[ExpenseSplitResponse]

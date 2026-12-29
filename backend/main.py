@@ -1,12 +1,15 @@
 import logging
+from collections import defaultdict
 
 import psycopg
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, HTTPException, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from db import get_conn
 from schemas import (
+    ExpenseResponse,
+    ExpenseWriteRequest,
     GroupCreateRequest,
     GroupMemberAddRequest,
     GroupMemberResponse,
@@ -22,6 +25,7 @@ from security import (
     hash_password,
     verify_password,
 )
+from splitting import split_equal, split_exact, split_percentage
 
 logger = logging.getLogger(__name__)
 app = FastAPI()
@@ -29,7 +33,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173"],
     allow_credentials=False,
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type"],
 )
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -265,3 +269,231 @@ def add_group_member(
         "email": target_user["email"],
         "joined_at": membership["joined_at"],
     }
+
+
+# ---------- Expenses & Splits ----------
+def compute_splits(payload: ExpenseWriteRequest) -> dict[int, int]:
+    """Compute validated {user_id: amount_paise} using backend/splitting.py."""
+    try:
+        if payload.split_type == "equal":
+            assert payload.participant_ids is not None
+            return split_equal(payload.amount_paise, payload.participant_ids)
+
+        assert payload.splits is not None
+        raw_shares = {item.user_id: item.value for item in payload.splits}
+        if payload.split_type == "exact":
+            return split_exact(payload.amount_paise, raw_shares)
+        return split_percentage(payload.amount_paise, raw_shares)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        )
+
+
+def require_members_in_group(
+    conn: psycopg.Connection,
+    group_id: int,
+    user_ids: set[int],
+) -> None:
+    """Ensure every user_id in user_ids belongs to group_id."""
+    rows = conn.execute(
+        """
+        SELECT user_id
+        FROM group_members
+        WHERE group_id = %s AND user_id = ANY(%s)
+        """,
+        (group_id, sorted(user_ids)),
+    ).fetchall()
+    found = {row["user_id"] for row in rows}
+    missing = sorted(user_ids - found)
+    if missing:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Users not in group {group_id}: {missing}",
+        )
+
+
+def insert_splits(
+    conn: psycopg.Connection,
+    expense_id: int,
+    computed_splits: dict[int, int],
+) -> list[dict]:
+    """Insert computed split rows inside the caller's open transaction."""
+    rows = [(expense_id, uid, amount) for uid, amount in computed_splits.items()]
+    with conn.cursor() as cur:
+        cur.executemany(
+            """
+            INSERT INTO splits (expense_id, user_id, amount_paise)
+            VALUES (%s, %s, %s)
+            """,
+            rows,
+        )
+    return [
+        {"user_id": uid, "amount_paise": amount}
+        for uid, amount in computed_splits.items()
+    ]
+
+
+@app.post(
+    "/groups/{group_id}/expenses",
+    response_model=ExpenseResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_expense(
+    group_id: int,
+    payload: ExpenseWriteRequest,
+    current_user: dict = Depends(get_current_user),
+):
+    computed_splits = compute_splits(payload)
+    involved_users = set(computed_splits) | {payload.paid_by}
+
+    with get_conn() as conn:  # one transaction for expense + all split rows
+        require_group_member(conn, group_id, current_user["id"])
+        require_members_in_group(conn, group_id, involved_users)
+
+        expense = conn.execute(
+            """
+            INSERT INTO expenses (
+                group_id, paid_by, amount_paise, split_type, description
+            )
+            VALUES (%s, %s, %s, %s, %s)
+            RETURNING id, group_id, paid_by, amount_paise, split_type, description, created_at
+            """,
+            (
+                group_id,
+                payload.paid_by,
+                payload.amount_paise,
+                payload.split_type,
+                payload.description,
+            ),
+        ).fetchone()
+        splits_out = insert_splits(conn, expense["id"], computed_splits)
+
+    return {**expense, "splits": splits_out}
+
+
+@app.get(
+    "/groups/{group_id}/expenses",
+    response_model=list[ExpenseResponse],
+)
+def list_expenses(
+    group_id: int,
+    current_user: dict = Depends(get_current_user),
+):
+    with get_conn() as conn:
+        require_group_member(conn, group_id, current_user["id"])
+
+        expenses = conn.execute(
+            """
+            SELECT id, group_id, paid_by, amount_paise, split_type, description, created_at
+            FROM expenses
+            WHERE group_id = %s
+            ORDER BY created_at DESC, id DESC
+            """,
+            (group_id,),
+        ).fetchall()
+        if not expenses:
+            return []
+
+        split_rows = conn.execute(
+            """
+            SELECT s.expense_id, s.user_id, s.amount_paise
+            FROM splits s
+            JOIN expenses e ON e.id = s.expense_id
+            WHERE e.group_id = %s
+            ORDER BY s.expense_id ASC, s.user_id ASC
+            """,
+            (group_id,),
+        ).fetchall()
+
+    splits_by_expense: dict[int, list[dict]] = defaultdict(list)
+    for row in split_rows:
+        splits_by_expense[row["expense_id"]].append(
+            {"user_id": row["user_id"], "amount_paise": row["amount_paise"]}
+        )
+
+    return [
+        {**expense, "splits": splits_by_expense[expense["id"]]}
+        for expense in expenses
+    ]
+
+
+@app.put(
+    "/groups/{group_id}/expenses/{expense_id}",
+    response_model=ExpenseResponse,
+)
+def update_expense(
+    group_id: int,
+    expense_id: int,
+    payload: ExpenseWriteRequest,
+    current_user: dict = Depends(get_current_user),
+):
+    computed_splits = compute_splits(payload)
+    involved_users = set(computed_splits) | {payload.paid_by}
+
+    with get_conn() as conn:  # one transaction for update + replace splits
+        require_group_member(conn, group_id, current_user["id"])
+
+        existing = conn.execute(
+            "SELECT 1 FROM expenses WHERE id = %s AND group_id = %s",
+            (expense_id, group_id),
+        ).fetchone()
+        if existing is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Expense not found",
+            )
+
+        require_members_in_group(conn, group_id, involved_users)
+
+        expense = conn.execute(
+            """
+            UPDATE expenses
+            SET paid_by = %s, amount_paise = %s, split_type = %s, description = %s
+            WHERE id = %s AND group_id = %s
+            RETURNING id, group_id, paid_by, amount_paise, split_type, description, created_at
+            """,
+            (
+                payload.paid_by,
+                payload.amount_paise,
+                payload.split_type,
+                payload.description,
+                expense_id,
+                group_id,
+            ),
+        ).fetchone()
+        if expense is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Expense not found",
+            )
+
+        conn.execute("DELETE FROM splits WHERE expense_id = %s", (expense_id,))
+        splits_out = insert_splits(conn, expense_id, computed_splits)
+
+    return {**expense, "splits": splits_out}
+
+
+@app.delete(
+    "/groups/{group_id}/expenses/{expense_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_expense(
+    group_id: int,
+    expense_id: int,
+    current_user: dict = Depends(get_current_user),
+):
+    with get_conn() as conn:
+        require_group_member(conn, group_id, current_user["id"])
+        deleted = conn.execute(
+            "DELETE FROM expenses WHERE id = %s AND group_id = %s RETURNING id",
+            (expense_id, group_id),
+        ).fetchone()
+        if deleted is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Expense not found",
+            )
+
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
