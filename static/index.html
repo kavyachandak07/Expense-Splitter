@@ -4,28 +4,34 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Expense Splitter</title>
-  <style>
-    body { font-family: system-ui, sans-serif; max-width: 32rem; margin: 2rem auto; padding: 0 1rem; }
-  </style>
+  <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
   <h1>Expense Splitter</h1>
-  <p id="status">Checking the server...</p>
+  <p id="message" role="alert"></p>
 
-  <script>
-    // Ask the server whether it can reach the database, then show the answer.
-    async function showStatus() {
-      const status = document.getElementById("status");
-      try {
-        const response = await fetch("/api/health");
-        if (!response.ok) throw new Error(response.status);
-        const data = await response.json();
-        status.textContent = "Server is running. Database: " + data.database;
-      } catch (error) {
-        status.textContent = "Cannot reach the server or database.";
-      }
-    }
-    showStatus();
-  </script>
+  <section id="logged-out" hidden>
+    <form id="login-form">
+      <h2>Log in</h2>
+      <label>Username <input name="username" autocomplete="username" required></label>
+      <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+      <button>Log in</button>
+    </form>
+
+    <form id="signup-form">
+      <h2>Create an account</h2>
+      <label>Your name <input name="name" autocomplete="name" required maxlength="40"></label>
+      <label>Username <input name="username" autocomplete="username" required maxlength="20"></label>
+      <label>Password (8 or more) <input name="password" type="password" autocomplete="new-password" required minlength="8"></label>
+      <button>Sign up</button>
+    </form>
+  </section>
+
+  <section id="logged-in" hidden>
+    <p>Hello, <strong id="user-name"></strong></p>
+    <button id="logout">Log out</button>
+  </section>
+
+  <script src="/static/app.js"></script>
 </body>
 </html>
