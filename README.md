@@ -217,8 +217,9 @@ frontend/
     test/        # fake backend and render helpers for the tests
 docs/
   ROADMAP.md     # day-by-day build plan
-  WALKTHROUGH.md # design notes and code walkthrough
-  images/        # the screenshots above
+  WALKTHROUGH.md # design notes and code walkthrough, with a study guide at the top
+  DEMO_SCRIPT.md # a two-minute demo: what to click and what to say
+  images/        # the screenshots above, and a sample bill for the demo
 ```
 
 ## AI use

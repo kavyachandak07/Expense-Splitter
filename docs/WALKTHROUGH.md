@@ -4,6 +4,39 @@ These notes explain *what* each part does and *why* it was designed that way.
 Each day's work adds a section. The "Interview questions" at the end of each section
 are the questions you should be able to answer from memory.
 
+Each section describes the app as it was on that day. Where a later day changed something important, the section
+says so. Test counts are those of the day too.
+
+## How to study this
+
+Don't read from top to bottom. Start with one request through the whole app, then learn the parts that a mentor asks about.
+
+| Step | Read | You are done when you can |
+|---|---|---|
+| 1 | Day 24, "One request through the whole diagram" | tell that story without looking |
+| 2 | Day 1 (paise, tables) and Day 4 (splits) | split ₹100 between three people on paper, and say who pays the extra paisa |
+| 3 | Day 6 (balances) and Day 8 (Settle-Up plan) | work out the plan for four people by hand |
+| 4 | Day 2 (login) and Day 3 (who may see a group) | explain 401, 403, 404, 409 and 422 with an example of each |
+| 5 | Day 16 (bill scan) and Day 15 (UPI) | say what Gemini does, what our code does, and what the person checks |
+| 6 | Day 14 (Redis) and "Leaving and deleting a group" | explain both races: the cache and the lock |
+| 7 | Day 12 (the form) and Day 13 (where state lives) | say what happens in the browser after you press Save |
+
+Then rehearse with [DEMO_SCRIPT.md](DEMO_SCRIPT.md). For each step, open the file next to the text, and change one line to see
+which test fails. That teaches more than reading twice.
+
+**Where is...?**
+
+| Topic | Section |
+|---|---|
+| Money and rounding | Days 1, 4, 12, 16 |
+| Tables, indexes, migrations | Days 1, 3, 7 |
+| Passwords, tokens, permissions, rate limits | Days 2, 3, 19 |
+| Two things at the same moment | Days 2, 5, 14, "Leaving and deleting a group" |
+| Algorithms: greedy with heaps, finding circles | Days 8, 9 |
+| React: loading, forms, state | Days 10 to 13, "A test on the live site" |
+| Hosting, and what broke there | Days 20 and 21, and the sections dated 25 to 27 December |
+| Speed | Days 14, 23 |
+
 ---
 
 ## Day 1 — Skeleton and data model
@@ -13,7 +46,7 @@ are the questions you should be able to answer from memory.
 ```
 React app (browser)  ──HTTP/JSON──▶  FastAPI backend  ──SQL──▶  PostgreSQL
                                           │
-                                          └──▶ Redis (cache, added later)
+                                          └──▶ Redis (cache, since Day 14)
 ```
 
 The backend is a **REST API**. The frontend never talks to the database directly; it calls
@@ -69,13 +102,21 @@ second service later, can't then write invalid data. The tests in `tests/test_mo
 each constraint actually fires.
 
 ### Interview questions for Day 1
-1. Why integer paise instead of floats or `Decimal`?
-2. Why is `group_members` a separate table? What is its primary key, and why?
-3. What does `get_db()` with `yield` do, and why is the `finally` important?
-4. What is CORS and why does the backend need it?
-5. Why do the tests use in-memory SQLite while production uses PostgreSQL? What is a risk of that?
-   *(Answer: small dialect differences. That's why constraints are tested, and why CI on Postgres
-   comes later.)*
+1. **Why integer paise instead of floats or `Decimal`?**
+   Floats can't store most decimals exactly, so sums drift. `Decimal` is exact, but JSON and JavaScript have no such type, and
+   it can still hold a third of a paisa. A whole number of paise can't.
+2. **Why is `group_members` a separate table? What is its primary key, and why?**
+   A person is in many groups and a group has many people, which one column can't hold. The key is the pair
+   `(group_id, user_id)`, so the same person can't be in a group twice.
+3. **What does `get_db()` with `yield` do, and why is the `finally` important?**
+   It opens a session, lends it to the endpoint, and continues after the endpoint has finished. `finally` runs after an error
+   too. Without it, failed requests would keep their connections until none are left.
+4. **What is CORS and why does the backend need it?**
+   A browser doesn't let a page read replies from another address unless that address allows it. The web app and the API have
+   different addresses, so the API names the web app in `CORS_ORIGINS`.
+5. **Why do the tests use in-memory SQLite while production uses PostgreSQL? What is a risk of that?**
+   It is fast and needs no setup. The risk is that the two differ, for example in number sizes and locks. That is why GitHub
+   Actions runs the same tests on PostgreSQL too (since Day 7).
 
 ---
 
@@ -158,7 +199,7 @@ endpoints in a thread pool.
   need more use short-lived tokens plus refresh tokens.
 - Login gives the same message for a wrong password and an unknown email, but signup's `409` still
   reveals that an email is registered. Hiding that needs email verification.
-- Nothing limits repeated login attempts yet. Rate limiting is planned for Day 19.
+- Nothing limited repeated login attempts on this day. Day 19 added that.
 
 ### Try it
 
@@ -273,10 +314,9 @@ character `\x00`. SQLite is happy with both. They are now refused with `422`.
 - Any member can add anyone who has an account, and that person isn't asked first. An
   invite-and-accept step would fix it.
 - The "no account with this email" message reveals who is registered, as signup's `409` already does.
-- You can't leave a group or remove someone yet. That has to wait for balances: a person who still
-  owes money shouldn't be able to vanish.
-- A `\x00` in the *login* email still gives a `500` on PostgreSQL. It is harmless (nothing is leaked
-  or saved) and is on the list for Day 19.
+- You can't remove somebody else from a group. Leaving it yourself is possible since 27 December, but only with a
+  balance of ₹0: a person who still owes money shouldn't be able to vanish.
+- A `\x00` in the *login* email still gave a `500` on PostgreSQL. Day 19 fixed it.
 
 ### Try it
 
@@ -391,8 +431,8 @@ to 100.
 
 - The person with the lowest id pays the extra paisa in every equal split that has one. Over 1000
   expenses that is at most ₹10.
-- 33.33% three times is 99.99%, so it is refused. One person has to take 33.34%. The form on Day 12
-  should show how much is left to assign.
+- 33.33% three times is 99.99%, so it is refused. One person has to take 33.34%. The form (Day 12)
+  shows how much is left to assign.
 - The engine trusts its caller to send whole numbers and people who are really in the group. Checking
   those, and the largest amount the database can hold, is the expenses API's job on Day 5.
 
@@ -515,6 +555,9 @@ Tested on a real PostgreSQL with six edits at once, 40 times over:
 | Without the lock | 37 of 40 expenses | 123 of 240 |
 | With the lock | 0 of 40 | 0 of 240 |
 
+Since 27 December the lock is on the group and not on the single expense (`MemberGroupToChange` in `app/deps.py`), because
+leaving a group has to wait for expenses too. The idea and the result are the same.
+
 **Why store the percentage too?** ₹10 split 33.33% / 66.67% is saved as 333 and 667 paise. Working
 backwards from those gives 33.3% and 66.7%, not what was typed, and the edit form would show the wrong
 numbers. Balances never read this column; `share_paise` alone decides who owes what.
@@ -545,8 +588,8 @@ passed without that check. The test was fixed. Finding tests like that is what t
   Actions does that on every push.
 - When two people edit at once, the last one to save wins, and the first isn't told. Sending
   `updated_at` back with the form and refusing an old one would fix it.
-- There is no history: a deleted expense is gone. The activity feed is planned for Day 17.
-- The list sends every expense at once. That is fine for hundreds; thousands would need pages.
+- A deleted expense is gone. Since Day 17 the activity feed at least says who deleted it, and when.
+- The list sends every expense at once. Day 23 measured it: fine for 1000, but many thousands would need pages.
 
 ### Try it
 
@@ -554,7 +597,7 @@ On `/docs`: sign up, **Authorize**, create a group, and `POST` the form above wi
 your own user id. Change one share of an exact split so that the total is wrong, and read the error.
 
 ### Interview questions for Day 5
-1. **Why does editing lock the row, and what could go wrong without it?**
+1. **Why does editing take a lock, and what could go wrong without it?**
    Two simultaneous edits could each delete the old splits and add their own, leaving shares that
    don't add up to the amount. `SELECT ... FOR UPDATE` makes the second wait for the first.
 2. **What is the difference between `flush()` and `commit()`?**
@@ -671,9 +714,8 @@ so a mistake in either shows up.
 
 ### Known limits (be honest about these if asked)
 
-- Recording a real payment isn't possible yet, so a debt only disappears if the expense is changed.
-  That is Day 9.
-- Every request calculates again. For a hostel group this takes milliseconds; Day 14 adds the cache.
+- On this day a debt only disappeared if the expense was changed. Recording payments came on Day 9.
+- Every request calculated again, which takes milliseconds for a hostel group. Day 14 added the cache.
 
 ### Interview questions for Day 6
 1. **Why do the balances always add up to exactly zero?**
@@ -796,8 +838,8 @@ uncommitted work. The new test opens a second connection, as a second command wo
 
 ### Known limits (be honest about these if asked)
 
-- If you forget `alembic upgrade head`, requests fail with "no such table". On Render it will be part
-  of the start command (Day 20).
+- If you forget `alembic upgrade head`, requests fail with "no such table". On Render it is part
+  of the start command, so it can't be forgotten there.
 - `downgrade()` on the first migration deletes everything. It exists for development; in production the
   way to undo a mistake is usually a new migration that goes forward.
 
@@ -1044,7 +1086,7 @@ The new migration was also tried on a database that already had demo data in it,
 
 - If Riya and Aman both record the same payment, it counts twice. Either can delete one. The app can't
   tell it apart from two real payments of the same amount, but the page could warn about it.
-- A deleted payment leaves no trace. The activity feed is planned for Day 17.
+- A deleted payment left no trace on this day. Since Day 17 the activity feed shows it.
 
 ### Try it
 
@@ -1328,8 +1370,7 @@ open a group id that doesn't exist.
 
 ### Known limits
 
-- No removing members or renaming a group yet. The backend has no endpoint for either; removing someone
-  who still owes money needs a rule first.
+- A group can't be renamed, and nobody can remove somebody else. Leaving and deleting were added on 27 December.
 - You can only add people who already signed up. An invite link would fix this, later.
 
 ### Interview questions for Day 11
@@ -1454,7 +1495,7 @@ expense split 33.33 / 33.33 / 33.34, edit it to an equal split, delete it.
 ### Known limits
 
 - If a friend adds an expense while your page is open, you see it after reloading the page.
-- The list loads every expense at once. Fine for a hostel room; a group with thousands would need pages.
+- The browser loads every expense at once. Since 27 December it shows the newest 10 and a **Show older** button.
 
 ### Interview questions for Day 12
 1. **How do you turn "1.15" into paise, and why not multiply by 100?**
@@ -1899,7 +1940,7 @@ items, two taxes and the total. How well it reads crumpled, faded or handwritten
 - The items aren't stored, only each person's share. Editing the expense later shows the exact amounts.
 - An item is shared equally by the people ticked. For "two of the three dosas were mine", make two lines of it.
 - Handwritten and faded bills will be read worse. Always compare.
-- One member could use up the free quota for everyone. Limits per person belong to the security day (Day 19).
+- One member could use up the free quota for everyone. Since Day 19 the limit is 20 scans per person in an hour.
 
 ### Interview questions for Day 16
 1. **Why does the photo go through your server and not from the browser to Gemini?**
@@ -2156,7 +2197,8 @@ other sites from showing ours inside theirs and tricking people into clicking.
 - In a real browser, with the security headers switched on: 11 wrong logins, then login as someone else, the UPI code and the
   CSV download. The headers blocked nothing that the app needs.
 
-**Not checked yet:** the live server. There, the address header and the counters in Redis have not been seen working.
+**On the live server:** Redis has been connected since 25 December (see "Redis was never connected"). That the address header
+holds the visitor's real address there has not been checked.
 
 ### Known limits
 
@@ -2180,6 +2222,53 @@ other sites from showing ours inside theirs and tricking people into clicking.
 5. **What is a timing attack?**
    Learning a secret from how long an answer takes. Here: whether an account exists. The cure is to do the same work in
    both cases.
+
+## Days 20 and 21 — Putting it online
+
+### What runs where
+
+| Part | Service | Why this one |
+|---|---|---|
+| Web app | Vercel | It is only files, and Vercel sends them from a server near the visitor |
+| API | Render | Runs a Python program for free, but puts it to sleep after 15 quiet minutes |
+| Database | Supabase | Free PostgreSQL |
+| Cache | Upstash | Free Redis |
+
+API, database and cache are all in Singapore. One request can need five queries, so the distance between the API and the
+database counts five times, and the distance to the visitor only once.
+
+### Files
+
+- **`render.yaml`** describes the API: what to install, how to start, which settings it needs. This is called infrastructure
+  as code: the setup is in Git, not only in somebody's memory of which buttons were clicked.
+- **`frontend/vercel.json`** has the security headers from Day 19 and one rule: every address gets `index.html`. Without it,
+  reloading `/groups/5` would be a 404, because no such file exists. React Router reads the address afterwards.
+
+### What happens after a push to `main`
+
+1. Render installs `requirements.txt` and runs `alembic upgrade head`, then `uvicorn`. If a migration fails, the server doesn't
+   start, and the new version never meets tables that don't fit.
+2. Render asks `/health`. Only when that answers does it send visitors to the new version.
+3. Vercel runs `npm run build` and puts the files online. `VITE_API_URL` is written into the files at that moment, so
+   changing it needs a new build.
+
+**The secrets are not in Git.** `sync: false` in `render.yaml` means that Render asks for the value. `JWT_SECRET` is made up by
+Render itself (`generateValue`), so no person has ever seen it.
+
+### Interview questions for Days 20 and 21
+1. **Where are the database password and the Gemini key?**
+   In the settings of Render, which gives them to the program as environment variables. The repository only has their names.
+2. **Why does the server need `CORS_ORIGINS` online, although everything worked on your laptop?**
+   The default allows `http://localhost:5173`. Online, the page has another address, and the browser blocks replies that don't
+   allow it.
+3. **What does the rewrite in `vercel.json` do?**
+   It answers every address with `index.html`. The app is one page, and React Router decides what to show.
+4. **Why does the old version keep working while a migration runs?**
+   The migrations so far only add tables and columns. Old code ignores what it doesn't know. Removing a column would need two
+   steps: first code that doesn't use it, then the migration.
+5. **What is the weakest point of this setup?**
+   The free API server: it sleeps, and it is only one. The web app waits for it (section of 26 December), and a paid plan would
+   solve both.
 
 ## 25 December — Redis was never connected
 
@@ -2414,3 +2503,52 @@ If you can tell this story without looking, you can explain the project.
 5. **Does a failing test stop a bad version from going online?**
    No. Render and Vercel start at the push and don't wait for GitHub Actions. That is why all tests are run before pushing. A
    bigger team would let the deployment wait for the tests.
+
+## Day 25 — The demo script, and reading everything again
+
+### What was built
+
+- **`docs/DEMO_SCRIPT.md`**: a two-minute demo with what to click and what to say, how to prepare the group, what to do if
+  something fails, and likely questions.
+- **`docs/images/sample-bill.png`**: a bill for the scan, drawn for this demo. The place and the prices are made up.
+- **`backend/tests/test_demo_script.py`** goes through the demo with the data from `app/seed.py` and looks for each amount in the
+  text of the script. If a change to the code or to the demo data changes an amount, the test fails before you say a wrong
+  number in front of people. GitHub Actions now also runs it when only `docs/` changes.
+- **This document** got the study guide at the top, answers for Day 1, and the section about Days 20 and 21. "Known limits" that a
+  later day solved now say so.
+
+### The numbers of the demo, worked out by hand
+
+Try this on paper, because it uses Days 6, 8 and 16 together. Karan's balance at the start:
+
+| | Karan paid | Karan's share |
+|---|---|---|
+| Bus tickets ₹1,240, four equal parts | | 310.00 |
+| Rafting ₹4,000, four equal parts | | 1,000.00 |
+| Cafe lunch ₹1,330, his part is 25% | | 332.50 |
+| Payment to Aman | 500.00 | |
+| **Total** | **500.00** | **1,642.50** |
+
+500 − 1,642.50 = **−1,142.50**: he owes ₹1,142.50.
+
+Then he pays the dinner of ₹1,008. The food costs ₹960 and the tax is 5%, so everything is multiplied by 1.05. Neha shares
+₹680 of food with three others: 170 × 1.05 = **178.50**. The other three also share the chicken for ₹280:
+(170 + 93.33…) × 1.05 = **276.50**. Karan is up by 1,008 − 276.50 = 731.50, and −1,142.50 + 731.50 = **−411.00**.
+
+### What was checked, and what wasn't
+
+Claude followed the script in a real browser on a computer, with the real web app and API, starting from an empty database.
+Every step and amount was right. Only Gemini was replaced by a stand-in that returned the contents of the sample bill. So **the
+real Gemini has not read this sample yet**, and the script asks you to try it once before the demo.
+
+### Interview questions
+1. **Why test a document?**
+   Numbers in a text get out of date without anybody noticing. The test connects them to the program that produces them.
+2. **Why does the test go through the API and not call `net_balances` directly?**
+   It should do what the person in the demo does: log in, add an expense, record a payment. So it also covers the parts between.
+3. **Karan pays ₹1,008 for dinner. Why does his debt fall by only ₹731.50?**
+   ₹276.50 of the dinner was his own. He only lent the others the rest.
+4. **Why is a stand-in for Gemini good enough here, and what does it not show?**
+   It shows that our code does the right thing with a correct answer. It doesn't show how well Gemini reads this picture.
+5. **Why does the demo use made-up people on the live app?**
+   The page shows names and email addresses. A video is public, and friends haven't agreed to be in it.
