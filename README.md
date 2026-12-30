@@ -1,27 +1,78 @@
-# Expense Splitter 
+# Expense Splitter — IITR Hostel Edition
 
-A full-stack web app for splitting shared expenses in IIT-R hostel life—a clean, practical Splitwise made for your room, mess table, trip, or club event. Users can create groups, log expenses with equal, exact amount, or percentage splits, track live balances of who owes whom, and get a Settle-Up plan that minimizes the total number of payments needed.
+## Project Overview
 
+A full-stack expense-sharing application designed around everyday IIT Roorkee hostel life. The goal is to build a simple, reliable alternative to Splitwise for managing shared expenses within rooms, mess tables, trips, and club events.
 
-## Tech Stack
+Users will be able to create groups, record expenses, choose how expenses are divided, track individual balances, and generate simplified settlement plans to minimize the number of transactions required.
+
+## Proposed Tech Stack
+
 - **Frontend:** React (JavaScript)
-- **Backend:** Node.js, Express
-- **Database:** MySQL
-- Or any other techstack that you may be comfortable with
+- **Backend:** Python, Django REST Framework
+- **Database:** PostgreSQL
+- **Authentication:** Django authentication with API-based authentication
+- **Version Control:** Git and GitHub
 
-## 4-Week Roadmap (Learn + Build)
-- **Week 1 — Web & Database Basics:** Learn the stack, design the 4 core tables (`users`, `groups`, `expenses`, `splits`), and build basic login/signup + creating a group saved to the database.
-- **Week 2 — Expense Tracking (Core MVP):** Build the "Add Expense" form supporting Equal, Exact, and Percentage splits (storing amounts in integer paise to avoid rounding errors), plus group expense history and edit/delete.
-- **Week 3 — Settle-Up Plan & UI:** Implement the Settle-Up logic that reduces group debts into the fewest possible transfers, add a "Record Settlement" button, and build a clean, mobile-friendly UI.
-- **Week 4 — Testing, Stretch & Demo:** Test with 3–4 friends on real hostel/trip bills, fix edge cases, deploy live, and record a 2-minute demo video. *(Optional stretch: UPI payment links or CSV export.)*
+## Proposed Implementation Approach
 
-## How to Get Started & Contribute
-1. **Fork** this repository to your own GitHub account.
-2. Open an **initial Pull Request (PR) against `main`** containing just a `README.md` (with your brief plan/proposed approach—it doesn't need to be final yet).
-3. Once your initial PR is submitted, a separate branch named after your **GitHub username** will be created in this repository, and your PR will be redirected to that branch.
-4. For all subsequent work, submit PRs targeting **your own branch** (not `main`) with small, clear commits.
+### 1. User Authentication and Group Management
+- Implement user registration, login, and logout.
+- Allow users to create and manage expense groups.
+- Support adding existing users to groups.
+- Restrict access to group information to its members.
+
+### 2. Expense Management
+- Allow group members to add, edit, and delete expenses.
+- Maintain an expense history for each group.
+- Support three types of expense splitting:
+  - **Equal Split:** Divide an expense equally among selected members.
+  - **Exact Split:** Assign specific amounts to individual members.
+  - **Percentage Split:** Divide an expense according to specified percentages.
+- Store monetary values as integer paise to avoid floating-point precision errors.
+
+### 3. Balance Calculation and Settlement
+- Calculate individual balances based on expenses and their corresponding splits.
+- Display who owes whom and how much.
+- Implement a greedy debt-simplification algorithm to consolidate outstanding balances into fewer transactions.
+- Allow users to record settlements and update group balances accordingly.
+
+### 4. User Interface
+- Build a clean, intuitive, and responsive interface.
+- Provide dedicated views for groups, expense history, individual balances, and settlement suggestions.
+- Ensure the application works comfortably on both desktop and mobile devices.
+
+## Database Design
+
+The initial database structure will include:
+
+- **Users:** User accounts and authentication details.
+- **Groups:** Expense-sharing groups.
+- **Group Members:** Relationships between users and groups.
+- **Expenses:** Expense details, payer, amount, and group.
+- **Splits:** Individual shares of each expense.
+- **Settlements:** Recorded payments between group members.
+
+The schema will be refined as implementation progresses.
+
+## Testing and Validation
+
+- Verify that expense splits always sum to the original expense amount.
+- Test equal, exact, and percentage-based splitting, including rounding edge cases.
+- Validate balance calculations across multiple expenses and settlements.
+- Test settlement suggestions with groups of different sizes.
+- Verify authentication and group-level access restrictions.
+- Test the application with real-world hostel expense scenarios.
+
+## Optional Enhancements
+
+- Generate UPI payment links for suggested settlements.
+- Export group expense history as CSV.
+- Improve expense filtering and reporting.
 
 ## Deliverables
-- Deployed web app with user accounts, groups, and equal/exact/percentage splits
-- Working Settle-Up flow that minimizes payments and records settlements
-- Clean GitHub repository with `README.md`, short project notes (tools used, what broke, what you learned), and a 2-minute demo video
+
+- A deployed application with user authentication and group management.
+- Expense tracking with equal, exact, and percentage-based splits.
+- Accurate group balances and a working settlement-simplification feature.
+- A GitHub repository with documentation and a short demonstration video.
