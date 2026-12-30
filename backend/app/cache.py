@@ -63,17 +63,34 @@ class BalanceCache:
 
 
 @lru_cache
-def get_balance_cache() -> BalanceCache:
-    """FastAPI dependency. One cache, and so one pool of connections, for the whole app."""
-    settings = get_settings()
-    if settings.redis_url is None:
-        return BalanceCache(None, settings.environment)
-    redis = Redis.from_url(
-        settings.redis_url,
+def get_redis() -> Redis | None:
+    """One pool of connections for the whole app, or None without REDIS_URL."""
+    redis_url = get_settings().redis_url
+    if redis_url is None:
+        return None
+    return Redis.from_url(
+        redis_url,
         # A cache that makes people wait is worse than none, so give up quickly. One retry, because
         # hosted Redis closes idle connections and the first command after a break then fails.
         socket_connect_timeout=1,
         socket_timeout=1,
         retry=Retry(NoBackoff(), 1),
     )
-    return BalanceCache(redis, settings.environment)
+
+
+def describe_redis(redis: Redis | None) -> str:
+    """One line for the log at startup. Without Redis everything still works, only slower, so
+    nobody would notice from the outside that it is missing."""
+    if redis is None:
+        return "Redis: not set up"
+    try:
+        redis.ping()
+    except RedisError as error:
+        return f"Redis: NOT WORKING, using the database instead: {error}"
+    return "Redis: connected"
+
+
+@lru_cache
+def get_balance_cache() -> BalanceCache:
+    """FastAPI dependency."""
+    return BalanceCache(get_redis(), get_settings().environment)

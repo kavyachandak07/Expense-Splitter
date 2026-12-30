@@ -10,6 +10,7 @@ from app import bill_scan
 from app.bill_scan import BillReader, get_bill_reader, image_type, to_paise
 from app.config import Settings
 from app.main import app
+from app.rate_limit import SCAN_PER_USER
 from app.routers.bill_scan import MAX_PHOTO_BYTES
 
 JPEG = b"\xff\xd8\xff" + b"pretend photo"
@@ -37,7 +38,7 @@ def gemini(monkeypatch):
 
     gemini.first holds replies that come before it, one for each try.
     """
-    monkeypatch.setattr(bill_scan, "PAUSES", (0, 0))  # no waiting in tests
+    monkeypatch.setattr(bill_scan, "PAUSE", 0)  # no waiting in tests
 
     class PretendGemini:
         reply = gemini_says(CANTEEN_BILL)
@@ -56,7 +57,7 @@ def gemini(monkeypatch):
     pretend.first = []
     http = httpx.Client(transport=httpx.MockTransport(pretend.handle))
     app.dependency_overrides[get_bill_reader] = lambda: BillReader(
-        "secret-key", "some-model", "backup-model", http
+        "secret-key", ["some-model", "second-model", "third-model"], http
     )
     yield pretend
     app.dependency_overrides.pop(get_bill_reader, None)
@@ -178,6 +179,14 @@ def test_a_huge_photo_is_not_sent_on(client, people, gemini):
     assert gemini.requests == []
 
 
+def test_one_person_cannot_use_up_the_quota_for_everybody(client, people, gemini):
+    for _ in range(SCAN_PER_USER.tries):
+        assert scan(client, people["Riya"]).status_code == 200
+    assert scan(client, people["Riya"]).status_code == 429
+    assert len(gemini.requests) == SCAN_PER_USER.tries
+    assert scan(client, people["Aman"]).status_code == 200
+
+
 def test_image_types():
     assert image_type(b"\x89PNG\r\n\x1a\n....") == "image/png"
     assert image_type(b"RIFF\x00\x00\x00\x00WEBPVP8 ") == "image/webp"
@@ -213,30 +222,37 @@ def models_asked(gemini):
     return [request.url.path.split("/")[-1].split(":")[0] for request in gemini.requests]
 
 
-@pytest.mark.parametrize("trouble", [httpx.Response(503), httpx.ReadTimeout("silence")])
-def test_the_backup_model_is_asked_when_the_first_one_is_busy(client, people, gemini, trouble):
+@pytest.mark.parametrize(
+    "trouble",
+    [
+        httpx.Response(503),  # busy
+        httpx.ReadTimeout("silence"),
+        httpx.Response(429),  # out of quota. Each model has its own
+        httpx.Response(404),  # retired by Google
+    ],
+)
+def test_the_next_model_is_asked_when_one_has_trouble(client, people, gemini, trouble):
     gemini.first = [trouble]
     assert scan(client, people["Riya"]).status_code == 200
-    assert models_asked(gemini) == ["some-model", "backup-model"]
+    assert models_asked(gemini) == ["some-model", "second-model"]
 
 
-def test_the_first_model_gets_a_second_chance(client, people, gemini):
-    gemini.first = [httpx.Response(503), httpx.ReadTimeout("silence")]
+def test_every_model_is_asked_and_the_first_one_twice(client, people, gemini):
+    gemini.first = [httpx.Response(503), httpx.ReadTimeout("silence"), httpx.Response(503)]
     assert scan(client, people["Riya"]).status_code == 200
-    assert models_asked(gemini) == ["some-model", "backup-model", "some-model"]
+    assert models_asked(gemini) == ["some-model", "second-model", "third-model", "some-model"]
 
 
-def test_it_gives_up_after_three_busy_answers(client, people, gemini):
+def test_it_gives_up_after_four_tries(client, people, gemini):
     gemini.reply = httpx.Response(503)
     assert scan(client, people["Riya"]).status_code == 502
-    assert len(gemini.requests) == 3
+    assert len(gemini.requests) == 4
 
 
-@pytest.mark.parametrize("reply", [httpx.Response(400), httpx.Response(429)])
-def test_a_wrong_key_or_a_used_up_quota_is_not_asked_again(client, people, gemini, reply):
-    gemini.reply = reply
-    scan(client, people["Riya"])
-    assert len(gemini.requests) == 1
+def test_a_reply_says_more_than_silence(client, people, gemini):
+    gemini.first = [httpx.Response(503)]
+    gemini.reply = httpx.ReadTimeout("silence")
+    assert "busy" in scan(client, people["Riya"]).json()["detail"]
 
 
 # --- With and without a key ----------------------------------------------------------------------

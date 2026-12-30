@@ -24,7 +24,7 @@ export function TextField({ label, className = "", ...inputProps }: TextFieldPro
       </label>
       <input
         id={id}
-        className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base shadow-sm focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/30"
+        className="block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base shadow-sm focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/30"
         {...inputProps}
       />
     </div>
@@ -45,7 +45,7 @@ export function SelectField({ label, className = "", ...selectProps }: SelectFie
       </label>
       <select
         id={id}
-        className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base shadow-sm focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/30"
+        className="block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base shadow-sm focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/30"
         {...selectProps}
       />
     </div>
@@ -56,6 +56,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: "primary" | "secondary";
 }
 
+/** At least 44 pixels high (min-h-11), the size that a thumb hits without aiming. */
 export function Button({ variant = "primary", className = "", ...buttonProps }: ButtonProps) {
   const look =
     variant === "primary"
@@ -63,7 +64,7 @@ export function Button({ variant = "primary", className = "", ...buttonProps }: 
       : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100";
   return (
     <button
-      className={`rounded-lg px-4 py-2 font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${look} ${className}`}
+      className={`min-h-11 rounded-lg px-4 py-2 font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${look} ${className}`}
       {...buttonProps}
     />
   );
@@ -74,7 +75,7 @@ export function RowButton({ className = "", ...buttonProps }: ButtonHTMLAttribut
   return (
     <button
       type="button"
-      className={`rounded px-2 py-1 text-sm font-medium text-teal-700 hover:bg-teal-50 disabled:opacity-60 ${className}`}
+      className={`min-h-11 rounded px-2 py-1 text-sm font-medium text-teal-700 hover:bg-teal-50 disabled:opacity-60 ${className}`}
       {...buttonProps}
     />
   );
@@ -89,8 +90,31 @@ export function ErrorMessage({ children }: { children: ReactNode }) {
   );
 }
 
-export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <div className={`rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200 ${className}`}>{children}</div>;
+/** For data that could not be loaded: what went wrong, and a button that asks again. */
+export function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-3 rounded-lg bg-red-50 px-3 py-1 text-sm">
+      <p role="alert" className="py-1 text-red-800">
+        {message}
+      </p>
+      <RowButton onClick={onRetry}>Try again</RowButton>
+    </div>
+  );
+}
+
+interface CardProps {
+  children: ReactNode;
+  className?: string;
+  /** The name that a link like href="#add-member" jumps to. */
+  id?: string;
+}
+
+export function Card({ children, className = "", id }: CardProps) {
+  return (
+    <div id={id} className={`rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200 ${className}`}>
+      {children}
+    </div>
+  );
 }
 
 /** role="status" is announced politely, without interrupting what a screen reader is saying. */
@@ -99,5 +123,20 @@ export function LoadingMessage({ children = "Loading…" }: { children?: ReactNo
     <p role="status" className="py-8 text-center text-slate-500">
       {children}
     </p>
+  );
+}
+
+interface ChoiceProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "type"> {
+  type: "checkbox" | "radio";
+  label: string;
+}
+
+/** A tick box or a round button. The text belongs to it, so tapping the text works too. */
+export function Choice({ label, ...inputProps }: ChoiceProps) {
+  return (
+    <label className="flex min-h-11 items-center gap-2">
+      <input className="h-5 w-5 shrink-0 accent-teal-700" {...inputProps} />
+      <span className="min-w-0 break-words">{label}</span>
+    </label>
   );
 }

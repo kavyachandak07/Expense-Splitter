@@ -55,6 +55,18 @@ describe("shareBill", () => {
     ]);
   });
 
+  it("gives the shares that docs/DEMO_SCRIPT.md promises for its sample bill", () => {
+    const [aman, riya, karan, neha] = [1, 2, 3, 4];
+    const everyone = [aman, riya, karan, neha];
+    const lines = [
+      { price: 36000, sharedBy: everyone }, // paneer
+      { price: 24000, sharedBy: everyone }, // naan
+      { price: 28000, sharedBy: [aman, riya, karan] }, // chicken, which Neha didn't have
+      { price: 8000, sharedBy: everyone }, // chai
+    ];
+    expect([...shareBill(lines, 100800).values()]).toEqual([27650, 27650, 27650, 17850]);
+  });
+
   it("takes a discount off in proportion too", () => {
     const lines = [
       { price: 20000, sharedBy: [aman.id] },

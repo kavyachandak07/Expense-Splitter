@@ -29,6 +29,7 @@ def test_creator_becomes_the_first_member(client, sign_up):
         "name": "Room 214",
         "created_by_id": 1,
         "members": [{"id": 1, "name": "Aman", "email": "aman@iitr.ac.in", "upi_id": None}],
+        "former_members": [],
     }
 
 

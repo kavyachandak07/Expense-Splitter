@@ -25,5 +25,7 @@ services:
         sync: false
       - key: GEMINI_API_KEY
         sync: false
+      - key: CLIENT_ADDRESS_HEADER # Cloudflare, in front of Render, writes the visitor's address here
+        value: CF-Connecting-IP
       - key: CORS_ORIGINS # the address of the web app, without a slash at the end
         value: https://hostel-split-one.vercel.app

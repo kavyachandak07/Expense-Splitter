@@ -27,8 +27,8 @@ MAX_ITEMS = 100
 
 # Google's own trouble, mostly "this model is experiencing high demand". It often passes in seconds.
 BUSY_STATUSES = {500, 502, 503, 504}
-PAUSES = (1, 2)  # seconds to wait before the second and the third try
-SECONDS_PER_TRY = 20  # an overloaded model may also just stay silent
+PAUSE = 1  # seconds between two tries
+SECONDS_PER_TRY = 10  # a bill takes about 2, but an overloaded model may just stay silent
 
 PROMPT = """\
 This is a photo of a bill from a canteen, restaurant or shop in India. Copy what is printed on it.
@@ -129,9 +129,9 @@ def to_paise(text: str) -> int | None:
 
 
 class BillReader:
-    def __init__(self, api_key: str, model: str, backup_model: str, http: httpx.Client) -> None:
-        # When one model is overloaded, a different one often isn't. So take turns.
-        self._models = (model, backup_model, model)
+    def __init__(self, api_key: str, models: list[str], http: httpx.Client) -> None:
+        # When one model is overloaded, another one often isn't. The first gets a second chance.
+        self._models = [*models, models[0]]
         self._api_key = api_key
         self._http = http
 
@@ -153,7 +153,7 @@ class BillReader:
                 "thinkingConfig": {"thinkingLevel": "low"},
             },
         }
-        reply = self._post_until_not_busy(body)
+        reply = self._ask_one_after_the_other(body)
         if reply is None:
             raise BillScanError("The bill reader did not answer. Please try again")
         if reply.status_code in BUSY_STATUSES:
@@ -175,17 +175,21 @@ class BillReader:
             logger.warning("Gemini sent no answer: %s", reply.text[:500])
             raise BillScanError("This photo could not be read. Please try another one") from None
 
-    def _post_until_not_busy(self, body: dict) -> httpx.Response | None:
-        """The first reply that isn't "busy". If all fail: the last one, or None for silence."""
-        for model, pause in zip(self._models, (*PAUSES, None), strict=True):
+    def _ask_one_after_the_other(self, body: dict) -> httpx.Response | None:
+        """The first good reply. If there is none: the last reply, or None for only silence."""
+        last_reply = None
+        for number, model in enumerate(self._models):
+            if number > 0:
+                time.sleep(PAUSE)
             reply = self._post(model, body)
-            if reply is not None:
-                if reply.status_code not in BUSY_STATUSES:
-                    break
-                logger.warning("%s is busy (%s): %s", model, reply.status_code, reply.text[:200])
-            if pause is not None:
-                time.sleep(pause)
-        return reply
+            if reply is None:
+                continue
+            if reply.is_success:
+                return reply
+            # Busy, out of quota (each model has its own), or retired by Google: try the next one.
+            logger.warning("%s answered %s: %s", model, reply.status_code, reply.text[:200])
+            last_reply = reply
+        return last_reply
 
     def _post(self, model: str, body: dict) -> httpx.Response | None:
         """One try. None if there was no answer in time."""
@@ -237,11 +241,9 @@ def get_bill_reader() -> BillReader | None:
     settings = get_settings()
     if settings.gemini_api_key is None:
         return None
-    # Reading a long bill takes several seconds, so wait longer than httpx's usual 5.
     http = httpx.Client(timeout=httpx.Timeout(SECONDS_PER_TRY, connect=5))
     return BillReader(
         settings.gemini_api_key.get_secret_value(),
-        settings.gemini_model,
-        settings.gemini_backup_model,
+        [name.strip() for name in settings.gemini_models.split(",")],
         http,
     )

@@ -4,6 +4,7 @@ import { Link, Navigate, useLocation } from "react-router";
 import { errorText } from "../api/client";
 import { useAuth } from "../auth/authContext";
 import { AuthCard } from "../components/AuthCard";
+import { SlowServerHint } from "../components/SlowServerHint";
 import { Button, ErrorMessage, TextField } from "../components/ui";
 
 /** Where to go after logging in: the page RequireAuth sent us away from, or the home page. */
@@ -61,6 +62,7 @@ export function LoginPage() {
         <Button type="submit" disabled={submitting} className="w-full">
           {submitting ? "Logging in…" : "Log in"}
         </Button>
+        {submitting && <SlowServerHint />}
       </form>
       <p className="mt-4 text-center text-sm text-slate-600">
         New here?{" "}

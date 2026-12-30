@@ -2,7 +2,7 @@
 
 import type { Balances, User } from "../api/types";
 import { useCurrentUser } from "../auth/authContext";
-import { Card, ErrorMessage, LoadingMessage } from "../components/ui";
+import { Card, LoadError, LoadingMessage } from "../components/ui";
 import type { LoadState } from "../hooks/useApiData";
 import { formatRupees } from "../money";
 import { capitalised, makeNameOf } from "./names";
@@ -10,14 +10,15 @@ import { capitalised, makeNameOf } from "./names";
 interface BalancesSectionProps {
   balances: LoadState<Balances>;
   members: User[];
+  onRetry: () => void;
 }
 
-export function BalancesSection({ balances, members }: BalancesSectionProps) {
+export function BalancesSection({ balances, members, onRetry }: BalancesSectionProps) {
   return (
     <section>
       <h2 className="mb-2 text-lg font-semibold">Balances</h2>
       {balances.status === "loading" && <LoadingMessage>Loading balances…</LoadingMessage>}
-      {balances.status === "error" && <ErrorMessage>{balances.message}</ErrorMessage>}
+      {balances.status === "error" && <LoadError message={balances.message} onRetry={onRetry} />}
       {balances.status === "ready" && (
         <Card>
           <BalanceDetails balances={balances.data} members={members} />
@@ -53,9 +54,9 @@ function BalanceDetails({ balances, members }: { balances: Balances; members: Us
         </ul>
       )}
       {balances.debts.length > 0 && (
-        <details className="mt-3 text-sm text-slate-600">
-          <summary className="cursor-pointer font-medium text-teal-700">Who owes whom</summary>
-          <ul aria-label="Who owes whom" className="mt-2 space-y-1">
+        <details className="mt-1 text-sm text-slate-600">
+          <summary className="cursor-pointer py-3 font-medium text-teal-700">Who owes whom</summary>
+          <ul aria-label="Who owes whom" className=" space-y-1">
             {balances.debts.map((debt) => (
               <li key={`${debt.from_user_id}-${debt.to_user_id}`}>
                 {capitalised(nameOf(debt.from_user_id))} {debt.from_user_id === me.id ? "owe" : "owes"}{" "}

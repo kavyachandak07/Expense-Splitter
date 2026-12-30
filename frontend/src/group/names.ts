@@ -1,4 +1,9 @@
-import type { User } from "../api/types";
+import type { GroupDetail, User } from "../api/types";
+
+/** Members and people who have left: everybody whose name can appear in the group's past. */
+export function everyoneIn(group: GroupDetail): User[] {
+  return [...group.members, ...(group.former_members ?? [])];
+}
 
 /**
  * Turns user ids into names for one group. Expenses and balances only carry ids.

@@ -30,6 +30,16 @@ def test_redis_url_is_accepted(url):
     assert Settings(redis_url=url).redis_url == url
 
 
+def test_upstash_is_always_asked_with_encryption():
+    settings = Settings(redis_url="redis://default:pw@x.upstash.io:6379")
+    assert settings.redis_url == "rediss://default:pw@x.upstash.io:6379"
+
+
+def test_only_the_host_decides_about_encryption():
+    url = "redis://default:x.upstash.io@localhost:6379"  # here it is the password
+    assert Settings(redis_url=url).redis_url == url
+
+
 def test_empty_redis_url_means_no_redis():
     assert Settings(redis_url="").redis_url is None
 

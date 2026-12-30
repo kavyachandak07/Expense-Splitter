@@ -6,11 +6,11 @@ import { errorText } from "../api/client";
 import { listSettlements, recordSettlement, undoSettlement } from "../api/settlements";
 import type { Balances, Debt, GroupDetail, Settlement, SettlementInput } from "../api/types";
 import { useCurrentUser } from "../auth/authContext";
-import { Button, Card, ErrorMessage, LoadingMessage, RowButton } from "../components/ui";
+import { Button, Card, ErrorMessage, LoadError, LoadingMessage, RowButton } from "../components/ui";
 import { shortDate } from "../dates";
 import { useApiData, type LoadState } from "../hooks/useApiData";
 import { formatRupees } from "../money";
-import { capitalised, makeNameOf } from "./names";
+import { capitalised, everyoneIn, makeNameOf } from "./names";
 import { emptyPayment, paymentFromPlan } from "./paymentDraft";
 import { PaymentForm } from "./PaymentForm";
 import { UpiPanel } from "./UpiPanel";
@@ -25,7 +25,7 @@ interface SettleUpSectionProps {
 export function SettleUpSection({ group, balances, onChanged }: SettleUpSectionProps) {
   const me = useCurrentUser();
   const load = useCallback(() => listSettlements(group.id), [group.id]);
-  const [payments, setPayments] = useApiData(load);
+  const [payments, setPayments, reload] = useApiData(load);
   const [addingOther, setAddingOther] = useState(false);
 
   function updateList(change: (list: Settlement[]) => Settlement[]) {
@@ -72,7 +72,7 @@ export function SettleUpSection({ group, balances, onChanged }: SettleUpSectionP
       )}
 
       {payments.status === "loading" && <LoadingMessage>Loading payments…</LoadingMessage>}
-      {payments.status === "error" && <ErrorMessage>{payments.message}</ErrorMessage>}
+      {payments.status === "error" && <LoadError message={payments.message} onRetry={reload} />}
       {payments.status === "ready" && payments.data.length > 0 && (
         <div>
           <h3 className="mb-2 font-semibold">Payments so far</h3>
@@ -135,7 +135,7 @@ interface PlanRowProps extends Omit<PlanProps, "plan"> {
 
 function PlanRow({ debt, outdated, group, savePayment }: PlanRowProps) {
   const me = useCurrentUser();
-  const nameOf = makeNameOf(group.members, me.id);
+  const nameOf = makeNameOf(everyoneIn(group), me.id);
   const [showingUpi, setShowingUpi] = useState(false);
   const [recording, setRecording] = useState(false);
   // The same rule as the backend: only the two people involved know that the money arrived.
@@ -197,7 +197,7 @@ interface PaymentRowProps {
 
 function PaymentRow({ payment, group, onUndone }: PaymentRowProps) {
   const me = useCurrentUser();
-  const nameOf = makeNameOf(group.members, me.id);
+  const nameOf = makeNameOf(everyoneIn(group), me.id);
   const [undoing, setUndoing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isMine = payment.from_user_id === me.id || payment.to_user_id === me.id;

@@ -10,21 +10,21 @@ export function Layout() {
   return (
     <div className="min-h-screen">
       <header className="bg-teal-700 text-white shadow">
-        <div className="mx-auto flex max-w-2xl items-center justify-between px-4 py-3">
-          <Link to="/" className="text-lg font-bold">
+        <div className="mx-auto flex max-w-2xl items-center justify-between px-4 py-2">
+          <Link to="/" className="flex min-h-11 items-center text-lg font-bold">
             HostelSplit
           </Link>
           <div className="flex items-center gap-3 text-sm">
-            <Link to="/account" className="max-w-[10rem] truncate underline-offset-2 hover:underline" title="Your account">
+            <Link to="/account" className="max-w-[9rem] truncate py-3 underline-offset-2 hover:underline" title="Your account">
               {user.name}
             </Link>
-            <button onClick={logout} className="rounded-md border border-white/40 px-2 py-1 hover:bg-white/10">
+            <button onClick={logout} className="min-h-11 shrink-0 rounded-md border border-white/40 px-3 hover:bg-white/10">
               Log out
             </button>
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-2xl px-4 py-6">
+      <main className="mx-auto max-w-2xl px-4 py-4">
         <Outlet />
       </main>
     </div>

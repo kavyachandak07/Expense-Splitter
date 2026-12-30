@@ -4,6 +4,7 @@ import { Link, Navigate } from "react-router";
 import { errorText } from "../api/client";
 import { useAuth } from "../auth/authContext";
 import { AuthCard } from "../components/AuthCard";
+import { SlowServerHint } from "../components/SlowServerHint";
 import { Button, ErrorMessage, TextField } from "../components/ui";
 
 /** Matches UserCreate in backend/app/schemas.py. Checked here too, to answer without a request. */
@@ -69,6 +70,7 @@ export function SignupPage() {
         <Button type="submit" disabled={submitting} className="w-full">
           {submitting ? "Creating account…" : "Sign up"}
         </Button>
+        {submitting && <SlowServerHint />}
       </form>
       <p className="mt-4 text-center text-sm text-slate-600">
         Already have an account?{" "}

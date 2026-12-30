@@ -9,8 +9,15 @@ from sqlalchemy.exc import IntegrityError
 
 from app.deps import CurrentUser, DbSession
 from app.models import User
+from app.rate_limit import (
+    LOGIN_PER_ADDRESS,
+    LOGIN_PER_EMAIL,
+    SIGNUP_PER_ADDRESS,
+    ClientAddress,
+    Limiter,
+)
 from app.schemas import Token, UpiIdUpdate, UserCreate, UserOut, normalise_email
-from app.security import create_access_token, hash_password, verify_password
+from app.security import create_access_token, hash_password, pretend_to_verify, verify_password
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -19,7 +26,8 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 @router.post("/signup", response_model=UserOut, status_code=status.HTTP_201_CREATED)
-def signup(data: UserCreate, db: DbSession) -> User:
+def signup(data: UserCreate, db: DbSession, limiter: Limiter, address: ClientAddress) -> User:
+    limiter.count("signup-address", address, SIGNUP_PER_ADDRESS)
     user = User(name=data.name, email=data.email, password_hash=hash_password(data.password))
     db.add(user)
     try:
@@ -36,9 +44,21 @@ def signup(data: UserCreate, db: DbSession) -> User:
 
 
 @router.post("/login", response_model=Token)
-def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], db: DbSession) -> Token:
+def login(
+    form: Annotated[OAuth2PasswordRequestForm, Depends()],
+    db: DbSession,
+    limiter: Limiter,
+    address: ClientAddress,
+) -> Token:
     """Exchange email + password for a token. The OAuth2 form calls the email `username`."""
-    user = db.scalar(select(User).where(User.email == normalise_email(form.username)))
+    email = normalise_email(form.username)
+    limiter.count("login-address", address, LOGIN_PER_ADDRESS)
+    limiter.count("login-email", email, LOGIN_PER_EMAIL)
+
+    # No account has a null character in its email, and PostgreSQL refuses to even look for one.
+    user = None if "\x00" in email else db.scalar(select(User).where(User.email == email))
+    if user is None:
+        pretend_to_verify(form.password)
     if user is None or not verify_password(form.password, user.password_hash):
         # Same answer for both cases, so it does not say which part was wrong.
         raise HTTPException(
@@ -46,6 +66,7 @@ def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], db: DbSession) 
             detail="Incorrect email or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
+    limiter.forget("login-email", email)  # a few typing mistakes earlier today don't matter now
     return Token(access_token=create_access_token(user.id))
 
 

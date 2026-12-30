@@ -1,9 +1,9 @@
-import { screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fakeApi, serverDown } from "../test/fakeApi";
-import { aman, renderApp, startLoggedIn } from "../test/renderApp";
-import { loadToken } from "./tokenStorage";
+import { aman, renderApp, riya, startLoggedIn } from "../test/renderApp";
+import { clearToken, loadToken, saveToken } from "./tokenStorage";
 
 const loginWorks = {
   "POST /auth/login": { body: { access_token: "fresh-token", token_type: "bearer" } },
@@ -132,5 +132,71 @@ describe("coming back with a saved token", () => {
     fakeApi({ "GET /auth/me": { body: aman }, "GET /groups": { body: [] } });
     await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("button", { name: "Log out" })).toBeInTheDocument();
+  });
+});
+
+describe("when the browser blocks localStorage", () => {
+  afterEach(() => {
+    clearToken();
+    vi.restoreAllMocks();
+  });
+
+  it("still logs in and out, with the token kept in memory", async () => {
+    const blocked = () => {
+      throw new DOMException("The operation is insecure.", "SecurityError");
+    };
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(blocked);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(blocked);
+    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(blocked);
+    const api = fakeApi(loginWorks);
+    const { user } = renderApp("/login");
+
+    await user.type(screen.getByLabelText("Email"), "aman@example.com");
+    await user.type(screen.getByLabelText("Password"), "hostel-demo");
+    await user.click(screen.getByRole("button", { name: "Log in" }));
+
+    await user.click(await screen.findByRole("button", { name: "Log out" }));
+    const me = api.calls.find((call) => call.path === "/auth/me")!;
+    expect(me.headers.get("Authorization")).toBe("Bearer fresh-token");
+    expect(loadToken()).toBeNull();
+  });
+});
+
+describe("two tabs of the same browser", () => {
+  /** What this tab notices when another one changes the token: localStorage and an event. */
+  function inAnotherTab(change: () => void) {
+    act(() => {
+      change();
+      window.dispatchEvent(new StorageEvent("storage", { key: "hostelsplit.token" }));
+    });
+  }
+
+  /** Answers /auth/me by the token, like the real server. */
+  const twoPeople = {
+    "GET /auth/me": ({ headers }: { headers: Headers }) => ({
+      body: headers.get("Authorization") === "Bearer riyas-token" ? riya : aman,
+    }),
+    "GET /groups": { body: [] },
+  };
+
+  it("logs out here when the other tab logs out", async () => {
+    startLoggedIn();
+    fakeApi(twoPeople);
+    renderApp("/");
+    await screen.findByRole("link", { name: "Aman" });
+
+    inAnotherTab(clearToken);
+    expect(await screen.findByRole("heading", { name: "Log in" })).toBeInTheDocument();
+  });
+
+  it("shows the new person when somebody else logs in there", async () => {
+    startLoggedIn();
+    fakeApi(twoPeople);
+    renderApp("/");
+    await screen.findByRole("link", { name: "Aman" });
+
+    inAnotherTab(() => saveToken("riyas-token"));
+    expect(await screen.findByRole("link", { name: "Riya" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Aman" })).not.toBeInTheDocument();
   });
 });

@@ -6,6 +6,7 @@
  */
 
 import { loadToken } from "../auth/tokenStorage";
+import { noteReply, wakeServer } from "./wakeServer";
 
 export const API_URL = (import.meta.env.VITE_API_URL ?? "http://localhost:8000").replace(/\/+$/, "");
 
@@ -79,6 +80,8 @@ async function send(path: string, options: RequestOptions): Promise<Response> {
     headers.set("Authorization", `Bearer ${token}`);
   }
 
+  await wakeServer(API_URL);
+
   let response: Response;
   try {
     response = await fetch(`${API_URL}${path}`, { method, headers, body });
@@ -86,6 +89,7 @@ async function send(path: string, options: RequestOptions): Promise<Response> {
     // fetch only throws when no reply came back at all: offline, wrong URL, server down.
     throw new ApiError(0, "Can't reach the server. Check your connection and try again.");
   }
+  noteReply();
 
   if (response.status === 401 && token) {
     onUnauthorized?.();

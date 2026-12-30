@@ -35,10 +35,10 @@ export function AccountPage() {
   return (
     <div className="space-y-6">
       <div>
-        <Link to="/" className="text-sm font-medium text-teal-700 hover:underline">
+        <Link to="/" className="inline-block py-3 text-sm font-medium text-teal-700 hover:underline">
           ← All groups
         </Link>
-        <h1 className="mt-2 text-2xl font-semibold">Your account</h1>
+        <h1 className="text-2xl font-semibold">Your account</h1>
         <p className="break-words text-slate-600">
           {me.name} · {me.email}
         </p>

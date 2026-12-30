@@ -29,6 +29,8 @@ export interface GroupDetail {
   name: string;
   created_by_id: number;
   members: User[];
+  /** They left, but old expenses still need their names. Missing in replies of an older server. */
+  former_members?: User[];
 }
 
 export type SplitType = "equal" | "exact" | "percent";
@@ -109,6 +111,7 @@ export interface ScannedBill {
 export type ActivityKind =
   | "group_created"
   | "member_added"
+  | "member_left"
   | "expense_added"
   | "expense_edited"
   | "expense_deleted"

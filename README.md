@@ -7,10 +7,16 @@ Log who paid, split it equally, by exact amounts or by percentage, see live bala
 **Live app:** https://hostel-split-one.vercel.app (the free server sleeps when idle, so the first request can
 take about a minute)
 
-> Built for Tinkering Lab IITR Winter Projects 2026. 🚧 Work in progress, see [docs/ROADMAP.md](docs/ROADMAP.md).
+> Built for Tinkering Lab IITR Winter Projects 2026. Build plan: [docs/ROADMAP.md](docs/ROADMAP.md).
 > Submitted through pull requests to [kavyachandak07/Expense-Splitter](https://github.com/kavyachandak07/Expense-Splitter).
 
-## Working so far
+| Balances and Settle-Up plan | An uneven split | Paying by UPI |
+|---|---|---|
+| <img src="docs/images/balances.png" alt="What everybody owes, and the three payments that clear it" width="260"> | <img src="docs/images/split.png" alt="The Add Expense form, split by percentages" width="260"> | <img src="docs/images/upi.png" alt="A QR code with the amount filled in" width="260"> |
+
+*The app on a phone, with the demo data from `python -m app.seed`. The people and UPI IDs are made up.*
+
+## Features
 
 - Signup and login: bcrypt password hashing, JWT access tokens
 - Groups: create one, list yours, add members by email; only members can see a group
@@ -26,11 +32,81 @@ take about a minute)
   a QR code to scan. HostelSplit moves no money; you record the payment afterwards
 - Bill scan (optional, needs a free Gemini API key): take a photo of a bill, check the items that were read, tick who
   shared each one, and tax is shared in proportion. Nothing is saved before you have checked it
+- Leave a group once your balance is ₹0; its creator can delete it once everybody is settled up
 - Activity: who added, changed or deleted what, and when, also for expenses that are gone
 - CSV export: every expense and payment with each member's share, for Excel or Google Sheets
+- Security: limits on password guessing, sign-ups and bill scans (429 with the time to wait), bcrypt, and a test that
+  checks the permissions of every endpoint
+- Made for phones: large buttons, "Try again" where something could not be loaded, and a note while the free server
+  wakes up
 - Web app: sign up, log in (you stay logged in after a reload), log out; see your groups, create one,
   and add friends to it by email; add, edit and delete expenses with any of the three splits, and see what
   each one means for you; see the balances and the Settle-Up plan, record payments and undo them
+
+**Tried by students:** on 27 December 2026, 4–5 friends used the live app on their phones and laptops to split expenses,
+scan a bill and settle up. Their feedback was positive, and they reported no problems.
+
+Our own earlier tests on the live app had already led to improvements: a second Gemini model for when the
+first one is busy, protection against saving an expense twice, and a way to leave or delete a group. A useful next step
+would be a full month of daily use by one hostel wing, to see which features people miss.
+
+## Strengths and next steps
+
+**What stands out**
+
+- **Exact to the paisa.** Money is stored as whole paise, never as decimals. In a test on the live app, every balance was
+  worked out a second way after each of 24 random changes, without a single difference.
+- **From a photo to a settled bill.** Scan a bill, tick who shared what, and everybody's share includes their part of the
+  tax. The Settle-Up plan then needs only a few payments.
+- **Keeps working when something else fails.** If Redis is down, the database answers. If one Gemini model is busy, a
+  second one is asked. If the free server is asleep, the app wakes it up and waits.
+- **Safe when friends act at the same moment.** Changes to a group take turns, so nobody can leave with ₹0 while a
+  friend is adding a dinner with them.
+- **More than 600 automated tests**, run on every push.
+
+**What comes next**
+
+- Notifications when a friend adds an expense or records a payment
+- Expenses that repeat every month, like Wi-Fi or the mess bill
+- Handing a group over to another member, so that its creator can leave too
+- More tests of the bill scan with crumpled, faded and handwritten bills
+
+## Architecture
+
+```mermaid
+flowchart TD
+    browser["Web app in the browser<br>React, TypeScript"]
+    upi["UPI app of the payer"]
+    subgraph render["API on Render: FastAPI"]
+        direction LR
+        checks["Checks<br>size, login,<br>group membership"]
+        routers["Routers<br>one file per feature"]
+        maths["Money maths<br>splits, balances, settle-up<br>in whole paise"]
+        checks --> routers <--> maths
+    end
+    gemini["Google Gemini<br>reads bill photos<br>optional"]
+    db[("PostgreSQL<br>on Supabase<br>everything that is saved")]
+    redis[("Redis on Upstash<br>finished balances, rate limits<br>optional")]
+
+    browser -- "JSON over HTTPS, with a login token" --> render
+    browser -. "link or QR code" .-> upi
+    render --> db
+    render --> redis
+    render --> gemini
+```
+
+- **PostgreSQL holds the truth.** Balances are never stored there, only worked out from the expenses and payments, so
+  they can't disagree with them.
+- **Redis and Gemini are optional.** Without Redis the balances are worked out for every request, and
+  the rate limits count in memory. Without Gemini the scan button is hidden.
+- **The money maths knows nothing about the web or the database**, so it can be tested with plain numbers.
+- **No money passes through HostelSplit.** The UPI link only opens the payer's own app.
+
+Vercel serves the web app as plain files. After a push to `main`, GitHub Actions runs all tests, and Render and Vercel put
+the new version online. They don't wait for the tests, so those are run before pushing too.
+
+With 1000 expenses in a group of 10, the balances take about 15 ms and the list of expenses about 0.2 s, measured on a
+computer without the network (`python -m tests.measure_speed` in `backend/`).
 
 ## Tech stack
 
@@ -119,6 +195,8 @@ backend/
     balances.py  # balance maths: net balances and who owes whom
     settle_up.py # the Settle-Up plan
     bill_scan.py # reads a photo of a bill with Google's Gemini (optional)
+    rate_limit.py # limits on password guessing, sign-ups and scans
+    guards.py    # size limit and error replies for every endpoint
     cache.py     # finished balances in Redis (optional)
     activity.py  # writes the group's history
     ledger_csv.py # the CSV export
@@ -139,10 +217,13 @@ frontend/
     test/        # fake backend and render helpers for the tests
 docs/
   ROADMAP.md     # day-by-day build plan
-  WALKTHROUGH.md # design notes and code walkthrough
+  WALKTHROUGH.md # design notes and code walkthrough, with a study guide at the top
+  DEMO_SCRIPT.md # a two-minute demo: what to click and what to say
+  images/        # the screenshots above, and a sample bill for the demo
 ```
 
 ## AI use
 
-I chose this project, set its schedule and directed the work. Claude, Anthropic's AI assistant, contributed
-most of the code under my direction.
+I chose this project, set its schedule and deadline, set up the accounts and keys for the live app, tested it on laptop
+and phone, organised the test with friends and directed the work. Under my direction, Claude, Anthropic's AI
+assistant, contributed most of the code.

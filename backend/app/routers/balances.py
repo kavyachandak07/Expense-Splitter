@@ -41,9 +41,10 @@ def work_out_balances(db: Session, group: Group) -> BalancesOut:
     # Members are read last. The other way round, someone who joins and is put in an expense
     # between the two queries would be in paid_for but missing from the member list.
     paid_for = load_paid_for(db, group)
-    balances = net_balances(load_member_ids(db, group), paid_for)
+    member_ids = load_member_ids(db, group)
+    balances = net_balances(member_ids, paid_for)
     return BalancesOut(
-        members=[MemberBalance(user_id=id_, net_paise=net) for id_, net in balances.items()],
+        members=[MemberBalance(user_id=id_, net_paise=balances[id_]) for id_ in member_ids],
         debts=[DebtOut.model_validate(debt) for debt in who_owes_whom(paid_for)],
         settle_up=[DebtOut.model_validate(payment) for payment in settle_up(balances)],
     )

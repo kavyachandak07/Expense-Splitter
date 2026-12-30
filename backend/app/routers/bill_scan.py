@@ -12,7 +12,8 @@ from app.bill_scan import (
     get_bill_reader,
     image_type,
 )
-from app.deps import DbSession, MemberGroup
+from app.deps import CurrentUser, DbSession, MemberGroup
+from app.rate_limit import SCAN_PER_USER, Limiter
 from app.schemas import BillScanOut, Features
 
 router = APIRouter(tags=["bill scan"])
@@ -30,7 +31,12 @@ def read_features(reader: OptionalBillReader) -> Features:
 
 @router.post("/groups/{group_id}/bill-scan")
 def scan_bill(
-    photo: UploadFile, group: MemberGroup, db: DbSession, reader: OptionalBillReader
+    photo: UploadFile,
+    group: MemberGroup,
+    current_user: CurrentUser,
+    db: DbSession,
+    reader: OptionalBillReader,
+    limiter: Limiter,
 ) -> BillScanOut:
     """Only for members of a group, so that strangers can't use up the free quota."""
     if reader is None:
@@ -47,6 +53,8 @@ def scan_bill(
         raise HTTPException(
             status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail="Use a JPEG, PNG or WebP photo"
         )
+
+    limiter.count("scan-user", str(current_user.id), SCAN_PER_USER)  # only what reaches Gemini
 
     # The membership check is done. Give the database connection back now: Gemini may need many
     # seconds, and there are only a few connections for everybody.

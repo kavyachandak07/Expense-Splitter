@@ -4,6 +4,39 @@ These notes explain *what* each part does and *why* it was designed that way.
 Each day's work adds a section. The "Interview questions" at the end of each section
 are the questions you should be able to answer from memory.
 
+Each section describes the app as it was on that day. Where a later day changed something important, the section
+says so. Test counts are those of the day too.
+
+## How to study this
+
+Don't read from top to bottom. Start with one request through the whole app, then learn the parts that a mentor asks about.
+
+| Step | Read | You are done when you can |
+|---|---|---|
+| 1 | Day 24, "One request through the whole diagram" | tell that story without looking |
+| 2 | Day 1 (paise, tables) and Day 4 (splits) | split ₹100 between three people on paper, and say who pays the extra paisa |
+| 3 | Day 6 (balances) and Day 8 (Settle-Up plan) | work out the plan for four people by hand |
+| 4 | Day 2 (login) and Day 3 (who may see a group) | explain 401, 403, 404, 409 and 422 with an example of each |
+| 5 | Day 16 (bill scan) and Day 15 (UPI) | say what Gemini does, what our code does, and what the person checks |
+| 6 | Day 14 (Redis) and "Leaving and deleting a group" | explain both races: the cache and the lock |
+| 7 | Day 12 (the form) and Day 13 (where state lives) | say what happens in the browser after you press Save |
+
+Then rehearse with [DEMO_SCRIPT.md](DEMO_SCRIPT.md). For each step, open the file next to the text, and change one line to see
+which test fails. That teaches more than reading twice.
+
+**Where is...?**
+
+| Topic | Section |
+|---|---|
+| Money and rounding | Days 1, 4, 12, 16 |
+| Tables, indexes, migrations | Days 1, 3, 7 |
+| Passwords, tokens, permissions, rate limits | Days 2, 3, 19 |
+| Two things at the same moment | Days 2, 5, 14, "Leaving and deleting a group" |
+| Algorithms: greedy with heaps, finding circles | Days 8, 9 |
+| React: loading, forms, state | Days 10 to 13, "A test on the live site" |
+| Hosting, and what broke there | Days 20 and 21, and the sections dated 25 to 27 December |
+| Speed | Days 14, 23 |
+
 ---
 
 ## Day 1 — Skeleton and data model
@@ -13,7 +46,7 @@ are the questions you should be able to answer from memory.
 ```
 React app (browser)  ──HTTP/JSON──▶  FastAPI backend  ──SQL──▶  PostgreSQL
                                           │
-                                          └──▶ Redis (cache, added later)
+                                          └──▶ Redis (cache, since Day 14)
 ```
 
 The backend is a **REST API**. The frontend never talks to the database directly; it calls
@@ -69,13 +102,21 @@ second service later, can't then write invalid data. The tests in `tests/test_mo
 each constraint actually fires.
 
 ### Interview questions for Day 1
-1. Why integer paise instead of floats or `Decimal`?
-2. Why is `group_members` a separate table? What is its primary key, and why?
-3. What does `get_db()` with `yield` do, and why is the `finally` important?
-4. What is CORS and why does the backend need it?
-5. Why do the tests use in-memory SQLite while production uses PostgreSQL? What is a risk of that?
-   *(Answer: small dialect differences. That's why constraints are tested, and why CI on Postgres
-   comes later.)*
+1. **Why integer paise instead of floats or `Decimal`?**
+   Floats can't store most decimals exactly, so sums drift. `Decimal` is exact, but JSON and JavaScript have no such type, and
+   it can still hold a third of a paisa. A whole number of paise can't.
+2. **Why is `group_members` a separate table? What is its primary key, and why?**
+   A person is in many groups and a group has many people, which one column can't hold. The key is the pair
+   `(group_id, user_id)`, so the same person can't be in a group twice.
+3. **What does `get_db()` with `yield` do, and why is the `finally` important?**
+   It opens a session, lends it to the endpoint, and continues after the endpoint has finished. `finally` runs after an error
+   too. Without it, failed requests would keep their connections until none are left.
+4. **What is CORS and why does the backend need it?**
+   A browser doesn't let a page read replies from another address unless that address allows it. The web app and the API have
+   different addresses, so the API names the web app in `CORS_ORIGINS`.
+5. **Why do the tests use in-memory SQLite while production uses PostgreSQL? What is a risk of that?**
+   It is fast and needs no setup. The risk is that the two differ, for example in number sizes and locks. That is why GitHub
+   Actions runs the same tests on PostgreSQL too (since Day 7).
 
 ---
 
@@ -158,7 +199,7 @@ endpoints in a thread pool.
   need more use short-lived tokens plus refresh tokens.
 - Login gives the same message for a wrong password and an unknown email, but signup's `409` still
   reveals that an email is registered. Hiding that needs email verification.
-- Nothing limits repeated login attempts yet. Rate limiting is planned for Day 19.
+- Nothing limited repeated login attempts on this day. Day 19 added that.
 
 ### Try it
 
@@ -273,10 +314,9 @@ character `\x00`. SQLite is happy with both. They are now refused with `422`.
 - Any member can add anyone who has an account, and that person isn't asked first. An
   invite-and-accept step would fix it.
 - The "no account with this email" message reveals who is registered, as signup's `409` already does.
-- You can't leave a group or remove someone yet. That has to wait for balances: a person who still
-  owes money shouldn't be able to vanish.
-- A `\x00` in the *login* email still gives a `500` on PostgreSQL. It is harmless (nothing is leaked
-  or saved) and is on the list for Day 19.
+- You can't remove somebody else from a group. Leaving it yourself is possible since 27 December, but only with a
+  balance of ₹0: a person who still owes money shouldn't be able to vanish.
+- A `\x00` in the *login* email still gave a `500` on PostgreSQL. Day 19 fixed it.
 
 ### Try it
 
@@ -391,8 +431,8 @@ to 100.
 
 - The person with the lowest id pays the extra paisa in every equal split that has one. Over 1000
   expenses that is at most ₹10.
-- 33.33% three times is 99.99%, so it is refused. One person has to take 33.34%. The form on Day 12
-  should show how much is left to assign.
+- 33.33% three times is 99.99%, so it is refused. One person has to take 33.34%. The form (Day 12)
+  shows how much is left to assign.
 - The engine trusts its caller to send whole numbers and people who are really in the group. Checking
   those, and the largest amount the database can hold, is the expenses API's job on Day 5.
 
@@ -515,6 +555,9 @@ Tested on a real PostgreSQL with six edits at once, 40 times over:
 | Without the lock | 37 of 40 expenses | 123 of 240 |
 | With the lock | 0 of 40 | 0 of 240 |
 
+Since 27 December the lock is on the group and not on the single expense (`MemberGroupToChange` in `app/deps.py`), because
+leaving a group has to wait for expenses too. The idea and the result are the same.
+
 **Why store the percentage too?** ₹10 split 33.33% / 66.67% is saved as 333 and 667 paise. Working
 backwards from those gives 33.3% and 66.7%, not what was typed, and the edit form would show the wrong
 numbers. Balances never read this column; `share_paise` alone decides who owes what.
@@ -545,8 +588,8 @@ passed without that check. The test was fixed. Finding tests like that is what t
   Actions does that on every push.
 - When two people edit at once, the last one to save wins, and the first isn't told. Sending
   `updated_at` back with the form and refusing an old one would fix it.
-- There is no history: a deleted expense is gone. The activity feed is planned for Day 17.
-- The list sends every expense at once. That is fine for hundreds; thousands would need pages.
+- A deleted expense is gone. Since Day 17 the activity feed at least says who deleted it, and when.
+- The list sends every expense at once. Day 23 measured it: fine for 1000, but many thousands would need pages.
 
 ### Try it
 
@@ -554,7 +597,7 @@ On `/docs`: sign up, **Authorize**, create a group, and `POST` the form above wi
 your own user id. Change one share of an exact split so that the total is wrong, and read the error.
 
 ### Interview questions for Day 5
-1. **Why does editing lock the row, and what could go wrong without it?**
+1. **Why does editing take a lock, and what could go wrong without it?**
    Two simultaneous edits could each delete the old splits and add their own, leaving shares that
    don't add up to the amount. `SELECT ... FOR UPDATE` makes the second wait for the first.
 2. **What is the difference between `flush()` and `commit()`?**
@@ -671,9 +714,8 @@ so a mistake in either shows up.
 
 ### Known limits (be honest about these if asked)
 
-- Recording a real payment isn't possible yet, so a debt only disappears if the expense is changed.
-  That is Day 9.
-- Every request calculates again. For a hostel group this takes milliseconds; Day 14 adds the cache.
+- On this day a debt only disappeared if the expense was changed. Recording payments came on Day 9.
+- Every request calculated again, which takes milliseconds for a hostel group. Day 14 added the cache.
 
 ### Interview questions for Day 6
 1. **Why do the balances always add up to exactly zero?**
@@ -796,8 +838,8 @@ uncommitted work. The new test opens a second connection, as a second command wo
 
 ### Known limits (be honest about these if asked)
 
-- If you forget `alembic upgrade head`, requests fail with "no such table". On Render it will be part
-  of the start command (Day 20).
+- If you forget `alembic upgrade head`, requests fail with "no such table". On Render it is part
+  of the start command, so it can't be forgotten there.
 - `downgrade()` on the first migration deletes everything. It exists for development; in production the
   way to undo a mistake is usually a new migration that goes forward.
 
@@ -1044,7 +1086,7 @@ The new migration was also tried on a database that already had demo data in it,
 
 - If Riya and Aman both record the same payment, it counts twice. Either can delete one. The app can't
   tell it apart from two real payments of the same amount, but the page could warn about it.
-- A deleted payment leaves no trace. The activity feed is planned for Day 17.
+- A deleted payment left no trace on this day. Since Day 17 the activity feed shows it.
 
 ### Try it
 
@@ -1100,7 +1142,7 @@ npm run dev            # http://localhost:5173 (the backend must be running on :
 | `src/api/client.ts` | `apiRequest`: the only function that calls `fetch`. Explained below. |
 | `src/api/auth.ts` | One small function per auth endpoint: `signup`, `login`, `fetchMe`. |
 | `src/api/types.ts` | TypeScript copies of the backend's response shapes (`UserOut`, `Token`). |
-| `src/auth/tokenStorage.ts` | Saves the token in `localStorage`, ignoring the errors it can throw. |
+| `src/auth/tokenStorage.ts` | Saves the token in `localStorage`, or in a variable if the browser blocks that (30 December). |
 | `src/auth/authContext.ts` | The four states a visit can be in, and the `useAuth()` hook pages use. |
 | `src/auth/AuthProvider.tsx` | Holds the state; does login, signup, logout; checks a saved token on load. |
 | `src/components/RequireAuth.tsx` | The guard: sends a logged-out visitor to `/login`. |
@@ -1328,8 +1370,7 @@ open a group id that doesn't exist.
 
 ### Known limits
 
-- No removing members or renaming a group yet. The backend has no endpoint for either; removing someone
-  who still owes money needs a rule first.
+- A group can't be renamed, and nobody can remove somebody else. Leaving and deleting were added on 27 December.
 - You can only add people who already signed up. An invite link would fix this, later.
 
 ### Interview questions for Day 11
@@ -1454,7 +1495,7 @@ expense split 33.33 / 33.33 / 33.34, edit it to an equal split, delete it.
 ### Known limits
 
 - If a friend adds an expense while your page is open, you see it after reloading the page.
-- The list loads every expense at once. Fine for a hostel room; a group with thousands would need pages.
+- The browser loads every expense at once. Since 27 December it shows the newest 10 and a **Show older** button.
 
 ### Interview questions for Day 12
 1. **How do you turn "1.15" into paise, and why not multiply by 100?**
@@ -1821,7 +1862,7 @@ The button only appears if the server has a `GEMINI_API_KEY`.
 |---|---|
 | `backend/app/bill_scan.py` | The instructions for Gemini, the request, and the checks on its answer. |
 | `backend/app/routers/bill_scan.py` | `POST /groups/{id}/bill-scan` (photo in, form out) and `GET /features`. |
-| `backend/app/config.py` | `gemini_api_key` and `gemini_model`, from the environment. |
+| `backend/app/config.py` | `gemini_api_key` and `gemini_models`, from the environment. |
 | `frontend/src/group/shrinkPhoto.ts` | Makes the photo smaller in the browser before it is sent. |
 | `frontend/src/group/billDraft.ts` | The maths: who pays what. Plain functions without React. |
 | `frontend/src/group/BillScan.tsx` | Choosing the photo, and the form for checking what was read. |
@@ -1899,7 +1940,7 @@ items, two taxes and the total. How well it reads crumpled, faded or handwritten
 - The items aren't stored, only each person's share. Editing the expense later shows the exact amounts.
 - An item is shared equally by the people ticked. For "two of the three dosas were mine", make two lines of it.
 - Handwritten and faded bills will be read worse. Always compare.
-- One member could use up the free quota for everyone. Limits per person belong to the security day (Day 19).
+- One member could use up the free quota for everyone. Since Day 19 the limit is 20 scans per person in an hour.
 
 ### Interview questions for Day 16
 1. **Why does the photo go through your server and not from the browser to Gemini?**
@@ -2015,22 +2056,559 @@ experiencing high demand". The app had asked once and given up.
 The first fix asked the same model a second time before a different one. It failed on the live server too: the
 overloaded model answered `503` once, then kept silent for 45 seconds, and the backup never got its turn.
 
-Now `BillReader` in `backend/app/bill_scan.py` makes up to three tries: the usual model, a different one after 1 second
-(`GEMINI_BACKUP_MODEL`), and the usual one again after 2 more. Each try gets 20 seconds, and silence counts as busy. If
-all three fail, the page says so. Gemini is also asked to think only a little (`thinkingLevel: low`), because copying a
+On 29 December a rehearsal of the demo failed as well. The log had the numbers: the usual model stayed silent four times
+within an hour, while the backup answered correctly in about 2 seconds, except once, when it was busy too.
+
+So `BillReader` in `backend/app/bill_scan.py` now asks the fastest model first, then two others, then the first one again
+(`GEMINI_MODELS`). Each try gets 10 seconds, with a pause of 1 second in between. Whatever goes wrong with one model, the
+next one is asked: it may be busy (503), silent, out of its own quota (429) or retired by Google (404). Only a wrong key
+fails for all of them, and quickly. Gemini is also asked to think only a little (`thinkingLevel: low`), because copying a
 bill needs no deep reasoning.
 
-Only 500, 502, 503 and 504 are tried again, because they are trouble on Google's side that often passes. A wrong key
-(400) stays wrong, and a used-up quota (429) would only be used up faster.
-
 ### Interview questions
-1. **Which errors should a program retry?**
-   Temporary ones on the other side, and only if doing it twice is harmless. Reading a bill changes nothing, so it is.
-2. **Why wait before trying again, and longer each time?**
-   An overloaded service needs time. If every client tries again at once, they keep it overloaded. This is called
-   exponential backoff.
+1. **When may a program simply try again?**
+   When doing it twice is harmless. Reading a bill changes nothing, so it is. Adding an expense is not.
+2. **Why ask a different model, and not the same one again?**
+   An overloaded model often stays overloaded for minutes. A different one has its own computers and its own limits, so
+   it can answer at once. This is called a fallback.
 3. **How did you find the cause?**
    The visitor sees a short message, while the server's log keeps Google's exact answer, without the API key.
 4. **Why does every request to another service need a time limit?**
    A service in trouble may not fail, but hang. Without a short limit, one slow request uses up all the time that a
    second try or a backup would have needed. That is what happened here.
+
+
+## Day 18 — A better app on a phone, and on a bad connection
+
+### What was built
+
+- **Try again.** Each part of the group page loads on its own. If one fails, it shows the reason and a "Try again"
+  button, while the other parts keep working. Before, only reloading the whole page helped.
+- **A word about the sleeping server.** If the first reply takes more than five seconds, the page says that the server is
+  waking up and that this can take about a minute.
+- **A safety net.** If a bug makes a page crash, there is a message and a "Start again" button instead of a white page.
+- **Easier to tap.** Buttons, text boxes and tick boxes are at least 44 pixels high. On a tick box, the name counts too.
+- **A hint in an empty group.** While you are its only member, the page links to the form for adding friends.
+
+### How each file works
+
+| File | What it does |
+|---|---|
+| `components/ui.tsx` | New: `LoadError` (message and "Try again") and `Choice` (tick box or round button with its text). |
+| `hooks/useApiData.ts` | It could already load again. New: an error remembers whether it was a 404, "not found". |
+| `components/SlowServerHint.tsx` | Starts a 5-second timer when it appears. If the reply comes first, it is removed, and the timer with it. |
+| `components/ErrorBoundary.tsx` | The safety net around the whole app, installed in `main.tsx`. |
+
+### Why it is done this way
+
+**No "Try again" for a group that doesn't exist.** The answer would be the same. For a lost connection it often helps.
+
+**The hint appears only at the start.** `RequireAuth`, login and signup make the first request of a visit. Once they have
+an answer, the server is awake.
+
+**Why the safety net is a class.** Everything else here is a function. React offers `getDerivedStateFromError` only for
+classes. It catches crashes while a page is being drawn, but not failed requests. Those are normal and handled on the
+page.
+
+**Why 44 pixels?** Apple's guidelines name this as the smallest comfortable size for a finger.
+
+### How the tests build confidence
+
+- `loadErrors.test.tsx` (9): each of the five parts of the group page fails once, and then loads after "Try again".
+- `SlowServerHint.test.tsx` (1) uses a pretend clock, so nobody waits. `ErrorBoundary.test.tsx` (2) draws a component that
+  always crashes.
+- In a real browser with a window 320 pixels wide (the narrowest phones): nothing sticks out at the side, also with a
+  60-letter group name. The size of every button on the group page was measured there.
+
+**Not tested:** a real phone. The browser only pretended to have a small screen.
+
+### Interview questions for Day 18
+1. **What happens if only the expenses can't be loaded?**
+   That part shows the error and "Try again". Balances, payments and members have their own requests and stay usable.
+2. **What is an error boundary, and what does it not catch?**
+   A component that catches crashes while its children are drawn. It doesn't catch errors in click handlers or
+   failed requests.
+3. **Why does `SlowServerHint` return a function from its effect?**
+   React calls it when the component disappears. It cancels the timer, so nothing happens after the page moved on.
+4. **How do you test something that takes five seconds?**
+   With fake timers: the test moves the clock forward itself.
+5. **Why is the text of a tick box inside the `<label>`?**
+   Tapping a label switches its box. So the name is part of the target, and a screen reader reads it with the box.
+
+## Day 19 — The security pass
+
+### What was built
+
+| Danger | Protection |
+|---|---|
+| Guessing somebody's password | 10 tries per email in 15 minutes |
+| Trying one common password on many accounts | 100 logins per internet address in 15 minutes |
+| Filling the database with fake accounts | 50 sign-ups per address in an hour |
+| One person using up the free Gemini quota | 20 bill scans per person in an hour |
+| Sending something huge to fill the memory | Requests over 9 MB are refused before they are read |
+| A new endpoint without a permission check | A test that reads the list of endpoints from the app itself |
+| Foreign code or a copy of the page inside another site | Security headers in `frontend/vercel.json` |
+
+### Three problems that this found
+
+1. **A null character in the login email.** PostgreSQL refuses such text with an error, so the visitor would have got a crash
+   (500) instead of "Incorrect email or password". It is now treated as an email that no account has.
+2. **Half an emoji in a name** (`"\ud800"`) crashed the server. The check did refuse it, but then FastAPI tried to repeat
+   the input in its reply and failed at that.
+3. **A password that was too short came back in the reply**, for the same reason: FastAPI repeats refused input. Our own
+   version of that reply (`app/guards.py`) leaves the input out, which solves both.
+
+### How each file works
+
+- **`app/rate_limit.py`** counts tries. `count()` adds one and raises `TooManyTries` above the limit. The counters are in
+  Redis, where they disappear by themselves when their time is over. If Redis is missing or down, they are in memory.
+- **`app/guards.py`** holds what applies to every endpoint: the size limit, the 429 reply and the 422 reply.
+- **`app/routers/auth.py`** counts *before* it checks the password. The right password sets the email's counter to zero.
+- **`app/security.py`**: `pretend_to_verify` does the slow bcrypt work even if there is no such account.
+
+### Why it is done this way
+
+**Why count before checking?** If we counted afterwards, 100 guesses sent at the same moment would all see "0 so far".
+
+**Why is the right password refused too, once the limit is reached?** Otherwise the limit would be useless: the attacker
+goes on guessing, and the right guess still works.
+
+**Why are the limits per address so high?** A whole hostel can share one internet address. With a limit of 5, one
+forgetful person would lock out everybody.
+
+**Which address is the right one?** On Render, all requests arrive from a proxy, which passes the visitor's address on in a
+header. The well-known one, `X-Forwarded-For`, can be filled in by the visitor, who could then invent a new address
+for every guess. According to people who examined Render, `CF-Connecting-IP` is written by Cloudflare, which stands in
+front of it. Render doesn't promise this. So the name of the header is a setting (`CLIENT_ADDRESS_HEADER`), and the most
+important limit, the one per email, doesn't need an address at all.
+
+**Why does the time matter?** Checking a password takes about a quarter of a second on purpose. If "no such account" came
+back at once, the speed of the answer would reveal who has an account.
+
+**The security headers.** `Content-Security-Policy` tells the browser to run only scripts from our own site. That matters
+because the login token is in `localStorage`, where any script on the page could read it. `frame-ancestors 'none'` stops
+other sites from showing ours inside theirs and tricking people into clicking.
+
+### How the tests build confidence
+
+- `test_authorization.py` asks the app for all its endpoints. Each one must answer 401 without a login, and 404 to someone who
+  isn't in the group. Only four endpoints are on the list of public ones.
+- `test_rate_limit.py` (14) and `test_guards.py` (8). A pretend clock tests the time window, and one test breaks Redis.
+- All tests ran on PostgreSQL as well.
+- In a real browser, with the security headers switched on: 11 wrong logins, then login as someone else, the UPI code and the
+  CSV download. The headers blocked nothing that the app needs.
+
+**On the live server:** Redis has been connected since 25 December (see "Redis was never connected"). That the address header
+holds the visitor's real address there has not been checked.
+
+### Known limits
+
+- Someone can block your login for 15 minutes by guessing wrongly on purpose. If you are already logged in, you stay
+  logged in. A "forgot password" email would solve this, but the app can't send emails.
+- Signing up with an email that is already used says so. So one can still find out whether an email has an account, but only
+  50 times an hour.
+- A login token works for 24 hours, and logging out only deletes it from the browser.
+- A request that doesn't say how large it is slips past the size limit. Browsers always say it.
+
+### Interview questions for Day 19
+1. **How does your rate limit work?**
+   A counter per email in Redis with an end time. Each try adds one in a single transaction. Above 10 the answer is 429, with
+   the time to wait.
+2. **What happens to it if Redis is down?**
+   It counts in the server's memory. That is weaker with several servers, but better than no limit.
+3. **Why not simply limit by IP address?**
+   Many people share one, and an attacker can have many. It is only the second line of defence.
+4. **How do you make sure that nobody forgets a permission check?**
+   A test goes through the app's own list of endpoints. A new one without a check fails it.
+5. **What is a timing attack?**
+   Learning a secret from how long an answer takes. Here: whether an account exists. The cure is to do the same work in
+   both cases.
+
+## Days 20 and 21 — Putting it online
+
+### What runs where
+
+| Part | Service | Why this one |
+|---|---|---|
+| Web app | Vercel | It is only files, and Vercel sends them from a server near the visitor |
+| API | Render | Runs a Python program for free, but puts it to sleep after 15 quiet minutes |
+| Database | Supabase | Free PostgreSQL |
+| Cache | Upstash | Free Redis |
+
+API, database and cache are all in Singapore. One request can need five queries, so the distance between the API and the
+database counts five times, and the distance to the visitor only once.
+
+### Files
+
+- **`render.yaml`** describes the API: what to install, how to start, which settings it needs. This is called infrastructure
+  as code: the setup is in Git, not only in somebody's memory of which buttons were clicked.
+- **`frontend/vercel.json`** has the security headers from Day 19 and one rule: every address gets `index.html`. Without it,
+  reloading `/groups/5` would be a 404, because no such file exists. React Router reads the address afterwards.
+
+### What happens after a push to `main`
+
+1. Render installs `requirements.txt` and runs `alembic upgrade head`, then `uvicorn`. If a migration fails, the server doesn't
+   start, and the new version never meets tables that don't fit.
+2. Render asks `/health`. Only when that answers does it send visitors to the new version.
+3. Vercel runs `npm run build` and puts the files online. `VITE_API_URL` is written into the files at that moment, so
+   changing it needs a new build.
+
+**The secrets are not in Git.** `sync: false` in `render.yaml` means that Render asks for the value. `JWT_SECRET` is made up by
+Render itself (`generateValue`), so no person has ever seen it.
+
+### Interview questions for Days 20 and 21
+1. **Where are the database password and the Gemini key?**
+   In the settings of Render, which gives them to the program as environment variables. The repository only has their names.
+2. **Why does the server need `CORS_ORIGINS` online, although everything worked on your laptop?**
+   The default allows `http://localhost:5173`. Online, the page has another address, and the browser blocks replies that don't
+   allow it.
+3. **What does the rewrite in `vercel.json` do?**
+   It answers every address with `index.html`. The app is one page, and React Router decides what to show.
+4. **Why does the old version keep working while a migration runs?**
+   The migrations so far only add tables and columns. Old code ignores what it doesn't know. Removing a column would need two
+   steps: first code that doesn't use it, then the migration.
+5. **What is the weakest point of this setup?**
+   The free API server: it sleeps, and it is only one. The web app waits for it (section of 26 December), and a paid plan would
+   solve both.
+
+## 25 December — Redis was never connected
+
+The log of the live server showed that every request to Redis had failed since the first day online: "Connection closed
+by server". Nobody noticed, because the app then reads the database, exactly as designed.
+
+**The first cause:** Upstash only accepts encrypted connections. Their address starts with `rediss://`, with a second s. With
+`redis://` it hangs up. `config.py` now adds the missing s for every address at `upstash.io`.
+
+**The second cause** only showed once the first was gone: the password in `REDIS_URL` was wrong. After it was corrected on
+Render, the log said `Redis: connected`.
+
+**So that it can't stay hidden again:** `describe_redis` in `cache.py` writes one line when the server starts:
+`Redis: connected`, `Redis: not set up` or `Redis: NOT WORKING`. `main.py` calls it in `lifespan`, which FastAPI runs once
+at startup.
+
+### Interview questions
+1. **What is the danger of a good fallback?**
+   It hides the failure. The app kept working, only without its cache. Whatever may fail silently has to be visible
+   somewhere else, for example in the log.
+2. **What is the difference between `redis://` and `rediss://`?**
+   The second one uses TLS, the same encryption as `https`. Without it, the password would cross the internet as
+   plain text.
+3. **Why not check Redis in `/health`?**
+   The hosting service calls `/health` every few seconds, which would use up the free Redis quota. And a server
+   whose cache is down still works, so it should not be restarted for that.
+
+## 26 December — Waiting for a sleeping server
+
+The morning check found this: after a quiet night the free server first answers `502` and needs about a minute to wake.
+Whoever opened the app at that moment read "Can't reach the server. Check your connection", although nothing was wrong.
+
+`frontend/src/api/wakeServer.ts` now asks `/health` every 3 seconds until the server answers, for at most 90 seconds, and
+only then sends the real request. `main.tsx` starts this when the page opens, so the server wakes up while the visitor
+is still typing. While the server is awake nothing is asked: every reply is remembered for 10 minutes.
+
+### Interview questions
+1. **Why not just repeat the request that failed?**
+   A failed "add expense" may have arrived, with only its reply lost. Sent twice, it would be added twice. `/health`
+   changes nothing, so it can be repeated safely.
+2. **What does it mean that a request is idempotent?**
+   Doing it twice has the same effect as doing it once. Reading is, adding an expense isn't.
+3. **What happens when three requests start at the same time?**
+   They share one promise, so the server is asked once and all three wait for the same answer.
+
+## 27 December — A test on the live site, and two fixes
+
+Claude used the live app in the browser with three accounts in one group. It made 24 random changes (adding, editing,
+payments) and worked out every balance separately after each one: no difference. It also tried wrong amounts, groups of
+other people, 15 expenses at the same moment, the CSV, and a dark, tilted, blurred copy of the sample bill, which was read
+correctly. That is not a test with real users, and the bill was a printed sample.
+
+**Two things were wrong, both in the forms:**
+
+1. Two clicks on Save in the same instant added the expense twice. The button is greyed out while saving, but only when
+   React draws the page again. `hooks/useSave.ts` now locks with a ref, which changes at once.
+2. After an error was corrected, its message stayed until the next Save. Every change now clears it.
+
+### Interview questions
+1. **What is the difference between state and a ref in React?**
+   Changing state makes React draw again, and the new value is there only then. A ref changes at once and draws
+   nothing. A lock needs the first property, a greyed-out button the second, so both are used.
+2. **Would the lock also help if the internet connection drops?**
+   No. If the request arrived but the reply got lost, the user presses Save again and gets two expenses. That
+   would need a unique key sent with each form, which the server remembers. It is a known limit.
+3. **How do you test calculations without trusting the program that you test?**
+   Work them out a second way. Here the balances were added up from the list of expenses and payments, and
+   compared with what the server said.
+
+## 27 December — Leaving and deleting a group
+
+The live test left a test group behind that nobody could remove. Now there are two ways to end a group:
+
+- **Leave:** for everybody except the creator, with a balance of exactly ₹0.
+- **Delete:** only for the creator, and only when *everybody* is at ₹0, because it removes everybody's records.
+
+The expense list also shows only the newest 10 now, with **Show older** below.
+
+### How it works
+
+- `group_members.left_at` (migration 0006) says when somebody left. The row stays, because old expenses still need the
+  name. Adding the person again empties `left_at`, and everything is as before.
+- `load_member_ids` in `deps.py` returns only people who are still in the group. So the check "everyone must be in this
+  group" also refuses new expenses with someone who left, without any new code.
+- `require_nobody_left` refuses to change an **old** expense or payment of someone who left (409). They left with ₹0,
+  and a change would give them a debt in a group that they can't open.
+- Deleting is a single `DELETE`. The database removes the expenses, splits, payments and history (`ON DELETE CASCADE`).
+- `LeaveOrDelete.tsx` greys the button out while it isn't allowed, but the server decides.
+
+### The race, and the lock
+
+Karan has ₹0 and leaves. In the same instant Riya adds a dinner with him. Each request checks first, and each finds
+everything in order. Both succeed, and Karan owes money in a group that he has left.
+
+`MemberGroupToChange` prevents this. It loads the group with `SELECT ... FOR UPDATE`, so changes to one group take turns.
+Whoever comes second sees what the first one did. It also replaces the old lock on a single expense. Two tests on
+PostgreSQL fail without the lock.
+
+### Known limits
+
+- "Who owes whom" can still show an arrow through a person who left, if they owed one friend exactly what another
+  friend owed them. Their own total is ₹0, and the Settle-Up plan leaves them out.
+- The creator can't hand the group over to somebody else.
+
+### Interview questions
+1. **What is a race condition? Give an example from your project.**
+   Two requests that are correct alone and wrong together, like leaving a group while a friend adds a dinner. Each
+   checks before the other one has saved.
+2. **What does `SELECT ... FOR UPDATE` do, and what does it cost?**
+   It locks the row until the transaction ends, so the next one has to wait. Changes to the same group happen one
+   after the other. Other groups, and everybody who only reads, are not held up.
+3. **Why mark a member as left instead of deleting the row?**
+   This is called a soft delete. The past still refers to the person: their name in old expenses and in the CSV.
+4. **Why does a group really get deleted, and isn't only marked?**
+   Nothing outside refers to it, and people who delete something expect that it is gone.
+5. **Why check in the server what the button already prevents?**
+   Anybody can send a request without the web page. And the page may be out of date: a friend can add an expense
+   while I look at it.
+
+## Day 23 — The performance check
+
+Day 22 found no problems to fix, so this day only asks one question: does the app get slow when a group gets old? A
+hostel wing that writes down three expenses a day has about 1000 after a year.
+
+### Measuring first
+
+`backend/tests/measure_speed.py` builds two groups of 10 people, one with 50 expenses and one with 1000, and opens every
+page 20 times. It is a script, not a test: `python -m tests.measure_speed`. These are its numbers on PostgreSQL, on the
+computer where the code was written:
+
+| 1000 expenses | Time | Queries | Size | Sent |
+|---|---|---|---|---|
+| My groups | 8 ms | 2 | 0.1 kB | 0.1 kB |
+| One group | 9 ms | 3 | 0.8 kB | 0.8 kB |
+| Balances | 15 ms | 5 | 1.8 kB | 0.2 kB |
+| **Expenses** | **207 ms** | 5 | **721 kB** | **28 kB** |
+| Payments | 10 ms | 3 | 12 kB | 0.6 kB |
+| Activity | 8 ms | 3 | 0 kB | 0 kB |
+| CSV export | 153 ms | 7 | 119 kB | 9 kB |
+
+With 50 expenses, every page takes 8 to 16 ms. (The history is empty in this test data. It never sends more than 200 lines.)
+
+- **The balances stay fast.** The database adds up the 10,000 shares and sends back one line per pair of people.
+- **The number of queries doesn't grow with the group**, or hardly: SQLAlchemy loads the shares of 500 expenses per
+  query, so 1000 expenses need one more.
+- **The list of expenses was too big**: 721 kB, which takes several seconds on a slow phone connection.
+
+### The fix: compression
+
+One line in `main.py` adds `GZipMiddleware`. The browser says in every request that it understands gzip
+(`Accept-Encoding`), the server packs the reply, and the browser unpacks it. The React code doesn't notice. Packing took
+less time than the measurements vary by.
+
+A list of expenses is easy to pack, because every line repeats the same words (`"share_paise":`, `"user_id":`). The test
+data is even easier than real data, since all descriptions are alike, so expect less than a factor of 26 in real life.
+
+**The order matters.** The guards in `guards.py` pass a reply on in pieces. If gzip came after them, it couldn't know how
+long the reply is, and would pack even an empty list. So it is added *before* the guards, which puts it closer to the
+endpoints.
+
+### The tests
+
+`tests/test_performance.py` tests no times, because they depend on the computer. It tests what makes an app slow:
+
+- A group with 40 expenses must need exactly as many queries as one with 2. Without `selectinload` in the expense list,
+  this test fails.
+- Long replies are packed and still say the same, short ones are not packed.
+
+### Known limits
+
+- The numbers don't include the network, or the free server, which has a slower processor. The live site was not measured.
+- The app loads all expenses of a group and shows 10. With several thousand, the server should send them page by
+  page. For a hostel wing that is years away, so the simpler code stays.
+
+### Interview questions
+1. **What is the N+1 problem?**
+   One query for a list, and then one more for each of its N entries. With 1000 expenses that would be 1001 trips to
+   the database. `selectinload` fetches all the shares together.
+2. **How do you find out why a page is slow?**
+   Measure before changing anything: the time, the number of queries and the size of the reply. Here the time was fine and
+   the size wasn't, so a faster query would have fixed the wrong thing.
+3. **Why does a test count queries and not milliseconds?**
+   A time depends on the computer and on what else it is doing, so such a test fails at random. The number of queries is
+   the same everywhere.
+4. **What does gzip cost, and when is it not worth it?**
+   Some processor time for every reply. Short replies hardly get smaller, and photos are already compressed.
+5. **Which index helps the balances, and why?**
+   The one on `expenses.group_id`. The database goes straight to the expenses of this group and doesn't read those of all
+   the others.
+
+## Day 24 — The README: a diagram and three screenshots
+
+Somebody who opens the repository should understand in a minute what the app does and how it is built. The README now
+starts with three screenshots and has a section called Architecture.
+
+- **The screenshots** (`docs/images/`) come from the app on a computer, filled by `python -m app.seed`. Aman, Riya, Karan and
+  Neha don't exist, and no bank uses the UPI ending `@example`. The live site was not used, because real names and
+  email addresses would be in the pictures.
+- **There is no picture of the bill scan.** The scan needs a Gemini key, which exists only on the live server. Showing
+  invented items as if they had been read from a photo would not be honest.
+- **The diagram** is text inside the README (Mermaid), and GitHub draws it. A change to it shows up in Git like a change
+  to code, and there is no separate drawing that gets out of date.
+
+### One request through the whole diagram
+
+Karan opens the Rishikesh trip, and his browser asks for `GET /groups/2/balances`:
+
+1. `api/client.ts` sends the request with his login token. If the server is asleep, `wakeServer.ts` wakes it up first.
+2. `guards.py` checks the size. `deps.py` turns the token into a user and checks that Karan is in this group. If not, he
+   gets 404, and nothing after this step runs.
+3. `routers/balances.py` asks Redis for the finished balances of this version of the group (`cache.py`).
+4. If they aren't there, PostgreSQL adds up who paid how much for whom. `balances.py` and `settle_up.py` turn that into
+   balances and payments, and the result is kept in Redis for an hour.
+5. The reply goes back as JSON. React draws "You pay Aman ₹1,142.50", and `upi.ts` builds the link and the QR code in the
+   browser. The server isn't needed for that.
+
+If you can tell this story without looking, you can explain the project.
+
+### Interview questions
+1. **Explain your architecture in three sentences.**
+   A React app in the browser talks to a FastAPI server in JSON. The server checks who is asking, works out the money in
+   whole paise and keeps everything in PostgreSQL. Redis and Gemini make it faster and more convenient, but it works
+   without them.
+2. **Why is the money maths separate from the routers?**
+   It is plain functions with numbers in and numbers out. They can be tested without a server or a database, and changing the
+   web part can't break them.
+3. **What happens if PostgreSQL is down?**
+   Then the app doesn't work. It is the only part that can't be replaced, because it holds the only copy of the data.
+4. **Why are the web app and the API on two different services?**
+   The web app is only files, which Vercel sends from a server near the visitor. The API is a running program. The price is
+   CORS: the API has to allow the address of the web app.
+5. **Does a failing test stop a bad version from going online?**
+   No. Render and Vercel start at the push and don't wait for GitHub Actions. That is why all tests are run before pushing. A
+   bigger team would let the deployment wait for the tests.
+
+## Day 25 — The demo script, and reading everything again
+
+### What was built
+
+- **`docs/DEMO_SCRIPT.md`**: a two-minute demo with what to click and what to say, how to prepare the group, what to do if
+  something fails, and likely questions.
+- **`docs/images/sample-bill.png`**: a bill for the scan, drawn for this demo. The place and the prices are made up.
+- **`backend/tests/test_demo_script.py`** goes through the demo with the data from `app/seed.py` and looks for each amount in the
+  text of the script. If a change to the code or to the demo data changes an amount, the test fails before you say a wrong
+  number in front of people. GitHub Actions now also runs it when only `docs/` changes.
+- **This document** got the study guide at the top, answers for Day 1, and the section about Days 20 and 21. "Known limits" that a
+  later day solved now say so.
+
+### The numbers of the demo, worked out by hand
+
+Try this on paper, because it uses Days 6, 8 and 16 together. Karan's balance at the start:
+
+| | Karan paid | Karan's share |
+|---|---|---|
+| Bus tickets ₹1,240, four equal parts | | 310.00 |
+| Rafting ₹4,000, four equal parts | | 1,000.00 |
+| Cafe lunch ₹1,330, his part is 25% | | 332.50 |
+| Payment to Aman | 500.00 | |
+| **Total** | **500.00** | **1,642.50** |
+
+500 − 1,642.50 = **−1,142.50**: he owes ₹1,142.50.
+
+Then he pays the dinner of ₹1,008. The food costs ₹960 and the tax is 5%, so everything is multiplied by 1.05. Neha shares
+₹680 of food with three others: 170 × 1.05 = **178.50**. The other three also share the chicken for ₹280:
+(170 + 93.33…) × 1.05 = **276.50**. Karan is up by 1,008 − 276.50 = 731.50, and −1,142.50 + 731.50 = **−411.00**.
+
+### What was checked, and what wasn't
+
+Claude followed the script in a real browser on a computer, with the real web app and API, starting from an empty database.
+Every step and amount was right. Only Gemini was replaced by a stand-in that returned the contents of the sample bill. So **the
+real Gemini had not read this sample yet**, and the script asks you to try it once before the demo. (Later that day the live
+app read it correctly twice, as the script now says.)
+
+### Interview questions
+1. **Why test a document?**
+   Numbers in a text get out of date without anybody noticing. The test connects them to the program that produces them.
+2. **Why does the test go through the API and not call `net_balances` directly?**
+   It should do what the person in the demo does: log in, add an expense, record a payment. So it also covers the parts between.
+3. **Karan pays ₹1,008 for dinner. Why does his debt fall by only ₹731.50?**
+   ₹276.50 of the dinner was his own. He only lent the others the rest.
+4. **Why is a stand-in for Gemini good enough here, and what does it not show?**
+   It shows that our code does the right thing with a correct answer. It doesn't show how well Gemini reads this picture.
+5. **Why does the demo use made-up people on the live app?**
+   The page shows names and email addresses. A video is public, and friends haven't agreed to be in it.
+
+## Day 26 — Buffer, 30 December: two problems with the login
+
+Claude read the whole program again and compared the comments with what the code really does. Two things were wrong, both in
+the browser part of the login. Neither was reported by a user.
+
+### 1. No login at all when the browser blocks storage
+
+Some privacy settings forbid websites to use `localStorage`. Every call to it then throws an error. The comment in
+`tokenStorage.ts` promised that "the app still works" in that case, but it didn't:
+
+1. `POST /auth/login` returned a token, and `saveToken` failed silently.
+2. `GET /auth/me` came next. `loadToken` found nothing, so the request went out without a token.
+3. The server answered 401, and the login page showed an error, although the password was right.
+
+Now `saveToken` keeps the token in the variable `unsavedToken` if `localStorage` refuses it, and `loadToken` looks there first. A
+variable is gone after a reload, so you have to log in again then. That is the price, and the comment says so.
+
+### 2. Two tabs, two people
+
+All tabs of a browser share `localStorage`. Suppose Aman has the app open in tab 1, and Riya logs in in tab 2. Tab 1 still said
+"Aman", but it read the token fresh for every request, so everything saved there was saved **as Riya**. After a log-out in tab 2,
+tab 1 only showed errors.
+
+The browser helps here: when one tab changes `localStorage`, all *other* tabs get a `storage` event.
+
+| File | What it does now |
+|---|---|
+| `src/auth/tokenStorage.ts` | `onTokenChangedElsewhere` listens for that event and calls a function if it was about our token |
+| `src/auth/AuthProvider.tsx` | Then starts again as after a reload: no token means signed out, a token means "checking" whose it is |
+
+The effect that checks the token now depends on `state` and not on `state.status`. If a second token arrives while the first one is
+being checked, the status stays "checking", so the effect would not have run again. The state is a new object, though, so now it does.
+
+### How the tests build confidence
+
+Three new tests in `auth.test.tsx`: log in and out with a `localStorage` that always throws, a log-out in another tab, and another
+person logging in there. All three fail with the old code. The same steps were also done in a real Chromium browser with two tabs, against
+the API on the same computer. The live site was not used.
+
+### Known limits
+
+- Two people can't use two tabs of one browser at the same time. The last login counts for all tabs. A private window is separate.
+- A half-typed form in tab 1 is lost when somebody logs in in tab 2.
+
+### Interview questions for Day 26
+1. **What is the difference between `localStorage` and a variable?**
+   A variable belongs to one tab and is gone after a reload. `localStorage` belongs to the website, so all tabs share it, and it stays.
+2. **How does one tab find out what happened in another one?**
+   Through the `storage` event. The browser sends it to every tab of the same site except the one that made the change.
+3. **Why was showing the wrong name a real problem?**
+   The server decides by the token who is asking, not by the page. An expense or payment would have been recorded by a
+   different person than the one on the screen.
+4. **An error was caught and ignored. When is that fine, and when is it dangerous?**
+   Fine if there really is another way to go on. Here the comment said there was, but nobody had tried it. A `catch` with a promise
+   in its comment deserves a test.
+5. **Why not remember the token only in a variable, which scripts can't read so easily?**
+   Then every reload would log you out. That is safer but annoying, so the variable is only the fallback.

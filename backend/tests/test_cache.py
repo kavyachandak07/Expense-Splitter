@@ -4,7 +4,7 @@ import fakeredis
 import pytest
 from redis import ConnectionError as RedisConnectionError
 
-from app.cache import KEEP_SECONDS, BalanceCache, get_balance_cache
+from app.cache import KEEP_SECONDS, BalanceCache, describe_redis, get_balance_cache
 from app.main import app
 from app.models import Group
 from app.routers.balances import work_out_balances
@@ -164,3 +164,15 @@ def test_two_environments_can_share_one_redis(client, people, redis):
     read(client, people["Aman"])
     use_redis(redis, environment="production")
     assert read(client, people["Aman"])[1] == "miss"
+
+
+# --- The line in the log at startup ---------------------------------------------------------------
+
+
+def test_startup_says_whether_redis_works():
+    server = fakeredis.FakeServer()
+    redis = fakeredis.FakeRedis(server=server)
+    assert describe_redis(None) == "Redis: not set up"
+    assert describe_redis(redis) == "Redis: connected"
+    server.connected = False
+    assert "NOT WORKING" in describe_redis(redis)

@@ -5,11 +5,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { listActivity } from "../api/groups";
 import type { GroupDetail } from "../api/types";
 import { useCurrentUser } from "../auth/authContext";
-import { Card, ErrorMessage, LoadingMessage, RowButton } from "../components/ui";
+import { Card, LoadError, LoadingMessage, RowButton } from "../components/ui";
 import { shortDate } from "../dates";
 import { useApiData } from "../hooks/useApiData";
 import { activityText } from "./activityText";
-import { makeNameOf } from "./names";
+import { everyoneIn, makeNameOf } from "./names";
 
 const PAGE = 10;
 const MOST = 200; // the server's limit
@@ -22,7 +22,7 @@ interface ActivitySectionProps {
 
 export function ActivitySection({ group, changes }: ActivitySectionProps) {
   const me = useCurrentUser();
-  const nameOf = makeNameOf(group.members, me.id);
+  const nameOf = makeNameOf(everyoneIn(group), me.id);
   const [limit, setLimit] = useState(PAGE);
   // "Show older" asks for a longer list from the start. That repeats a few lines, but new lines
   // that arrived in the meantime can't cause a gap or a double.
@@ -40,7 +40,7 @@ export function ActivitySection({ group, changes }: ActivitySectionProps) {
     <section>
       <h2 className="mb-2 text-lg font-semibold">Activity</h2>
       {activity.status === "loading" && <LoadingMessage>Loading activity…</LoadingMessage>}
-      {activity.status === "error" && <ErrorMessage>{activity.message}</ErrorMessage>}
+      {activity.status === "error" && <LoadError message={activity.message} onRetry={reload} />}
       {activity.status === "ready" && activity.data.length === 0 && (
         <Card className="text-slate-600">Nothing has happened here yet.</Card>
       )}

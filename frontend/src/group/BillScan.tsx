@@ -6,7 +6,8 @@ import { scanBill } from "../api/billScan";
 import { errorText } from "../api/client";
 import type { ExpenseInput, GroupDetail, User } from "../api/types";
 import { useCurrentUser } from "../auth/authContext";
-import { Button, ErrorMessage, LoadingMessage, RowButton, SelectField, TextField } from "../components/ui";
+import { Button, Choice, ErrorMessage, LoadingMessage, RowButton, SelectField, TextField } from "../components/ui";
+import { useSave } from "../hooks/useSave";
 import { formatRupees } from "../money";
 import {
   addLine,
@@ -97,30 +98,27 @@ interface BillReviewProps {
 function BillReview({ bill, setBill, members, save, onUseTotal, onCancel }: BillReviewProps) {
   const me = useCurrentUser();
   const nameOf = makeNameOf(members, me.id);
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const { saving, error, setError, run } = useSave(save);
   const total = billTotal(bill);
   const warning = totalWarning(bill);
   const result = checkBill(bill); // worked out again on every change, for the shares at the bottom
 
-  function changeLine(id: number, changes: Partial<BillLine>) {
-    setBill({ ...bill, lines: bill.lines.map((line) => (line.id === id ? { ...line, ...changes } : line)) });
+  function change(changed: BillDraft) {
+    setBill(changed);
+    setError(null); // it was about the old values
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  function changeLine(id: number, changes: Partial<BillLine>) {
+    change({ ...bill, lines: bill.lines.map((line) => (line.id === id ? { ...line, ...changes } : line)) });
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!result.ok) {
       setError(result.message);
       return;
     }
-    setError(null);
-    setSaving(true);
-    try {
-      await save(result.input); // on success the parent closes this form
-    } catch (caught) {
-      setError(errorText(caught));
-      setSaving(false);
-    }
+    void run(result.input); // on success the parent closes this form
   }
 
   return (
@@ -135,12 +133,12 @@ function BillReview({ bill, setBill, members, save, onUseTotal, onCancel }: Bill
         label="What was it for?"
         maxLength={200}
         value={bill.description}
-        onChange={(e) => setBill({ ...bill, description: e.target.value })}
+        onChange={(e) => change({ ...bill, description: e.target.value })}
       />
       <SelectField
         label="Paid by"
         value={bill.paidById}
-        onChange={(e) => setBill({ ...bill, paidById: Number(e.target.value) })}
+        onChange={(e) => change({ ...bill, paidById: Number(e.target.value) })}
       >
         {members.map((member) => (
           <option key={member.id} value={member.id}>
@@ -158,18 +156,18 @@ function BillReview({ bill, setBill, members, save, onUseTotal, onCancel }: Bill
             members={members}
             nameOf={nameOf}
             onChange={(changes) => changeLine(line.id, changes)}
-            onRemove={() => setBill({ ...bill, lines: bill.lines.filter((old) => old.id !== line.id) })}
+            onRemove={() => change({ ...bill, lines: bill.lines.filter((old) => old.id !== line.id) })}
           />
         ))}
       </ul>
-      <RowButton className="-ml-2" onClick={() => setBill(addLine(bill, members))}>
+      <RowButton className="-ml-2" onClick={() => change(addLine(bill, members))}>
         Add an item
       </RowButton>
 
       <TextField
         label="Tax and other charges, minus discounts (₹)"
         value={bill.charges}
-        onChange={(e) => setBill({ ...bill, charges: e.target.value })}
+        onChange={(e) => change({ ...bill, charges: e.target.value })}
       />
       <p className="font-medium">Total: {total === null ? "fill in every price" : formatRupees(total)}</p>
       {warning && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">{warning}</p>}
@@ -231,18 +229,16 @@ function LineFields({ number, line, members, nameOf, onChange, onRemove }: LineF
           onChange={(e) => onChange({ price: e.target.value })}
         />
       </div>
-      <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+      <fieldset className="flex flex-wrap items-center gap-x-4 text-sm">
         <legend className="sr-only">Who shared item {number}</legend>
         {members.map((member) => (
-          <label key={member.id} className="flex items-center gap-2 py-1">
-            <input
-              type="checkbox"
-              className="h-4 w-4 accent-teal-700"
-              checked={line.sharedBy.includes(member.id)}
-              onChange={() => toggle(member.id)}
-            />
-            {capitalised(nameOf(member.id))}
-          </label>
+          <Choice
+            key={member.id}
+            type="checkbox"
+            label={capitalised(nameOf(member.id))}
+            checked={line.sharedBy.includes(member.id)}
+            onChange={() => toggle(member.id)}
+          />
         ))}
         <RowButton className="ml-auto" aria-label={`Remove item ${number}`} onClick={onRemove}>
           Remove

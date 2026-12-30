@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import Depends, HTTPException, Path, status
 from fastapi.security import OAuth2PasswordBearer
-from sqlalchemy import select
+from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -44,13 +44,15 @@ MAX_ID = 2**31 - 1
 IdInUrl = Annotated[int, Path(ge=1, le=MAX_ID)]
 
 
-def get_group_for_member(group_id: IdInUrl, current_user: CurrentUser, db: DbSession) -> Group:
-    """Load the group named in the URL, but only if the logged-in user belongs to it."""
-    group = db.scalar(
+def _group_of_member(group_id: int, user: User) -> Select[tuple[Group]]:
+    return (
         select(Group)
         .join(GroupMember, GroupMember.group_id == Group.id)
-        .where(Group.id == group_id, GroupMember.user_id == current_user.id)
+        .where(Group.id == group_id, GroupMember.user_id == user.id, GroupMember.left_at.is_(None))
     )
+
+
+def _found(group: Group | None) -> Group:
     if group is None:
         # "Does not exist" and "exists, but you are not in it" get the same answer, so nobody
         # can find out which group ids are real by trying them one by one.
@@ -58,15 +60,53 @@ def get_group_for_member(group_id: IdInUrl, current_user: CurrentUser, db: DbSes
     return group
 
 
+def get_group_for_member(group_id: IdInUrl, current_user: CurrentUser, db: DbSession) -> Group:
+    """Load the group named in the URL, but only if the logged-in user belongs to it."""
+    return _found(db.scalar(_group_of_member(group_id, current_user)))
+
+
+def get_group_to_change(group_id: IdInUrl, current_user: CurrentUser, db: DbSession) -> Group:
+    """The same, and lock the group until this request commits, so that changes take turns.
+
+    Otherwise Karan could leave with ₹0 in the very moment in which Riya adds a dinner with him.
+    Each request would find everything in order, and together they would leave him with a debt in a
+    group that he can't open any more.
+    """
+    return _found(db.scalar(_group_of_member(group_id, current_user).with_for_update()))
+
+
 MemberGroup = Annotated[Group, Depends(get_group_for_member)]
+MemberGroupToChange = Annotated[Group, Depends(get_group_to_change)]
 
 
 def load_member_ids(db: Session, group: Group) -> list[int]:
-    """The id of everyone in the group, lowest first."""
+    """The id of everyone who is in the group now, lowest first."""
     return list(
         db.scalars(
             select(GroupMember.user_id)
-            .where(GroupMember.group_id == group.id)
+            .where(GroupMember.group_id == group.id, GroupMember.left_at.is_(None))
             .order_by(GroupMember.user_id)
         )
     )
+
+
+def require_nobody_left(db: Session, group: Group, user_ids: set[int]) -> None:
+    """Stop a change to an old expense or payment if someone in it has left the group.
+
+    They left with a balance of exactly ₹0, and the change would give them a new debt.
+    """
+    names = db.scalars(
+        select(User.name)
+        .join(GroupMember, GroupMember.user_id == User.id)
+        .where(
+            GroupMember.group_id == group.id,
+            GroupMember.user_id.in_(user_ids),
+            GroupMember.left_at.is_not(None),
+        )
+        .order_by(User.id)
+    ).all()
+    if names:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"{names[0]} has left the group, so this can't be changed any more",
+        )

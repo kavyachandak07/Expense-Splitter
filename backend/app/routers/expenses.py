@@ -7,7 +7,15 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.activity import log_expense
-from app.deps import CurrentUser, DbSession, IdInUrl, MemberGroup, load_member_ids
+from app.deps import (
+    CurrentUser,
+    DbSession,
+    IdInUrl,
+    MemberGroup,
+    MemberGroupToChange,
+    load_member_ids,
+    require_nobody_left,
+)
 from app.models import ActivityKind, Expense, ExpenseSplit, Group, utcnow
 from app.schemas import EqualSplit, ExactSplit, ExpenseInput, ExpenseOut
 from app.splits import SplitError, split_by_percent, split_equally, split_exactly
@@ -16,15 +24,13 @@ router = APIRouter(prefix="/groups/{group_id}/expenses", tags=["expenses"])
 
 
 def get_expense_to_change(
-    expense_id: IdInUrl, group: MemberGroup, current_user: CurrentUser, db: DbSession
+    expense_id: IdInUrl, group: MemberGroupToChange, current_user: CurrentUser, db: DbSession
 ) -> Expense:
     """Load the expense named in the URL, if the logged-in user may edit or delete it."""
-    # FOR UPDATE locks the row until this request commits. Two people saving the same expense
-    # then take turns, instead of mixing half of one split with half of the other.
+    # The group is locked (see MemberGroupToChange). Two people saving the same expense therefore
+    # take turns, instead of mixing half of one split with half of the other.
     expense = db.scalar(
-        select(Expense)
-        .where(Expense.id == expense_id, Expense.group_id == group.id)
-        .with_for_update()
+        select(Expense).where(Expense.id == expense_id, Expense.group_id == group.id)
     )
     if expense is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Expense not found")
@@ -34,6 +40,8 @@ def get_expense_to_change(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only the person who added this expense or paid for it can change it",
         )
+    people = {expense.paid_by_id, *(split.user_id for split in expense.splits)}
+    require_nobody_left(db, group, people)
     return expense
 
 
@@ -69,7 +77,7 @@ def build_splits(db: Session, group: Group, data: ExpenseInput) -> list[ExpenseS
 
 @router.post("", response_model=ExpenseOut, status_code=status.HTTP_201_CREATED)
 def add_expense(
-    data: ExpenseInput, group: MemberGroup, current_user: CurrentUser, db: DbSession
+    data: ExpenseInput, group: MemberGroupToChange, current_user: CurrentUser, db: DbSession
 ) -> Expense:
     """Any member can add an expense, including one that somebody else paid for."""
     expense = Expense(
@@ -106,7 +114,7 @@ def list_expenses(group: MemberGroup, db: DbSession) -> list[Expense]:
 def edit_expense(
     data: ExpenseInput,
     expense: ExpenseToChange,
-    group: MemberGroup,
+    group: MemberGroupToChange,
     current_user: CurrentUser,
     db: DbSession,
 ) -> Expense:
@@ -136,7 +144,10 @@ def edit_expense(
 
 @router.delete("/{expense_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_expense(
-    expense: ExpenseToChange, group: MemberGroup, current_user: CurrentUser, db: DbSession
+    expense: ExpenseToChange,
+    group: MemberGroupToChange,
+    current_user: CurrentUser,
+    db: DbSession,
 ) -> None:
     """Remove the expense. Its splits go with it, but the history keeps a line about it."""
     log_expense(db, ActivityKind.EXPENSE_DELETED, current_user, expense)

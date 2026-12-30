@@ -18,6 +18,7 @@ from sqlalchemy.pool import StaticPool
 from app.config import Settings
 from app.db import Base, get_db, make_engine
 from app.main import app
+from app.rate_limit import RateLimiter, get_rate_limiter
 from app.security import create_access_token
 
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
@@ -88,6 +89,9 @@ def client(engine):
             session.close()
 
     app.dependency_overrides[get_db] = _override_get_db
+    # Fresh counters for every test, or the 51st sign-up of the whole run would be refused.
+    limiter = RateLimiter(None, "test")
+    app.dependency_overrides[get_rate_limiter] = lambda: limiter
     with TestClient(app) as c:
         yield c
     app.dependency_overrides.clear()

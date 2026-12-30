@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from "react";
 
-import { errorText } from "../api/client";
+import { ApiError, errorText } from "../api/client";
 
 export type LoadState<T> =
   | { status: "loading" }
-  | { status: "error"; message: string }
+  | { status: "error"; message: string; notFound: boolean } // notFound: asking again won't help
   | { status: "ready"; data: T; outdated?: boolean }; // outdated: a newer version is on its way
 
 type SetLoadState<T> = Dispatch<SetStateAction<LoadState<T>>>;
@@ -30,7 +30,10 @@ export function useApiData<T>(load: () => Promise<T>): [LoadState<T>, SetLoadSta
         if (!cancelled) setState({ status: "ready", data });
       },
       (error: unknown) => {
-        if (!cancelled) setState({ status: "error", message: errorText(error) });
+        if (!cancelled) {
+          const notFound = error instanceof ApiError && error.status === 404;
+          setState({ status: "error", message: errorText(error), notFound });
+        }
       },
     );
     // If the page closes, or `load` or `reloads` changes, before the reply arrives, ignore that old reply.

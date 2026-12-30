@@ -3,7 +3,9 @@
 Nothing here knows about HTTP or the database, so each function is easy to test on its own.
 """
 
+import secrets
 from datetime import UTC, datetime, timedelta
+from functools import lru_cache
 
 import bcrypt
 import jwt
@@ -30,6 +32,17 @@ def verify_password(password: str, password_hash: str) -> bool:
     if len(password_bytes) > MAX_PASSWORD_BYTES:
         return False  # can't belong to any account, and newer bcrypt versions raise on it
     return bcrypt.checkpw(password_bytes, password_hash.encode("ascii"))
+
+
+@lru_cache
+def _hash_of_no_password() -> str:
+    return hash_password(secrets.token_hex(16))
+
+
+def pretend_to_verify(password: str) -> None:
+    """Take as long as a real check. Otherwise a fast "wrong password" would reveal that there is
+    no account with this email."""
+    verify_password(password, _hash_of_no_password())
 
 
 def create_access_token(user_id: int) -> str:

@@ -46,15 +46,18 @@ Status legend: `[x]` done · `[ ]` pending
 - [x] **Day 15 (23 Dec):** UPI deep link (`upi://pay?...`) for each settle-up transfer + QR code
 - [x] **Day 16 (24 Dec):** AI bill scan — upload a canteen bill photo, Google Gemini (free tier, model with image input) extracts items/total, pre-fills the expense form. Key read from the `GEMINI_API_KEY` environment variable (never committed); the feature is hidden when the key is missing, and tests mock the API. Decision: item-wise. List every item with its price, let the user tick who shared each one, and save the result as an exact split; tax and other charges are shared in proportion, in whole paise. Splitting only the total stays available, and the user always reviews and can correct the scan before saving
 - [x] **Day 17 (24 Dec):** CSV export of group ledger; activity feed. Decision: one CSV per group with every expense and settlement, plus a column for each member's share. No separate monthly summary
-- [ ] **Day 18 (25 Dec):** Mobile UI polish, empty states, error handling, loading states
-- [ ] **Day 19 (25 Dec):** Security pass — rate limiting on auth, input validation (including null characters in the login email), authorization tests
+- [x] **Day 18 (25 Dec):** Mobile UI polish, empty states, error handling, loading states
+- [x] **Day 19 (25 Dec):** Security pass — rate limiting on auth, input validation (including null characters in the login email), authorization tests
 
 ### Week 4 — Deploy, real users, demo
-- [ ] **Day 20 (26 Dec):** Deploy API to Render + DB on Supabase + Redis on Upstash. Live since 24 Dec: https://hostelsplit-api-nuoe.onrender.com (database works). Bill scan works on the live server (25 Dec, with a printed sample bill). Still to confirm: Redis on the live server
-- [ ] **Day 21 (26 Dec):** Deploy frontend to Vercel; end-to-end smoke test on live URLs. Live since 24 Dec: https://hostel-split-one.vercel.app. Tested live with two accounts on 25 Dec: sign-up, group, equal split, balances, settle-up, recording a payment, CSV, and reading a bill. Still to do: save a scanned bill with an uneven split
-- [ ] **Day 22 (27 Dec):** Real hostel test with 3–4 friends; fix edge cases found
-- [ ] **Day 23 (28 Dec):** Fixes from real usage; performance check
-- [ ] **Day 24 (28 Dec):** README with architecture diagram, screenshots, live link
-- [ ] **Day 25 (29 Dec):** Demo script + walkthrough doc final pass
-- [ ] **Day 26 (30 Dec):** Buffer / final fixes
+- [x] **Day 20 (26 Dec):** Deploy API to Render + DB on Supabase + Redis on Upstash. Live since 24 Dec: https://hostelsplit-api-nuoe.onrender.com (database works). Bill scan works on the live server (25 Dec, with a printed sample bill). Redis connected on 25 Dec, after two fixes (encryption, password)
+- [x] **Day 21 (26 Dec):** Deploy frontend to Vercel; end-to-end smoke test on live URLs. Live since 24 Dec: https://hostel-split-one.vercel.app. Tested live with two accounts on 25 Dec: sign-up, group, equal split, balances, settle-up, recording a payment, CSV, and reading a bill. Second live test on 27 Dec by Claude in the browser, with three accounts: 24 random changes with every balance worked out separately, wrong input, permissions, 15 expenses at once, and two scanned bills, one saved with an uneven split
+- [x] **Extra (27 Dec):** Leave group, delete group, and "Show older" for long lists of expenses. Found missing during the live test
+- [x] **Day 22 (27 Dec):** Real hostel test with 3–4 friends; fix edge cases found. 4–5 friends of Vaibhav tried the live app on phones and laptops. He reports that they liked it and found no problems. Covered: equal and uneven splits, a scanned bill (a sample image, not a paper bill), recording payments, leaving and deleting a group
+- [x] **Day 23 (28 Dec):** Fixes from real usage (none needed: Day 22 found no problems); performance check. Measured on a computer, not on the live site: with 1000 expenses the list was 721 kB, now it is sent compressed
+- [x] **Day 24 (28 Dec):** README with architecture diagram, screenshots, live link. Keep its sections "Tried by students", "Strengths and next steps" and "AI use" as they are
+- [x] **Day 25 (29 Dec):** Demo script + walkthrough doc final pass. The script is docs/DEMO_SCRIPT.md, and a test checks its amounts. The walkthrough has a study guide at the top. The real Gemini read docs/images/sample-bill.png correctly twice on 29 December
+- [ ] **Day 26 (30 Dec):** Buffer / final fixes. 30 Dec: logging in works when the browser blocks storage, and a second tab notices when somebody else logs in or out
+  - The final pull request (Expense Splitter #178) has been open since 30 Dec and is waiting for review, so from now on only real bugs
+    are fixed. The live app was checked after the fixes of 30 Dec.
 - [ ] **Day 27 (3 Jan):** Record 2-minute demo video; submit before the 4 Jan deadline

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Navigate, Outlet, useLocation } from "react-router";
 
 import { useAuth } from "../auth/authContext";
+import { SlowServerHint } from "./SlowServerHint";
 import { Button } from "./ui";
 
 /**
@@ -14,7 +15,12 @@ export function RequireAuth() {
 
   switch (state.status) {
     case "checking":
-      return <FullPageMessage>Loading…</FullPageMessage>;
+      return (
+        <FullPageMessage>
+          <p>Loading…</p>
+          <SlowServerHint />
+        </FullPageMessage>
+      );
     case "unreachable":
       return (
         <FullPageMessage>

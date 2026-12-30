@@ -23,12 +23,11 @@ export function MemberList({ group }: { group: GroupDetail }) {
                 {member.id === me.id && <span className="ml-1 text-sm font-normal text-slate-500">(you)</span>}
               </p>
               <p className="truncate text-sm text-slate-500">{member.email}</p>
+              {member.id === group.created_by_id && (
+                // Below the name, not beside it: on a narrow phone it left no room for the email.
+                <p className="text-xs text-teal-800">created the group</p>
+              )}
             </div>
-            {member.id === group.created_by_id && (
-              <span className="ml-auto shrink-0 rounded-full bg-teal-50 px-2 py-0.5 text-xs text-teal-800">
-                created the group
-              </span>
-            )}
           </li>
         ))}
       </ul>
@@ -79,7 +78,7 @@ export function AddMemberForm({ groupId, onAdded }: AddMemberFormProps) {
   }
 
   return (
-    <Card>
+    <Card id="add-member">
       <h2 className="mb-1 text-lg font-semibold">Add a member</h2>
       <p className="mb-3 text-sm text-slate-600">They need a HostelSplit account first.</p>
       <form onSubmit={handleSubmit} className="space-y-3">

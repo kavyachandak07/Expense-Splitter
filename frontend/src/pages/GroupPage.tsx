@@ -3,12 +3,14 @@ import { Link, useParams } from "react-router";
 
 import { getGroup } from "../api/groups";
 import { getBalances } from "../api/settlements";
-import { ErrorMessage, LoadingMessage } from "../components/ui";
+import { Card, ErrorMessage, LoadError, LoadingMessage } from "../components/ui";
 import { ActivitySection } from "../group/ActivitySection";
 import { BalancesSection } from "../group/BalancesSection";
 import { ExpensesSection } from "../group/ExpensesSection";
 import { AddMemberForm, MemberList } from "../group/Members";
 import { ExportButton } from "../group/ExportButton";
+import { LeaveOrDelete } from "../group/LeaveOrDelete";
+import { everyoneIn } from "../group/names";
 import { SettleUpSection } from "../group/SettleUpSection";
 import { useApiData } from "../hooks/useApiData";
 
@@ -29,7 +31,7 @@ export function GroupPage() {
 
 function GroupView({ groupId }: { groupId: number }) {
   const load = useCallback(() => getGroup(groupId), [groupId]);
-  const [group, setGroup] = useApiData(load);
+  const [group, setGroup, reloadGroup] = useApiData(load);
   // Balances live here, not in a section, because expenses, payments and new members all change them.
   const loadBalances = useCallback(() => getBalances(groupId), [groupId]);
   const [balances, , reloadBalances] = useApiData(loadBalances);
@@ -46,7 +48,11 @@ function GroupView({ groupId }: { groupId: number }) {
   if (group.status === "error") {
     return (
       <div className="space-y-4">
-        <ErrorMessage>{group.message}</ErrorMessage>
+        {group.notFound ? (
+          <ErrorMessage>{group.message}</ErrorMessage>
+        ) : (
+          <LoadError message={group.message} onRetry={reloadGroup} />
+        )}
         <BackLink />
       </div>
     );
@@ -56,9 +62,18 @@ function GroupView({ groupId }: { groupId: number }) {
     <div className="space-y-6">
       <div>
         <BackLink />
-        <h1 className="mt-2 text-2xl font-semibold break-words">{group.data.name}</h1>
+        <h1 className="text-2xl font-semibold break-words">{group.data.name}</h1>
       </div>
-      <BalancesSection balances={balances} members={group.data.members} />
+      {group.data.members.length === 1 && (
+        <Card className="text-slate-600">
+          You are the only one here.{" "}
+          <a href="#add-member" className="font-medium text-teal-700 hover:underline">
+            Add your friends
+          </a>
+          , then split the first expense with them.
+        </Card>
+      )}
+      <BalancesSection balances={balances} members={everyoneIn(group.data)} onRetry={reloadBalances} />
       <SettleUpSection group={group.data} balances={balances} onChanged={handleChanged} />
       <ExpensesSection group={group.data} onChanged={handleChanged} />
       <MemberList group={group.data} />
@@ -72,13 +87,14 @@ function GroupView({ groupId }: { groupId: number }) {
       />
       <ActivitySection group={group.data} changes={changes} />
       <ExportButton group={group.data} />
+      <LeaveOrDelete group={group.data} balances={balances} />
     </div>
   );
 }
 
 function BackLink() {
   return (
-    <Link to="/" className="text-sm font-medium text-teal-700 hover:underline">
+    <Link to="/" className="inline-block py-3 text-sm font-medium text-teal-700 hover:underline">
       ← All groups
     </Link>
   );

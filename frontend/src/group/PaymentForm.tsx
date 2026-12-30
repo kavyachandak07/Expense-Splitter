@@ -2,10 +2,10 @@
 
 import { useState, type FormEvent } from "react";
 
-import { errorText } from "../api/client";
 import type { SettlementInput, User } from "../api/types";
 import { useCurrentUser } from "../auth/authContext";
 import { Button, ErrorMessage, SelectField, TextField } from "../components/ui";
+import { useSave } from "../hooks/useSave";
 import { capitalised, makeNameOf } from "./names";
 import { checkPayment, type PaymentDraft } from "./paymentDraft";
 
@@ -20,24 +20,21 @@ interface PaymentFormProps {
 export function PaymentForm({ members, start, save, onCancel }: PaymentFormProps) {
   const me = useCurrentUser();
   const [draft, setDraft] = useState(start);
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const { saving, error, setError, run } = useSave(save);
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  function change(changes: Partial<PaymentDraft>) {
+    setDraft((old) => ({ ...old, ...changes }));
+    setError(null); // it was about the old values
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const result = checkPayment(draft, me.id);
     if (!result.ok) {
       setError(result.message);
       return;
     }
-    setError(null);
-    setSaving(true);
-    try {
-      await save(result.input); // on success the parent closes this form
-    } catch (caught) {
-      setError(errorText(caught));
-      setSaving(false);
-    }
+    void run(result.input); // on success the parent closes this form
   }
 
   return (
@@ -50,13 +47,13 @@ export function PaymentForm({ members, start, save, onCancel }: PaymentFormProps
           label="Who paid"
           members={members}
           value={draft.fromId}
-          onChange={(fromId) => setDraft({ ...draft, fromId })}
+          onChange={(fromId) => change({ fromId })}
         />
         <PersonField
           label="Who was paid"
           members={members}
           value={draft.toId}
-          onChange={(toId) => setDraft({ ...draft, toId })}
+          onChange={(toId) => change({ toId })}
         />
       </div>
       <TextField
@@ -64,7 +61,7 @@ export function PaymentForm({ members, start, save, onCancel }: PaymentFormProps
         inputMode="decimal"
         placeholder="0.00"
         value={draft.amount}
-        onChange={(e) => setDraft({ ...draft, amount: e.target.value })}
+        onChange={(e) => change({ amount: e.target.value })}
       />
       {error && <ErrorMessage>{error}</ErrorMessage>}
       <div className="flex gap-2">
