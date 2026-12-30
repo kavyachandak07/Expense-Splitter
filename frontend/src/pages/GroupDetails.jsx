@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../context/useAuth'
 import {
@@ -18,10 +18,19 @@ import {
   recordSettlement,
 } from '../services/balanceSettlementService'
 
+const SPLIT_TYPE_OPTIONS = [
+  { value: 'equal', label: 'Equal' },
+  { value: 'exact', label: 'Exact amounts' },
+  { value: 'percentage', label: 'Percentage' },
+]
+
 function GroupDetails() {
   const { groupId } = useParams()
   const { user } = useAuth()
   const navigate = useNavigate()
+  const expenseSectionRef = useRef(null)
+  const [splitMenuOpen, setSplitMenuOpen] = useState(false)
+  const splitMenuRef = useRef(null)
 
   const [group, setGroup] = useState(null)
   const [members, setMembers] = useState([])
@@ -129,6 +138,43 @@ useEffect(() => {
   loadBalanceData()
 }, [groupId])
 
+useEffect(() => {
+  if (!splitMenuOpen) return
+
+  const handleClickOutside = (event) => {
+    if (splitMenuRef.current && !splitMenuRef.current.contains(event.target)) {
+      setSplitMenuOpen(false)
+    }
+  }
+
+  const handleKeyDown = (event) => {
+    if (event.key === 'Escape') {
+      setSplitMenuOpen(false)
+    }
+  }
+
+  document.addEventListener('mousedown', handleClickOutside)
+  document.addEventListener('keydown', handleKeyDown)
+
+  return () => {
+    document.removeEventListener('mousedown', handleClickOutside)
+    document.removeEventListener('keydown', handleKeyDown)
+  }
+}, [splitMenuOpen])
+
+const refreshBalanceData = async () => {
+  setBalancesError('')
+  setSettlementError('')
+
+  const [balanceResponse, settlementResponse] = await Promise.all([
+    getGroupBalances(groupId),
+    getSettlementPlan(groupId),
+  ])
+
+  setBalances(balanceResponse.balances)
+  setSettlementPlan(settlementResponse.settlementPlan)
+}
+
 const handleRecordSettlement = async (paidBy, paidTo, amount, receiverName) => {
   const amountInRupees = (amount / 100).toFixed(2)
 
@@ -151,13 +197,7 @@ const handleRecordSettlement = async (paidBy, paidTo, amount, receiverName) => {
       amount,
     })
 
-    const [balanceResponse, settlementResponse] = await Promise.all([
-      getGroupBalances(groupId),
-      getSettlementPlan(groupId),
-    ])
-
-    setBalances(balanceResponse.balances)
-    setSettlementPlan(settlementResponse.settlementPlan)
+    await refreshBalanceData()
     setSettlementSuccess('Settlement recorded successfully.')
   } catch (err) {
     setSettlementError(
@@ -169,6 +209,24 @@ const handleRecordSettlement = async (paidBy, paidTo, amount, receiverName) => {
 }
 
   const isCreator = group?.created_by === user?.id
+  const syncMemberFormState = (updatedMembers) => {
+    const memberIds = new Set(updatedMembers.map((member) => member.id))
+
+    setExpenseSplits((current) =>
+      updatedMembers.map((member) => {
+        const existing = current.find((item) => item.userId === member.id)
+        return existing || {
+          userId: member.id,
+          amountOwed: '',
+          percentage: '',
+        }
+      })
+    )
+
+    setExpensePayers((current) =>
+      current.filter((payer) => memberIds.has(payer.userId))
+    )
+  }
 
   const handleAddMember = async (event) => {
     event.preventDefault()
@@ -185,6 +243,7 @@ const handleRecordSettlement = async (paidBy, paidTo, amount, receiverName) => {
       const response = await getGroupById(groupId)
       setGroup(response.group)
       setMembers(response.members)
+      syncMemberFormState(response.members)
     } catch (err) {
       setError(err.response?.data?.message || 'Unable to add member.')
     } finally {
@@ -207,6 +266,7 @@ const handleRecordSettlement = async (paidBy, paidTo, amount, receiverName) => {
       const response = await getGroupById(groupId)
       setGroup(response.group)
       setMembers(response.members)
+      syncMemberFormState(response.members)
     } catch (err) {
       setError(err.response?.data?.message || 'Unable to remove member.')
     }
@@ -271,6 +331,16 @@ const handleRecordSettlement = async (paidBy, paidTo, amount, receiverName) => {
       return
     }
 
+    if (expensePayers.length === 0) {
+      setExpensesError('Select at least one payer.')
+      return
+    }
+
+    if (expensePayers.some((payer) => !amountPattern.test(payer.amountPaid.trim()))) {
+      setExpensesError('Enter a valid payer amount with at most two decimal places.')
+      return
+    }
+
     const payers = expensePayers.map((payer) => ({
       userId: Number(payer.userId),
       amountPaid: Math.round(Number(payer.amountPaid) * 100),
@@ -289,6 +359,14 @@ const handleRecordSettlement = async (paidBy, paidTo, amount, receiverName) => {
 
     if (payers.reduce((sum, payer) => sum + payer.amountPaid, 0) !== totalAmount) {
       setExpensesError('The total paid by all payers must equal the expense amount.')
+      return
+    }
+
+    if (
+      expenseSplitType === 'exact' &&
+      expenseSplits.some((split) => !amountPattern.test(split.amountOwed.trim()))
+    ) {
+      setExpensesError('Enter valid exact split amounts with at most two decimal places.')
       return
     }
 
@@ -328,7 +406,10 @@ const handleRecordSettlement = async (paidBy, paidTo, amount, receiverName) => {
 
     resetExpenseForm()
 
-    const response = await getExpenses(groupId)
+    const [response] = await Promise.all([
+      getExpenses(groupId),
+      refreshBalanceData(),
+    ])
     setExpenses(response.expenses)
     setEditingExpenseId(null)
     setShowExpenseForm(false)
@@ -353,7 +434,10 @@ const handleDeleteExpense = async (expenseId) => {
 
     await deleteExpense(groupId, expenseId)
 
-    const response = await getExpenses(groupId)
+    const [response] = await Promise.all([
+      getExpenses(groupId),
+      refreshBalanceData(),
+    ])
     setExpenses(response.expenses)
   } catch (err) {
     setExpensesError(
@@ -385,10 +469,22 @@ const handleEditExpense = (expense) => {
 
   setExpensesError('')
   setShowExpenseForm(true)
+  expenseSectionRef.current?.scrollIntoView({
+    behavior: 'smooth',
+    block: 'start',
+  })
 }
 
-  if (loading) {
-    return <p>Loading group details...</p>
+if (loading) {
+    return (
+      <div className="group-details-page">
+        <main className="dashboard-content">
+          <div className="groups-section">
+            <p>Loading group details...</p>
+          </div>
+        </main>
+      </div>
+    )
   }
 
   if (!group) {
@@ -403,23 +499,30 @@ const handleEditExpense = (expense) => {
   }
 
   return (
-    <div className="dashboard">
-      <header className="dashboard-header">
-        <div>
-          <h1>{group.name}</h1>
-          <p>Group ID: {group.id}</p>
+    <div className="group-details-page">
+      <header className="group-details-header">
+        <div className="group-details-brand">
+          <div className="dashboard-brand-icon">E</div>
+          <div>
+            <h1>{group.name}</h1>
+            <p>Group #{group.id}</p>
+          </div>
         </div>
 
-        <button onClick={() => navigate('/dashboard')}>
-          Back to Dashboard
+        <button
+          type="button"
+          onClick={() => navigate('/dashboard')}
+        >
+          ← Back to Dashboard
         </button>
       </header>
 
       <main className="dashboard-content">
-        {error && <p className="error-message">{error}</p>}
-        {success && <p className="success-message">{success}</p>}
 
-        <section className="create-group-section">
+        <section
+          ref={expenseSectionRef}
+          className="create-group-section expense-section"
+        >
           <h2>{editingExpenseId !== null ? 'Edit Expense' : 'Add an Expense'}</h2>
 
           {!showExpenseForm ? (
@@ -446,17 +549,63 @@ const handleEditExpense = (expense) => {
                 required
               />
 
-              <label>
-                Split type
-                <select
-                  value={expenseSplitType}
-                  onChange={(event) => setExpenseSplitType(event.target.value)}
-                >
-                  <option value="equal">Equal</option>
-                  <option value="exact">Exact amounts</option>
-                  <option value="percentage">Percentage</option>
-                </select>
-              </label>
+              <div className="split-type-field">
+                <span className="split-type-label" id="split-type-label">
+                  Split type
+                </span>
+                <div className="custom-select" ref={splitMenuRef}>
+                  <button
+                    type="button"
+                    className={`custom-select-trigger${splitMenuOpen ? ' is-open' : ''}`}
+                    aria-haspopup="listbox"
+                    aria-expanded={splitMenuOpen}
+                    aria-labelledby="split-type-label"
+                    onClick={() => setSplitMenuOpen((open) => !open)}
+                  >
+                    <span>
+                      {SPLIT_TYPE_OPTIONS.find((opt) => opt.value === expenseSplitType)?.label}
+                    </span>
+                    <svg
+                      className="custom-select-chevron"
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <polyline points="6 9 12 15 18 9" />
+                    </svg>
+                  </button>
+
+                  {splitMenuOpen && (
+                    <ul className="custom-select-menu" role="listbox" aria-labelledby="split-type-label">
+                      {SPLIT_TYPE_OPTIONS.map((option) => {
+                        const isSelected = option.value === expenseSplitType
+
+                        return (
+                          <li key={option.value} role="option" aria-selected={isSelected}>
+                            <button
+                              type="button"
+                              className={`custom-select-option${isSelected ? ' is-selected' : ''}`}
+                              onClick={() => {
+                                setExpenseSplitType(option.value)
+                                setSplitMenuOpen(false)
+                              }}
+                            >
+                              <span>{option.label}</span>
+                              {isSelected && <span className="custom-select-check">✓</span>}
+                            </button>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  )}
+                </div>
+              </div>
               {expenseSplitType !== 'equal' && (
                 <fieldset>
                   <legend>
@@ -531,6 +680,8 @@ const handleEditExpense = (expense) => {
                 })}
               </fieldset>
 
+              {expensesError && <p className="error-message">{expensesError}</p>}
+
               <div className="expense-form-actions">
                 <button type="submit" disabled={creatingExpense || updatingExpense}>
                   {updatingExpense
@@ -578,6 +729,9 @@ const handleEditExpense = (expense) => {
                 {adding ? 'Adding...' : 'Add Member'}
               </button>
             </form>
+
+            {error && <p className="error-message">{error}</p>}
+            {success && <p className="success-message">{success}</p>}
           </section>
         )}
 
@@ -596,6 +750,7 @@ const handleEditExpense = (expense) => {
 
                 {isCreator && member.id !== group.created_by && (
                   <button
+                    className="btn-danger"
                     onClick={() => handleRemoveMember(member.id)}
                   >
                     Remove Member
@@ -610,7 +765,7 @@ const handleEditExpense = (expense) => {
 
           {expensesLoading ? (
             <p>Loading expenses...</p>
-          ) : expensesError ? (
+          ) : !showExpenseForm && expensesError ? (
             <p className="error-message">{expensesError}</p>
           ) : expenses.length === 0 ? (
             <p>No expenses have been added to this group yet.</p>
@@ -624,8 +779,11 @@ const handleEditExpense = (expense) => {
                     Amount: ₹{(expense.totalAmount / 100).toFixed(2)}
                   </p>
 
-                  <p>
-                    Split Type: {expense.splitType}
+                  <p className="expense-split-row">
+                    Split Type:{' '}
+                    <span className="split-type-badge">
+                      {expense.splitType}
+                    </span>
                   </p>
 
                   <p>
@@ -641,6 +799,7 @@ const handleEditExpense = (expense) => {
                   <div className="expense-card-actions">
                     <button
                       type="button"
+                      className="btn-secondary"
                       onClick={() => handleEditExpense(expense)}
                       disabled={deletingExpenseId === expense.id}
                     >
@@ -648,6 +807,7 @@ const handleEditExpense = (expense) => {
                     </button>
                     <button
                       type="button"
+                      className="btn-danger"
                       onClick={() => handleDeleteExpense(expense.id)}
                       disabled={deletingExpenseId === expense.id}
                     >
@@ -683,9 +843,17 @@ const handleEditExpense = (expense) => {
                     Total Owed: ₹{(balance.totalOwed / 100).toFixed(2)}
                   </p>
 
-                  <p>
+                  <p className="balance-net">
                     Net Balance:{' '}
-                    <strong>
+                    <strong
+                      className={
+                        balance.netBalance > 0
+                          ? 'balance-positive'
+                          : balance.netBalance < 0
+                            ? 'balance-negative'
+                            : 'balance-settled'
+                      }
+                    >
                       {balance.netBalance > 0
                         ? `Gets back ₹${(balance.netBalance / 100).toFixed(2)}`
                         : balance.netBalance < 0
