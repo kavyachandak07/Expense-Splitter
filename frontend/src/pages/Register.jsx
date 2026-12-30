@@ -47,6 +47,11 @@ function Register() {
   return (
     <div className="auth-page">
       <div className="auth-card">
+        <div className="auth-brand">
+          <div className="dashboard-brand-icon">E</div>
+          <span>Expense Splitter</span>
+        </div>
+
         <h1>Create Account</h1>
         <p className="auth-subtitle">
           Register to start sharing expenses.
