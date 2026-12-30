@@ -16,9 +16,19 @@ if (!process.env.JWT_SECRET) {
 
 const app = express();
 
-const PORT = 5000;
+const PORT = process.env.PORT || 5000;
 
-app.use(cors());
+const allowedOrigins = process.env.CORS_ORIGIN
+    ? process.env.CORS_ORIGIN.split(',').map((origin) => origin.trim()).filter(Boolean)
+    : null;
+
+app.use(
+    cors(
+        allowedOrigins
+            ? { origin: allowedOrigins }
+            : undefined
+    )
+);
 app.use(express.json());
 
 const healthRoutes = require('./routes/healthRoutes');
