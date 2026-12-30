@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowRight, Plus, Users } from "lucide-react";
+import { ArrowRight, Plus, Receipt, Users } from "lucide-react";
 import { apiRequest } from "../api/client";
 import CreateGroupModal from "../components/CreateGroupModal";
 import Navbar from "../components/Navbar";
+import { formatPaise } from "../utils/money";
 import { GROUP_CATEGORIES, PENDING_INVITE_KEY } from "../utils/validation";
 
 const FILTER_TABS = ["All", ...GROUP_CATEGORIES];
@@ -11,6 +12,11 @@ const FILTER_TABS = ["All", ...GROUP_CATEGORIES];
 export default function DashboardPage() {
   const navigate = useNavigate();
   const [groups, setGroups] = useState([]);
+  const [summary, setSummary] = useState({
+    total_owed_to_you_paise: 0,
+    total_you_owe_paise: 0,
+    net_balance_paise: 0,
+  });
   const [loadingGroups, setLoadingGroups] = useState(true);
   const [fetchError, setFetchError] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
@@ -34,10 +40,11 @@ export default function DashboardPage() {
 
   useEffect(() => {
     let cancelled = false;
-    apiRequest("/groups")
-      .then((data) => {
+    Promise.all([apiRequest("/groups"), apiRequest("/balances/summary")])
+      .then(([groupsData, summaryData]) => {
         if (!cancelled) {
-          setGroups(data);
+          setGroups(groupsData);
+          setSummary(summaryData);
         }
       })
       .catch((err) => {
@@ -57,7 +64,7 @@ export default function DashboardPage() {
   }, []);
 
   function handleGroupCreated(createdGroup) {
-    const summary = {
+    const newSummary = {
       id: createdGroup.id,
       name: createdGroup.name,
       description: createdGroup.description,
@@ -66,8 +73,11 @@ export default function DashboardPage() {
       created_by: createdGroup.created_by,
       created_at: createdGroup.created_at,
       member_count: createdGroup.members?.length || 1,
+      my_balance_paise: 0,
+      total_spend_paise: 0,
+      expense_count: 0,
     };
-    setGroups((prev) => [summary, ...prev]);
+    setGroups((prev) => [newSummary, ...prev]);
   }
 
   const filteredGroups =
@@ -99,6 +109,13 @@ export default function DashboardPage() {
       setJoining(false);
     }
   }
+
+  const netColorClass =
+    summary.net_balance_paise > 0
+      ? "text-emerald-600"
+      : summary.net_balance_paise < 0
+        ? "text-rose-600"
+        : "text-slate-900";
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -149,6 +166,38 @@ export default function DashboardPage() {
             {joinError && <p className="text-xs text-rose-600">{joinError}</p>}
           </form>
         </section>
+
+        {/* Balance overview across all groups */}
+        {!loadingGroups && !fetchError && (
+          <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="bg-white rounded-xl border border-slate-200 p-4">
+              <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                Net balance
+              </p>
+              <p
+                className={`mt-1.5 text-2xl font-bold tabular-nums ${netColorClass}`}
+              >
+                {formatPaise(summary.net_balance_paise, { showSign: true })}
+              </p>
+            </div>
+            <div className="bg-white rounded-xl border border-slate-200 p-4">
+              <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                You are owed
+              </p>
+              <p className="mt-1.5 text-2xl font-bold tabular-nums text-emerald-600">
+                {formatPaise(summary.total_owed_to_you_paise)}
+              </p>
+            </div>
+            <div className="bg-white rounded-xl border border-slate-200 p-4">
+              <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                You owe
+              </p>
+              <p className="mt-1.5 text-2xl font-bold tabular-nums text-rose-600">
+                {formatPaise(summary.total_you_owe_paise)}
+              </p>
+            </div>
+          </section>
+        )}
 
         {/* Groups grid */}
         <section>
@@ -215,43 +264,82 @@ export default function DashboardPage() {
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filteredGroups.map((group) => (
-                <Link
-                  key={group.id}
-                  to={`/groups/${group.id}`}
-                  className="group bg-white rounded-xl border border-slate-200 hover:border-emerald-500 p-5 flex flex-col justify-between gap-4 transition"
-                >
-                  <div>
-                    <div className="flex items-start justify-between gap-2">
-                      <h2 className="text-base font-semibold text-slate-900 group-hover:text-emerald-700 transition">
-                        {group.name}
-                      </h2>
-                      <span className="shrink-0 rounded-md bg-slate-100 border border-slate-200 px-2 py-0.5 text-xs font-mono font-medium text-slate-700">
-                        {group.invite_code}
-                      </span>
-                    </div>
-                    <span className="mt-2 inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
-                      {group.category}
-                    </span>
-                    {group.description && (
-                      <p className="text-sm text-slate-500 mt-2 line-clamp-2">
-                        {group.description}
-                      </p>
-                    )}
-                  </div>
+              {filteredGroups.map((group) => {
+                const myBal = group.my_balance_paise ?? 0;
+                const expenseLabel =
+                  group.expense_count === 0
+                    ? "No expenses yet"
+                    : `${group.expense_count} ${
+                        group.expense_count === 1 ? "expense" : "expenses"
+                      }`;
 
-                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-                    <span className="inline-flex items-center gap-1.5 tabular-nums font-medium text-slate-600">
-                      <Users className="w-3.5 h-3.5 text-slate-400" />
-                      {group.member_count}{" "}
-                      {group.member_count === 1 ? "member" : "members"}
-                    </span>
-                    <span className="inline-flex items-center gap-1 font-medium text-emerald-600 group-hover:translate-x-0.5 transition">
-                      Open <ArrowRight className="w-3.5 h-3.5" />
-                    </span>
-                  </div>
-                </Link>
-              ))}
+                return (
+                  <Link
+                    key={group.id}
+                    to={`/groups/${group.id}`}
+                    className="group bg-white rounded-xl border border-slate-200 hover:border-emerald-500 p-5 flex flex-col justify-between gap-4 transition"
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-2">
+                        <h2 className="text-base font-semibold text-slate-900 group-hover:text-emerald-700 transition">
+                          {group.name}
+                        </h2>
+                        <span className="shrink-0 rounded-md bg-slate-100 border border-slate-200 px-2 py-0.5 text-xs font-mono font-medium text-slate-700">
+                          {group.invite_code}
+                        </span>
+                      </div>
+
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        <span className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
+                          {group.category}
+                        </span>
+                        {myBal > 0 ? (
+                          <span className="inline-flex items-center rounded-md bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-xs font-medium text-emerald-700 tabular-nums">
+                            You get {formatPaise(myBal)}
+                          </span>
+                        ) : myBal < 0 ? (
+                          <span className="inline-flex items-center rounded-md bg-rose-50 border border-rose-200 px-2 py-0.5 text-xs font-medium text-rose-700 tabular-nums">
+                            You owe {formatPaise(Math.abs(myBal))}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center rounded-md bg-slate-50 border border-slate-200 px-2 py-0.5 text-xs font-medium text-slate-500">
+                            Settled up
+                          </span>
+                        )}
+                      </div>
+
+                      {group.description && (
+                        <p className="text-sm text-slate-500 mt-2 line-clamp-2">
+                          {group.description}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="pt-3 border-t border-slate-100 space-y-2">
+                      <div className="flex items-center justify-between text-xs text-slate-500 tabular-nums">
+                        <span className="inline-flex items-center gap-1">
+                          <Receipt className="w-3.5 h-3.5 text-slate-400" />
+                          {expenseLabel}
+                        </span>
+                        <span>
+                          Total {formatPaise(group.total_spend_paise ?? 0)}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between text-xs text-slate-500">
+                        <span className="inline-flex items-center gap-1.5 tabular-nums font-medium text-slate-600">
+                          <Users className="w-3.5 h-3.5 text-slate-400" />
+                          {group.member_count}{" "}
+                          {group.member_count === 1 ? "member" : "members"}
+                        </span>
+                        <span className="inline-flex items-center gap-1 font-medium text-emerald-600 group-hover:translate-x-0.5 transition">
+                          Open <ArrowRight className="w-3.5 h-3.5" />
+                        </span>
+                      </div>
+                    </div>
+                  </Link>
+                );
+              })}
             </div>
           )}
         </section>

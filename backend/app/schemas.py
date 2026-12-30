@@ -166,6 +166,9 @@ class GroupOut(BaseModel):
 
 class GroupSummaryOut(GroupOut):
     member_count: int
+    my_balance_paise: int = 0
+    total_spend_paise: int = 0
+    expense_count: int = 0
 
 
 class GroupDetailOut(GroupOut):
@@ -268,3 +271,36 @@ class ExpenseDetailOut(BaseModel):
     created_by: int
     created_at: datetime
     splits: list[ExpenseSplitDetailOut]
+
+
+class MemberBalanceOut(BaseModel):
+    user_id: int
+    name: str
+    email: str
+    upi_id: str | None
+    total_paid_paise: int
+    total_owed_paise: int
+    net_balance_paise: int
+    is_member: bool
+
+
+class GroupBalancesOut(BaseModel):
+    group_id: int
+    total_spend_paise: int
+    expense_count: int
+    current_user_net_paise: int
+    balances: list[MemberBalanceOut]
+
+
+class UserGroupBalanceItem(BaseModel):
+    group_id: int
+    group_name: str
+    category: str
+    net_balance_paise: int
+
+
+class UserBalanceSummaryOut(BaseModel):
+    total_owed_to_you_paise: int
+    total_you_owe_paise: int
+    net_balance_paise: int
+    groups: list[UserGroupBalanceItem]

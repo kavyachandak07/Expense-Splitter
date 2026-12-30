@@ -8,8 +8,10 @@ from sqlalchemy.orm import sessionmaker
 
 from app.database import Base, get_db
 from app.main import app
-from app.models import ExpenseSplit
+from app.models import Expense, ExpenseSplit, Group
+from app.services.balances import format_inr
 from app.services.splits import compute_splits
+from seed import seed_data
 
 
 @pytest.fixture()
@@ -436,3 +438,243 @@ def test_patch_and_delete_expense_replace_and_cascade_splits(
             db.query(ExpenseSplit).filter(ExpenseSplit.expense_id == exp_id).all()
         )
         assert remaining == []
+
+
+# --- Part 2.2 Balance, Leave Guard & Seed Tests ---
+
+
+def test_empty_group_balances_and_format_inr(client: TestClient):
+    assert format_inr(15050) == "Rs 150.50"
+    assert format_inr(-15050) == "-Rs 150.50"
+    assert format_inr(0) == "Rs 0.00"
+
+    aarav = _signup(client, "Aarav", "empty_bal@iitr.ac.in")
+    hdr = _hdr(aarav["access_token"])
+    grp = client.post("/groups", json={"name": "Empty Group"}, headers=hdr).json()
+
+    res = client.get(f"/groups/{grp['id']}/balances", headers=hdr)
+    assert res.status_code == 200
+    body = res.json()
+    assert body["total_spend_paise"] == 0
+    assert body["expense_count"] == 0
+    assert body["current_user_net_paise"] == 0
+    assert len(body["balances"]) == 1
+    assert body["balances"][0]["net_balance_paise"] == 0
+    assert body["balances"][0]["is_member"] is True
+
+
+def test_multi_expense_group_balances_zero_sum_and_sorting(client: TestClient):
+    grp, aarav, ananya, rohan, outsider = _setup_group_with_three_members(client)
+    gid = grp["id"]
+    a_id = aarav["user"]["id"]
+    an_id = ananya["user"]["id"]
+    r_id = rohan["user"]["id"]
+
+    # Non-member cannot view group balances (403); missing group -> 404
+    assert (
+        client.get(
+            f"/groups/{gid}/balances", headers=_hdr(outsider["access_token"])
+        ).status_code
+        == 403
+    )
+    assert (
+        client.get("/groups/99999/balances", headers=_hdr(aarav["access_token"])).status_code
+        == 404
+    )
+
+    # 1. Equal split with +1 paisa remainder: 10000 / 3 -> a_id:3334, an_id:3333, r_id:3333
+    client.post(
+        f"/groups/{gid}/expenses",
+        json={
+            "paid_by_user_id": a_id,
+            "description": "Mess Bill",
+            "amount_paise": 10000,
+            "split_type": "equal",
+            "participants": [{"user_id": a_id}, {"user_id": an_id}, {"user_id": r_id}],
+        },
+        headers=_hdr(aarav["access_token"]),
+    )
+    # 2. Exact split: 6000 paid by Ananya -> a_id:4000, r_id:2000
+    client.post(
+        f"/groups/{gid}/expenses",
+        json={
+            "paid_by_user_id": an_id,
+            "description": "Canteen",
+            "amount_paise": 6000,
+            "split_type": "exact",
+            "participants": [
+                {"user_id": a_id, "amount_paise": 4000},
+                {"user_id": r_id, "amount_paise": 2000},
+            ],
+        },
+        headers=_hdr(ananya["access_token"]),
+    )
+    # 3. Percentage split: 1000 paid by Rohan -> 33.33 / 33.33 / 33.34 -> 333, 333, 334
+    client.post(
+        f"/groups/{gid}/expenses",
+        json={
+            "paid_by_user_id": r_id,
+            "description": "Tea",
+            "amount_paise": 1000,
+            "split_type": "percentage",
+            "participants": [
+                {"user_id": a_id, "percentage": 33.33},
+                {"user_id": an_id, "percentage": 33.33},
+                {"user_id": r_id, "percentage": 33.34},
+            ],
+        },
+        headers=_hdr(rohan["access_token"]),
+    )
+
+    bal_res = client.get(f"/groups/{gid}/balances", headers=_hdr(aarav["access_token"]))
+    assert bal_res.status_code == 200
+    data = bal_res.json()
+    assert data["total_spend_paise"] == 17000
+    assert data["expense_count"] == 3
+
+    # Aarav: paid 10000, owed 3334+4000+333=7667 -> net +2333
+    # Ananya: paid 6000, owed 3333+0+333=3666 -> net +2334
+    # Rohan: paid 1000, owed 3333+2000+334=5667 -> net -4667
+    assert data["current_user_net_paise"] == 2333
+    balances = data["balances"]
+    assert sum(b["net_balance_paise"] for b in balances) == 0
+    assert [(b["user_id"], b["net_balance_paise"]) for b in balances] == [
+        (an_id, 2334),
+        (a_id, 2333),
+        (r_id, -4667),
+    ]
+
+
+def test_leave_guard_and_former_member_preservation(client: TestClient):
+    grp, aarav, ananya, rohan, _ = _setup_group_with_three_members(client)
+    gid = grp["id"]
+    a_id = aarav["user"]["id"]
+    an_id = ananya["user"]["id"]
+
+    # Expense 1: Aarav pays 10000 split equally with Ananya -> Aarav +5000, Ananya -5000
+    client.post(
+        f"/groups/{gid}/expenses",
+        json={
+            "paid_by_user_id": a_id,
+            "description": "Supplies",
+            "amount_paise": 10000,
+            "split_type": "equal",
+            "participants": [{"user_id": a_id}, {"user_id": an_id}],
+        },
+        headers=_hdr(aarav["access_token"]),
+    )
+
+    # Ananya owes Rs 50.00 -> blocked from leaving
+    owe_res = client.delete(f"/groups/{gid}/leave", headers=_hdr(ananya["access_token"]))
+    assert owe_res.status_code == 400
+    assert owe_res.json()["detail"] == "Cannot leave group while you owe Rs 50.00."
+
+    # Aarav is owed Rs 50.00 -> blocked from leaving (balance guard triggers first)
+    owed_res = client.delete(f"/groups/{gid}/leave", headers=_hdr(aarav["access_token"]))
+    assert owed_res.status_code == 400
+    assert owed_res.json()["detail"] == "Cannot leave group while you are owed Rs 50.00."
+
+    # Offset Expense 2: Ananya pays 10000 split equally with Aarav -> both net 0
+    client.post(
+        f"/groups/{gid}/expenses",
+        json={
+            "paid_by_user_id": an_id,
+            "description": "Reimbursement Bill",
+            "amount_paise": 10000,
+            "split_type": "equal",
+            "participants": [{"user_id": a_id}, {"user_id": an_id}],
+        },
+        headers=_hdr(ananya["access_token"]),
+    )
+
+    # Now Ananya has net 0 and can leave cleanly, while history stays intact
+    leave_ok = client.delete(f"/groups/{gid}/leave", headers=_hdr(ananya["access_token"]))
+    assert leave_ok.status_code == 200
+
+    bal_after = client.get(
+        f"/groups/{gid}/balances", headers=_hdr(aarav["access_token"])
+    ).json()
+    assert bal_after["total_spend_paise"] == 20000
+    assert sum(b["net_balance_paise"] for b in bal_after["balances"]) == 0
+    by_uid = {b["user_id"]: b for b in bal_after["balances"]}
+    assert by_uid[an_id]["is_member"] is False
+    assert by_uid[an_id]["total_paid_paise"] == 10000
+    assert by_uid[an_id]["total_owed_paise"] == 10000
+    assert by_uid[an_id]["net_balance_paise"] == 0
+    assert by_uid[a_id]["is_member"] is True
+
+
+def test_groups_list_enrichment_and_user_balance_summary(client: TestClient):
+    grp1, aarav, ananya, _, _ = _setup_group_with_three_members(client)
+    a_id = aarav["user"]["id"]
+    an_id = ananya["user"]["id"]
+
+    # Second group where Ananya pays and Aarav owes
+    grp2 = client.post(
+        "/groups",
+        json={"name": "Trip Group", "category": "Trip"},
+        headers=_hdr(ananya["access_token"]),
+    ).json()
+    client.post(
+        f"/groups/{grp2['id']}/members",
+        json={"email": "aarav@iitr.ac.in"},
+        headers=_hdr(ananya["access_token"]),
+    )
+
+    # Group 1: Aarav pays 12000 split with Ananya -> Aarav +6000
+    client.post(
+        f"/groups/{grp1['id']}/expenses",
+        json={
+            "paid_by_user_id": a_id,
+            "description": "Mess",
+            "amount_paise": 12000,
+            "split_type": "equal",
+            "participants": [{"user_id": a_id}, {"user_id": an_id}],
+        },
+        headers=_hdr(aarav["access_token"]),
+    )
+    # Group 2: Ananya pays 5000 split with Aarav -> Aarav -2500
+    client.post(
+        f"/groups/{grp2['id']}/expenses",
+        json={
+            "paid_by_user_id": an_id,
+            "description": "Cab",
+            "amount_paise": 5000,
+            "split_type": "equal",
+            "participants": [{"user_id": a_id}, {"user_id": an_id}],
+        },
+        headers=_hdr(ananya["access_token"]),
+    )
+
+    groups_list = client.get("/groups", headers=_hdr(aarav["access_token"])).json()
+    by_gid = {g["id"]: g for g in groups_list}
+    assert by_gid[grp1["id"]]["my_balance_paise"] == 6000
+    assert by_gid[grp1["id"]]["total_spend_paise"] == 12000
+    assert by_gid[grp1["id"]]["expense_count"] == 1
+    assert by_gid[grp2["id"]]["my_balance_paise"] == -2500
+    assert by_gid[grp2["id"]]["total_spend_paise"] == 5000
+    assert by_gid[grp2["id"]]["expense_count"] == 1
+
+    summary = client.get(
+        "/balances/summary", headers=_hdr(aarav["access_token"])
+    ).json()
+    assert summary["total_owed_to_you_paise"] == 6000
+    assert summary["total_you_owe_paise"] == 2500
+    assert summary["net_balance_paise"] == 3500
+    assert len(summary["groups"]) == 2
+
+
+def test_seed_script_is_idempotent_with_realistic_expenses(SessionLocalTest):
+    with SessionLocalTest() as db:
+        seed_data(db)
+        seed_data(db)
+
+        assert db.query(Group).count() == 3
+        assert db.query(Expense).count() == 7
+        for group in db.query(Group).all():
+            # Verify every seeded group's expense splits sum to total spend.
+            total_exp = sum(e.amount_paise for e in group.expenses)
+            total_splits = sum(
+                s.owed_paise for e in group.expenses for s in e.splits
+            )
+            assert total_exp == total_splits > 0

@@ -2,19 +2,24 @@
 
 **Tagline:** Split the bill, not the friendship.
 
-**Status:** Week 1 complete (Auth, Groups, Invite Links & Schema). Expenses and settlements are coming in Week 2 and Week 3.
+**Status:** Week 2 complete (Auth, Groups, Expense Tracking & Live Balances).
 
 A fast, mobile-first Splitwise web app built for IIT Roorkee hostel life—tracking shared bills across Bhawan rooms, mess/canteen tables, weekend trips, and club events.
 
 ---
 
-## What Works in Week 1
+## Implemented Features
 
+### Week 1 — Accounts & Groups
 - **JWT Auth & Profile:** Signup, login, session persistence (`GET /auth/me`), and `PATCH /auth/me` to update display name or UPI ID.
-- **UPI ID Validation:** Shared client and Pydantic regex validation (`name@bankhandle`) with clear inline error feedback.
-- **Groups & Categories:** Create groups under `Room`, `Mess / Canteen`, `Trip`, `Club`, or `Other`, and filter them on the dashboard.
-- **Invite Codes & Shareable Links:** Collision-checked 6-character codes (excluding ambiguous `0/O/1/I/L`), one-click **Copy link** (`/join/:code`) with `sessionStorage` auto-fill, creator-only **Reset code**, and **Leave group** rules.
-- **Relational Schema & SQLite FK Enforcement:** `users`, `groups`, `group_members`, `expenses`, and `expense_splits` in SQLAlchemy 2.0 with integer paise columns, `CHECK` constraints, and `PRAGMA foreign_keys=ON` for cascade deletes.
+- **UPI ID Validation:** Shared client and Pydantic regex validation (`name@bankhandle`).
+- **Groups & Categories:** Create groups (`Room`, `Mess / Canteen`, `Trip`, `Club`, `Other`), filter on the dashboard, copy 6-character invite codes or `/join/:code` links with `sessionStorage` auto-fill, reset codes (creator-only), and leave groups.
+
+### Week 2 — Expense Tracking & Live Balances
+- **Equal, Exact & Percentage Splits:** Pure integer-paise split calculator (`Decimal` + Largest Remainder Method for percentages, deterministic `+1` paisa remainder allocation for equal splits).
+- **Expense CRUD & Live Preview:** Add, edit, expand, and delete group expenses with real-time split previews and atomic database updates.
+- **Live Net Balances:** SQL `GROUP BY` aggregations powering `GET /groups/{group_id}/balances`, dashboard summary cards (`GET /balances/summary`), and per-group balance badges.
+- **Leave-Group Balance Guard:** Blocks leaving a group when your net balance is non-zero while preserving historical records if a settled member leaves.
 
 ---
 
@@ -41,6 +46,8 @@ Copy-Item .env.example .env -ErrorAction SilentlyContinue
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
+*Note:* If you already had an older `backend/splitwise.db` from Week 1 before the Week 2 `expenses` columns were added, delete `backend/splitwise.db` first and then run `.\.venv\Scripts\python.exe seed.py`.
+
 Run backend tests:
 
 ```powershell
@@ -66,7 +73,7 @@ npm run dev
 
 ## Demo Credentials (`seed.py`)
 
-Running `seed.py` creates 4 sample accounts (all using password `DemoPass123`) and 3 sample groups (`Wing 2 Mess`, `Room 214 Essentials`, `Rishikesh Weekend Trip`):
+Running `seed.py` creates 4 sample accounts (all using password `DemoPass123`) and 3 seeded groups (`Wing 2 Mess`, `Room 214 Essentials`, `Rishikesh Weekend Trip`) with 7 sample expenses across all three split types:
 
 | Name | Email | Password | UPI ID |
 | :--- | :--- | :--- | :--- |
@@ -77,6 +84,7 @@ Running `seed.py` creates 4 sample accounts (all using password `DemoPass123`) a
 
 ---
 
-## Coming in Week 2
+## Roadmap
 
-- Logging expenses with **Equal**, **Exact**, and **Percentage** splits stored in integer paise, plus expense history (edit/delete) and live per-member net balance calculations.
+- **Coming in Week 3:** minimum-transfer settle-up plan, recorded settlements, and `upi://pay` deep links.
+- **Week 4:** real hostel testing, edge-case fixes, CSV export, and cloud deployment.

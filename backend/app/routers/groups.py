@@ -14,6 +14,7 @@ from app.schemas import (
     JoinGroupRequest,
 )
 from app.security import get_current_user
+from app.services.balances import format_inr, get_user_group_summaries
 
 router = APIRouter(prefix="/groups", tags=["Groups"])
 
@@ -136,6 +137,9 @@ def list_groups(
         .order_by(Group.created_at.desc())
         .all()
     )
+    summaries = get_user_group_summaries(
+        db, current_user.id, [group.id for group in groups]
+    )
     return [
         GroupSummaryOut(
             id=group.id,
@@ -146,6 +150,9 @@ def list_groups(
             created_by=group.created_by,
             created_at=group.created_at,
             member_count=len(group.memberships),
+            my_balance_paise=summaries[group.id]["my_balance_paise"],
+            total_spend_paise=summaries[group.id]["total_spend_paise"],
+            expense_count=summaries[group.id]["expense_count"],
         )
         for group in groups
     ]
@@ -231,7 +238,20 @@ def leave_group(
     current_user: User = Depends(get_current_user),
 ):
     group = get_group_for_member(db, group_id, current_user.id)
-    # Week 2 will also block leaving when the member has a non-zero net balance.
+    summary = get_user_group_summaries(db, current_user.id, [group_id])[group_id]
+    net_paise = summary["my_balance_paise"]
+
+    if net_paise < 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Cannot leave group while you owe {format_inr(abs(net_paise))}.",
+        )
+    if net_paise > 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Cannot leave group while you are owed {format_inr(net_paise)}.",
+        )
+
     member_count = len(group.memberships)
 
     if group.created_by == current_user.id and member_count > 1:
