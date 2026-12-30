@@ -1,10 +1,12 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/useAuth'
 
 function Login() {
   const { login } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
+  const successMessage = location.state?.message || ''
 
   const [formData, setFormData] = useState({
     email: '',
@@ -43,9 +45,15 @@ function Login() {
   return (
     <div className="auth-page">
       <div className="auth-card">
-        <h1>Expense Splitter</h1>
+        <div className="auth-brand">
+          <div className="dashboard-brand-icon">E</div>
+          <span>Expense Splitter</span>
+        </div>
+
+        <h1>Welcome back</h1>
         <p className="auth-subtitle">Sign in to manage your shared expenses.</p>
 
+        {successMessage && <p className="success-message">{successMessage}</p>}
         <form onSubmit={handleSubmit}>
           <div className="form-group">
             <label htmlFor="email">Email</label>
