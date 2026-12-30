@@ -4,10 +4,15 @@ A full-stack web app for splitting shared expenses in IIT-R hostel life—a clea
 
 
 ## Tech Stack
-- **Frontend:** React (JavaScript)
+- **Frontend:** React (JavaScript, Vite)
 - **Backend:** Node.js, Express
-- **Database:** MySQL
-- Or any other techstack that you may be comfortable with
+- **Database:** MySQL 8+
+
+## Project Progress
+- **Week 1 — Web & Database Basics:** Completed
+- **Week 2 — Expense Tracking (Core MVP):** Completed
+- **Week 3 — Settle-Up Plan & UI:** In Progress
+- **Week 4 — Testing, Stretch & Demo:** Not Started Yet
 
 ## 4-Week Roadmap (Learn + Build)
 - **Week 1 — Web & Database Basics:** Learn the stack, design the 4 core tables (`users`, `groups`, `expenses`, `splits`), and build basic login/signup + creating a group saved to the database.
@@ -85,3 +90,72 @@ All monetary values will be stored in integer paise to avoid floating-point roun
 - Fix bugs and improve application performance.
 - Deploy the application.
 - Update project documentation and prepare a short demonstration.
+
+---
+
+## Implemented Features (Weeks 1 & 2)
+
+### Project Structure
+```text
+Expense-Splitter/
+├── frontend/          # React client (Auth, Dashboard, Group Management, Expense Tracking)
+│   └── src/
+│       ├── components/  # Navbar, ProtectedRoute, ExpenseForm, ExpenseList
+│       ├── pages/       # LoginPage, RegisterPage, DashboardPage, GroupDetailPage
+│       ├── context/     # AuthContext
+│       ├── services/    # api.js
+│       └── utils/       # money.js
+├── backend/           # Express REST API (MVC + JWT Auth + MySQL pool)
+│   ├── config/          # db.js
+│   ├── controllers/     # authController.js, groupController.js, expenseController.js
+│   ├── middleware/      # authMiddleware.js, errorHandler.js
+│   ├── models/          # userModel.js, groupModel.js, expenseModel.js
+│   ├── routes/          # authRoutes.js, groupRoutes.js, expenseRoutes.js
+│   ├── utils/           # splitCalculator.js (paise & BigInt split calculations)
+│   └── tests/           # week1.test.js, week2.test.js
+├── database/
+│   └── schema.sql     # Core MySQL schema (users, expense_groups, group_members, expenses, expense_splits, settlements)
+└── README.md
+```
+
+### Week 1 — Auth, Schema & Group Management
+- **Database Schema (`database/schema.sql`)**: Core tables with foreign keys, indexes, and integer `BIGINT` paise columns (`expense_groups` avoids MySQL 8+'s reserved `GROUPS` keyword).
+- **Authentication**: `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me` (`bcryptjs` + JWT).
+- **Groups & Members**: `POST /api/groups`, `GET /api/groups`, `GET /api/groups/:id`, `POST /api/groups/:id/members`, `DELETE /api/groups/:id/members/:userId`.
+
+### Week 2 — Expense Tracking & Splitting
+- **Expense Creation & Splitting (`POST /api/groups/:id/expenses`)**:
+  - Supports **Equal**, **Exact-Amount**, and **Percentage** splits (`EQUAL`, `EXACT`, `PERCENTAGE`).
+  - Rejects amounts/percentages with >2 decimal places, validates strict calendar dates (including leap years), and verifies group membership.
+  - Stores all monetary amounts in integer paise and percentages in basis points (`100.00% = 10000`), using `BigInt` precision and Largest Remainder rounding so splits always sum to the exact total.
+- **Group Expense History (`GET /api/groups/:id/expenses`)**: Chronological history with payer details, split type, and per-member share breakdowns.
+- **Expense Retrieval, Editing & Deletion**: `GET /api/expenses/:id`, `PUT /api/expenses/:id`, and `DELETE /api/expenses/:id`.
+
+---
+
+## Setup & Running Locally
+
+### 1. Database Setup
+Run `database/schema.sql` in your MySQL instance:
+```sql
+SOURCE database/schema.sql;
+```
+
+### 2. Backend Setup
+```bash
+cd backend
+cp .env.example .env   # Update DB_USER, DB_PASSWORD, DB_NAME, JWT_SECRET
+npm install
+npm test               # Run unit & API tests
+npm run dev            # or: npm start
+```
+Backend runs on `http://localhost:5000`.
+
+### 3. Frontend Setup
+```bash
+cd frontend
+cp .env.example .env   # Defaults to VITE_API_URL=http://localhost:5000/api
+npm install
+npm start
+```
+Frontend runs on `http://localhost:3000`.

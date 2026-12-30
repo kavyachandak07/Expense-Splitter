@@ -35,3 +35,12 @@ export const groupApi = {
   removeMember: (groupId, userId) =>
     request(`/groups/${groupId}/members/${userId}`, { method: 'DELETE' }),
 };
+
+export const expenseApi = {
+  listByGroup: (groupId) => request(`/groups/${groupId}/expenses`),
+  create: (groupId, payload) =>
+    request(`/groups/${groupId}/expenses`, { method: 'POST', body: payload }),
+  update: (expenseId, payload) =>
+    request(`/expenses/${expenseId}`, { method: 'PUT', body: payload }),
+  remove: (expenseId) => request(`/expenses/${expenseId}`, { method: 'DELETE' }),
+};
