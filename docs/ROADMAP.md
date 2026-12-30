@@ -58,4 +58,6 @@ Status legend: `[x]` done · `[ ]` pending
 - [x] **Day 24 (28 Dec):** README with architecture diagram, screenshots, live link. Keep its sections "Tried by students", "Strengths and next steps" and "AI use" as they are
 - [x] **Day 25 (29 Dec):** Demo script + walkthrough doc final pass. The script is docs/DEMO_SCRIPT.md, and a test checks its amounts. The walkthrough has a study guide at the top. The real Gemini read docs/images/sample-bill.png correctly twice on 29 December
 - [ ] **Day 26 (30 Dec):** Buffer / final fixes. 30 Dec: logging in works when the browser blocks storage, and a second tab notices when somebody else logs in or out
+  - The final pull request (Expense Splitter #178) has been open since 30 Dec and is waiting for review, so from now on only real bugs
+    are fixed. The live app was checked after the fixes of 30 Dec.
 - [ ] **Day 27 (3 Jan):** Record 2-minute demo video; submit before the 4 Jan deadline
