@@ -1,0 +1,69 @@
+﻿<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SplitUp — Welcome</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+
+<body data-page="welcome">
+  <main class="app">
+    <div style="text-align:center; padding: 18px 0 8px;">
+      <h1>SplitUp</h1>
+      <p class="muted" style="margin-top:6px;">
+        Split bills and track balances with friends easily.
+      </p>
+    </div>
+
+    <div class="steps" aria-label="How SplitUp works">
+      <div class="step"><span>1</span>Create group</div>
+      <div class="step"><span>2</span>Add expense</div>
+      <div class="step"><span>3</span>Check balances</div>
+    </div>
+
+    <div id="banner" class="banner" role="status" aria-live="polite"></div>
+
+    <section class="card">
+      <div class="tabs" role="tablist">
+        <button id="tabSignup" class="tab-btn active" type="button" role="tab" aria-selected="true">
+          Sign up
+        </button>
+        <button id="tabLogin" class="tab-btn" type="button" role="tab" aria-selected="false">
+          Log in
+        </button>
+      </div>
+
+      <form id="authForm" novalidate>
+        <div class="field" id="nameWrap">
+          <label for="nameInput">Your name</label>
+          <input id="nameInput" name="name" type="text" placeholder="e.g. Asha" autocomplete="name" />
+        </div>
+
+        <div class="field">
+          <label for="usernameInput">Username</label>
+          <input id="usernameInput" name="username" type="text" placeholder="e.g. asha_24" autocomplete="username"
+            required />
+        </div>
+
+        <div class="field" id="emailWrap">
+          <label for="emailInput">Email (optional)</label>
+          <input id="emailInput" name="email" type="email" placeholder="optional@college.edu" autocomplete="email" />
+        </div>
+
+        <div class="field">
+          <label for="passwordInput">Password</label>
+          <input id="passwordInput" name="password" type="password" placeholder="At least 6 characters"
+            autocomplete="current-password" required />
+        </div>
+
+        <button id="authSubmitBtn" class="btn" type="submit">Create account</button>
+      </form>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+
+</html>

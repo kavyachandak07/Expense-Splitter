@@ -1,64 +1,72 @@
-# Expense Splitter 
+# SplitUp (`Expense-Splitter`)
 
-A full-stack web app for splitting shared expenses in IIT-R hostel life—a clean, practical Splitwise made for your room, mess table, trip, or club event. Users can create groups, log expenses with equal, exact amount, or percentage splits, track live balances of who owes whom, and get a Settle-Up plan that minimizes the total number of payments needed.
-
+A mobile-first expense-sharing web app for Indian college students (hostel, mess, canteen, and trip groups). Create groups, invite friends by username (or invite code), split bills using **integer paise** (never floats), and get a minimized **Settle-Up** plan using a max-heap algorithm.
 
 ## Tech Stack
-- **Frontend:** React (JavaScript)
-- **Backend:** Node.js, Express
-- **Database:** MySQL
-- Or any other techstack that you may be comfortable with
+- **Backend:** Python 3.12, FastAPI, Uvicorn
+- **Auth:** `PyJWT` (HS256 bearer tokens), `pwdlib[argon2]` (Argon2 password hashing)
+- **Database:** SQLite (`sqlite3`, `splitup.db`) with foreign keys and automatic schema initialization
+- **Frontend:** Plain HTML, CSS, and vanilla JavaScript in `static/` (mobile-first, 380px friendly)
+- **Tests:** `pytest` + `httpx` (`TestClient` with an isolated temp SQLite database)
 
-## 4-Week Roadmap (Learn + Build)
-- **Week 1 — Web & Database Basics:** Learn the stack, design the 4 core tables (`users`, `groups`, `expenses`, `splits`), and build basic login/signup + creating a group saved to the database.
-- **Week 2 — Expense Tracking (Core MVP):** Build the "Add Expense" form supporting Equal, Exact, and Percentage splits (storing amounts in integer paise to avoid rounding errors), plus group expense history and edit/delete.
-- **Week 3 — Settle-Up Plan & UI:** Implement the Settle-Up logic that reduces group debts into the fewest possible transfers, add a "Record Settlement" button, and build a clean, mobile-friendly UI.
-- **Week 4 — Testing, Stretch & Demo:** Test with 3–4 friends on real hostel/trip bills, fix edge cases, deploy live, and record a 2-minute demo video. *(Optional stretch: UPI payment links or CSV export.)*
+## Project Layout
+- `app/main.py` — FastAPI app, `lifespan` startup, CORS, `/health`, `/register`, `/login`, `/me`, static mount
+- `app/config.py` — Environment-based settings (`APP_ENV`, `JWT_SECRET_KEY` / `JWT_SECRET`, `ACCESS_TOKEN_EXPIRE_MINUTES`, `DB_PATH`, `CORS_ORIGINS`)
+- `app/db.py` — Context-managed SQLite helper (`get_conn()`), `init_db()`, migrations, and indexes
+- `app/auth.py` — Password hashing and JWT token helpers
+- `app/groups.py` — Create/list/join groups and list members
+- `app/invites.py` — Leader-only username invites, incoming list, accept/decline
+- `app/expenses.py` — Equal (remainder to first members via `divmod`) and custom splits in integer paise
+- `app/payments.py` — Record/list payments, net balances `(paid - owed) + (settled_out - settled_in)`, and `GET /groups/{id}/settle-up` (max-heap)
+- `static/` — `index.html`, `home.html`, `group.html`, `app.js`, `style.css`
+- `tests/` — Automated pytest suite (uses an isolated temp DB via `tests/conftest.py`)
+- `scripts/cleanup_smoke.py` — Optional dry-run/apply script to remove local smoke-test rows
 
-## How to Get Started & Contribute
-1. **Fork** this repository to your own GitHub account.
-2. Open an **initial Pull Request (PR) against `main`** containing just a `README.md` (with your brief plan/proposed approach—it doesn't need to be final yet).
-3. Once your initial PR is submitted, a separate branch named after your **GitHub username** will be created in this repository, and your PR will be redirected to that branch.
-4. For all subsequent work, submit PRs targeting **your own branch** (not `main`) with small, clear commits.
+## Local Setup (Windows PowerShell)
+```powershell
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+Copy-Item .env.example .env
+```
 
-## Deliverables
-- Deployed web app with user accounts, groups, and equal/exact/percentage splits
-- Working Settle-Up flow that minimizes payments and records settlements
-- Clean GitHub repository with `README.md`, short project notes (tools used, what broke, what you learned), and a 2-minute demo video
+Generate a strong 32+ byte JWT secret and set it in your environment (or deployment secrets):
+```powershell
+$env:JWT_SECRET_KEY = python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
 
+> **Note:** `app/config.py` reads process environment variables directly (it does not require `python-dotenv`). In production (`APP_ENV=production`), startup fails fast if `JWT_SECRET_KEY` is missing or shorter than 32 bytes.
 
-## My Initial Contribution Plan
+## Run the App
+```powershell
+.\venv\Scripts\python.exe -m uvicorn app.main:app --reload
+```
+- Web UI: `http://127.0.0.1:8000`
+- API docs: `http://127.0.0.1:8000/docs`
+- Health check: `http://127.0.0.1:8000/health`
 
-### Objective
-My goal is to contribute to the Expense Splitter project by understanding its architecture and gradually developing its core features.
+## Run Tests
+```powershell
+.\venv\Scripts\python.exe -m pytest -v
+```
+Tests automatically run against a temporary SQLite database (configured in `tests/conftest.py`), so your local `splitup.db` is never modified or wiped.
 
-### Proposed Approach
+> **Known upstream warning:** Starlette 1.10+ logs a `StarletteDeprecationWarning` when `TestClient` is used with `httpx` instead of `httpx2`. All tests pass cleanly regardless.
 
-**Week 1 — Understanding the Stack and Database**
-- Understand the basics of React, Node.js, Express, and MySQL.
-- Explore the project structure and overall application architecture.
-- Understand the database schema and relationships between users, groups, expenses, and splits.
-- Set up the development environment.
+## Clean Up Smoke-Test Rows (Optional)
+Preview first (dry run — makes no changes):
+```powershell
+.\venv\Scripts\python.exe scripts\cleanup_smoke.py
+```
+Delete the matched smoke-test rows (`smoke_user`, `smoke_user_2`, group `46`):
+```powershell
+.\venv\Scripts\python.exe scripts\cleanup_smoke.py --apply
+```
 
-**Week 2 — Expense Management**
-- Work on the expense creation functionality.
-- Understand and implement equal, exact amount, and percentage-based expense splitting.
-- Explore expense history and CRUD operations.
-
-**Week 3 — Balance Calculation and Settlement**
-- Understand how group balances are calculated.
-- Explore algorithms for minimizing the number of transactions.
-- Work on the settlement functionality and user interface.
-
-**Week 4 — Testing and Improvements**
-- Test the application with different expense scenarios.
-- Fix bugs and handle edge cases.
-- Improve the user interface and document the development process.
-
-### Contribution Goals
-- Make small, meaningful commits.
-- Follow the project's contribution guidelines.
-- Keep the code clean and maintainable.
-- Document important learnings and challenges during development.
-
-I look forward to learning, building, and contributing to this project.
+## Key Environment Variables
+See `.env.example`:
+- `APP_ENV` (`development` or `production`)
+- `JWT_SECRET_KEY` (required >=32 bytes in production; `JWT_SECRET` is also accepted as an alias)
+- `ACCESS_TOKEN_EXPIRE_MINUTES` (default `1440` = 24 hours)
+- `DB_PATH` (default `splitup.db`; `SPLITUP_DB_PATH` overrides it for tests)
+- `CORS_ORIGINS` (comma-separated origins, default `http://127.0.0.1:8000,http://localhost:8000` in dev)
