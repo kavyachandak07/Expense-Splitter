@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SplitUp — Group</title>
+    <link rel="stylesheet" href="style.css" />
+</head>
+
+<body data-page="group">
+    <main class="app">
+        <header class="topbar">
+            <div class="topbar-left">
+                <a href="home.html" class="icon-btn"
+                    style="display:flex;align-items:center;justify-content:center;text-decoration:none;"
+                    aria-label="Back to groups">←</a>
+                <div style="min-width:0;">
+                    <h1 id="groupTitle" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Group</h1>
+                    <div class="row" style="gap:6px;margin-top:4px;flex-wrap:wrap;">
+                        <span class="code-pill" id="groupCode">----</span>
+                        <button id="copyCodeBtn" class="btn btn-outline btn-sm" type="button">Copy</button>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <div id="banner" class="banner" role="status" aria-live="polite"></div>
+
+        <button id="openExpenseBtn" class="btn" style="margin-bottom: 14px;" type="button">
+            + Add expense
+        </button>
+
+        <section class="card">
+            <h2>Invite friend by username</h2>
+            <form id="inviteForm" class="row" novalidate>
+                <input id="inviteUsernameInput" class="row-grow" type="text" placeholder="e.g. rahul_09" required />
+                <button id="inviteSubmitBtn" class="btn btn-secondary btn-sm" type="submit">Send invite</button>
+            </form>
+        </section>
+
+        <section class="card">
+            <div class="row" style="justify-content:space-between; margin-bottom:10px; flex-wrap:wrap;">
+                <h2 style="margin:0;">Who pays whom</h2>
+                <button id="copySummaryBtn" class="btn btn-secondary btn-sm" type="button">
+                    Copy summary
+                </button>
+            </div>
+            <div id="settleList"></div>
+            <p id="settleEmpty" class="muted small hidden">All settled up ✓</p>
+        </section>
+
+        <section class="card">
+            <h2>Past expenses</h2>
+            <div id="expensesList"></div>
+            <p id="expensesEmpty" class="muted small hidden">No expenses recorded yet.</p>
+        </section>
+    </main>
+
+    <!-- Add Expense Bottom Sheet -->
+    <div id="expenseModal" class="modal-backdrop hidden" role="dialog" aria-modal="true"
+        aria-labelledby="expenseModalTitle">
+        <div class="sheet">
+            <div class="sheet-header">
+                <h2 id="expenseModalTitle" style="margin:0;">Add expense</h2>
+                <button class="icon-btn" type="button" data-close="expenseModal" aria-label="Close">×</button>
+            </div>
+            <form id="expenseForm" novalidate>
+                <div class="field">
+                    <label for="expDescInput">What was it for?</label>
+                    <input id="expDescInput" type="text" placeholder="e.g. Canteen tea, auto, pizza" required />
+                </div>
+
+                <div class="field">
+                    <label for="expAmountInput">Amount (₹)</label>
+                    <input id="expAmountInput" type="number" step="0.01" min="0.01" inputmode="decimal"
+                        placeholder="0.00" required />
+                </div>
+
+                <div class="field">
+                    <label for="expPaidBySelect">Paid by</label>
+                    <select id="expPaidBySelect"></select>
+                </div>
+
+                <div class="field">
+                    <button id="toggleMoreOptions" class="btn btn-outline btn-sm" type="button" style="width:100%;">
+                        More options (Split type)
+                    </button>
+                </div>
+
+                <div id="moreOptionsBox" class="hidden">
+                    <div class="field">
+                        <label for="expSplitTypeSelect">How to split</label>
+                        <select id="expSplitTypeSelect">
+                            <option value="equal">Equal (split evenly)</option>
+                            <option value="exact">Exact (enter ₹ amounts)</option>
+                            <option value="percent">Percent (enter % shares)</option>
+                        </select>
+                    </div>
+                    <div id="customSplitRows"></div>
+                    <p id="splitHint" class="muted small" style="margin-bottom:10px;"></p>
+                </div>
+
+                <button id="expenseSubmitBtn" class="btn" type="submit">Save</button>
+            </form>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+
+</html>

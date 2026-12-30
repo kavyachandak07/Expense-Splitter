@@ -1,240 +1,69 @@
 ﻿<!doctype html>
 <html lang="en">
+
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Expense Splitter</title>
-  <style>
-    body { font-family: system-ui, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; }
-    .row { display: flex; gap: 0.5rem; flex-wrap: wrap; margin: 0.5rem 0; }
-    .card { border: 1px solid #ddd; border-radius: 8px; padding: 1rem; margin: 1rem 0; }
-    input, select, textarea, button { padding: 0.45rem 0.6rem; }
-    table { width: 100%; border-collapse: collapse; margin-top: 0.5rem; }
-    th, td { border: 1px solid #e5e5e5; padding: 0.4rem 0.6rem; text-align: left; }
-    pre { background: #f6f8fa; padding: 0.75rem; border-radius: 6px; overflow: auto; }
-  </style>
+  <title>SplitUp — Welcome</title>
+  <link rel="stylesheet" href="style.css" />
 </head>
-<body>
-  <h1>Expense Splitter</h1>
-  <div id="health">Checking /health...</div>
 
-  <div class="card">
-    <h2>Auth</h2>
-    <div class="row">
-      <input id="name" placeholder="Name (register)" />
-      <input id="email" placeholder="Email" />
-      <input id="password" type="password" placeholder="Password" />
-      <button onclick="auth('/register')">Register</button>
-      <button onclick="auth('/login')">Login</button>
-      <button onclick="loadMe()">Me</button>
+<body data-page="welcome">
+  <main class="app">
+    <div style="text-align:center; padding: 18px 0 8px;">
+      <h1>SplitUp</h1>
+      <p class="muted" style="margin-top:6px;">
+        Split bills and track balances with friends easily.
+      </p>
     </div>
-  </div>
 
-  <div class="card">
-    <h2>Groups</h2>
-    <div class="row">
-      <input id="groupName" placeholder="New group name" />
-      <button onclick="createGroup()">Create Group</button>
-      <input id="inviteCode" placeholder="Invite code" />
-      <button onclick="joinGroup()">Join Group</button>
-      <button onclick="loadGroups()">Refresh Groups</button>
+    <div class="steps" aria-label="How SplitUp works">
+      <div class="step"><span>1</span>Create group</div>
+      <div class="step"><span>2</span>Add expense</div>
+      <div class="step"><span>3</span>Check balances</div>
     </div>
-    <div class="row">
-      <label>Active Group:
-        <select id="groupSelect" onchange="onGroupChange()"></select>
-      </label>
-      <button onclick="loadGroupWorkspace()">Load Workspace</button>
-    </div>
-    <pre id="groupsOut"></pre>
-  </div>
 
-  <div class="card">
-    <h2>Members</h2>
-    <ul id="membersList"></ul>
-  </div>
+    <div id="banner" class="banner" role="status" aria-live="polite"></div>
 
-  <div class="card">
-    <h2>Expenses</h2>
-    <div class="row">
-      <input id="expDesc" placeholder="Description" />
-      <input id="expRupees" type="number" step="0.01" min="0.01" placeholder="Amount (₹)" />
-      <select id="splitType" onchange="toggleSplitsInput()">
-        <option value="equal">equal</option>
-        <option value="custom">custom</option>
-      </select>
-      <input id="paidBy" type="number" placeholder="paid_by user id (optional)" />
-      <input id="memberIds" placeholder="member_ids e.g. 1,2 (optional)" />
-      <button onclick="createExpense()">Add Expense</button>
-    </div>
-    <textarea id="customSplitsJson" rows="2" style="width:100%; display:none;"
-      placeholder='Custom splits JSON array, e.g. [{"user_id":1,"amount_paise":6000},{"user_id":2,"amount_paise":6500}]'></textarea>
-    <table>
-      <thead><tr><th>ID</th><th>Description</th><th>Amount (₹)</th><th>Split</th><th>Paid By</th></tr></thead>
-      <tbody id="expensesBody"></tbody>
-    </table>
-  </div>
+    <section class="card">
+      <div class="tabs" role="tablist">
+        <button id="tabSignup" class="tab-btn active" type="button" role="tab" aria-selected="true">
+          Sign up
+        </button>
+        <button id="tabLogin" class="tab-btn" type="button" role="tab" aria-selected="false">
+          Log in
+        </button>
+      </div>
 
-  <div class="card">
-    <h2>Payments &amp; Balances</h2>
-    <div class="row">
-      <input id="payTo" type="number" placeholder="to_user id" />
-      <input id="payRupees" type="number" step="0.01" min="0.01" placeholder="Amount (₹)" />
-      <input id="payFrom" type="number" placeholder="from_user id (optional)" />
-      <button onclick="createPayment()">Record Payment</button>
-    </div>
-    <h3>Net Balances</h3>
-    <table>
-      <thead><tr><th>User</th><th>Net (₹)</th></tr></thead>
-      <tbody id="balancesBody"></tbody>
-    </table>
-    <h3>Payments</h3>
-    <table>
-      <thead><tr><th>ID</th><th>From</th><th>To</th><th>Amount (₹)</th></tr></thead>
-      <tbody id="paymentsBody"></tbody>
-    </table>
-  </div>
+      <form id="authForm" novalidate>
+        <div class="field" id="nameWrap">
+          <label for="nameInput">Your name</label>
+          <input id="nameInput" name="name" type="text" placeholder="e.g. Asha" autocomplete="name" />
+        </div>
 
-  <pre id="out"></pre>
+        <div class="field">
+          <label for="usernameInput">Username</label>
+          <input id="usernameInput" name="username" type="text" placeholder="e.g. asha_24" autocomplete="username"
+            required />
+        </div>
 
-  <script>
-    let token = localStorage.getItem("token") || "";
-    const headers = () => token ? { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" } : { "Content-Type": "application/json" };
-    const toPaise = (rupees) => Math.round(Number(rupees) * 100);
-    const fmtRupees = (paise) => (Number(paise || 0) / 100).toFixed(2);
-    const show = (data) => { out.textContent = typeof data === "string" ? data : JSON.stringify(data, null, 2); };
+        <div class="field" id="emailWrap">
+          <label for="emailInput">Email (optional)</label>
+          <input id="emailInput" name="email" type="email" placeholder="optional@college.edu" autocomplete="email" />
+        </div>
 
-    async function api(path, opts = {}) {
-      const res = await fetch(path, { ...opts, headers: { ...headers(), ...(opts.headers || {}) } });
-      const text = await res.text();
-      let body = text;
-      try { body = JSON.parse(text); } catch {}
-      if (!res.ok) throw new Error(`${res.status}: ${typeof body === "string" ? body : JSON.stringify(body)}`);
-      return body;
-    }
+        <div class="field">
+          <label for="passwordInput">Password</label>
+          <input id="passwordInput" name="password" type="password" placeholder="At least 6 characters"
+            autocomplete="current-password" required />
+        </div>
 
-    async function auth(path) {
-      try {
-        const payload = path === "/register"
-          ? { name: name.value, email: email.value, password: password.value }
-          : { email: email.value, password: password.value };
-        const data = await api(path, { method: "POST", body: JSON.stringify(payload) });
-        if (data.access_token) {
-          token = data.access_token;
-          localStorage.setItem("token", token);
-        }
-        show(data);
-        await loadGroups();
-      } catch (e) { show(e.message); }
-    }
+        <button id="authSubmitBtn" class="btn" type="submit">Create account</button>
+      </form>
+    </section>
+  </main>
 
-    async function loadMe() {
-      try { show(await api("/me")); } catch (e) { show(e.message); }
-    }
-
-    async function createGroup() {
-      try {
-        const g = await api("/groups", { method: "POST", body: JSON.stringify({ name: groupName.value }) });
-        show(g);
-        await loadGroups(g.id);
-      } catch (e) { show(e.message); }
-    }
-
-    async function joinGroup() {
-      try {
-        const g = await api("/groups/join", { method: "POST", body: JSON.stringify({ invite_code: inviteCode.value.trim() }) });
-        show(g);
-        await loadGroups(g.id);
-      } catch (e) { show(e.message); }
-    }
-
-    async function loadGroups(selectId = null) {
-      try {
-        const groups = await api("/groups");
-        groupsOut.textContent = JSON.stringify(groups, null, 2);
-        const prev = selectId ?? groupSelect.value;
-        groupSelect.innerHTML = groups.map(g =>
-          `<option value="${g.id}">#${g.id} ${g.name} (code: ${g.invite_code})</option>`
-        ).join("");
-        if (prev && [...groupSelect.options].some(o => o.value === String(prev))) {
-          groupSelect.value = String(prev);
-        }
-        if (groupSelect.value) await loadGroupWorkspace();
-      } catch (e) { show(e.message); }
-    }
-
-    function onGroupChange() { loadGroupWorkspace(); }
-
-    function toggleSplitsInput() {
-      customSplitsJson.style.display = splitType.value === "custom" ? "block" : "none";
-    }
-
-    async function loadGroupWorkspace() {
-      const gid = groupSelect.value;
-      if (!gid) return;
-      try {
-        const [members, expenses, payments, balances] = await Promise.all([
-          api(`/groups/${gid}/members`),
-          api(`/groups/${gid}/expenses`),
-          api(`/groups/${gid}/payments`),
-          api(`/groups/${gid}/balances`),
-        ]);
-        membersList.innerHTML = members.map(m => `<li>#${m.user_id ?? m.id} ${m.name ?? m.email ?? ""}</li>`).join("");
-        expensesBody.innerHTML = expenses.map(e =>
-          `<tr><td>${e.id}</td><td>${e.description}</td><td>₹${fmtRupees(e.amount_paise)}</td><td>${e.split_type}</td><td>${e.paid_by}</td></tr>`
-        ).join("");
-        paymentsBody.innerHTML = payments.map(p =>
-          `<tr><td>${p.id}</td><td>${p.from_user}</td><td>${p.to_user}</td><td>₹${fmtRupees(p.amount_paise)}</td></tr>`
-        ).join("");
-        balancesBody.innerHTML = balances.map(b =>
-          `<tr><td>${b.name ?? b.user_id}</td><td>₹${fmtRupees(b.net_paise ?? b.balance_paise ?? 0)}</td></tr>`
-        ).join("");
-      } catch (e) { show(e.message); }
-    }
-
-    async function createExpense() {
-      const gid = groupSelect.value;
-      if (!gid) return show("Select a group first");
-      try {
-        const memberIds = memberIdsInputToArray();
-        const payload = {
-          description: expDesc.value,
-          amount_paise: toPaise(expRupees.value),
-          split_type: splitType.value,
-          paid_by: paidBy.value ? Number(paidBy.value) : null,
-          member_ids: memberIds,
-          splits: splitType.value === "custom" ? JSON.parse(customSplitsJson.value || "[]") : null,
-        };
-        const created = await api(`/groups/${gid}/expenses`, { method: "POST", body: JSON.stringify(payload) });
-        show(created);
-        await loadGroupWorkspace();
-      } catch (e) { show(e.message); }
-    }
-
-    function memberIdsInputToArray() {
-      const raw = memberIds.value.trim();
-      if (!raw) return null;
-      return raw.split(",").map(s => Number(s.trim())).filter(n => !Number.isNaN(n));
-    }
-
-    async function createPayment() {
-      const gid = groupSelect.value;
-      if (!gid) return show("Select a group first");
-      try {
-        const payload = {
-          to_user: Number(payTo.value),
-          amount_paise: toPaise(payRupees.value),
-          from_user: payFrom.value ? Number(payFrom.value) : null,
-        };
-        const created = await api(`/groups/${gid}/payments`, { method: "POST", body: JSON.stringify(payload) });
-        show(created);
-        await loadGroupWorkspace();
-      } catch (e) { show(e.message); }
-    }
-
-    fetch("/health").then(r => r.json()).then(d => {
-      health.textContent = `API: ${d.status} (${d.env})`;
-      if (token) loadGroups();
-    }).catch(() => { health.textContent = "API unreachable"; });
-  </script>
+  <script src="app.js"></script>
 </body>
+
 </html>
