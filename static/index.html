@@ -28,8 +28,31 @@
   </section>
 
   <section id="logged-in" hidden>
-    <p>Hello, <strong id="user-name"></strong></p>
-    <button id="logout">Log out</button>
+    <p>Hello, <strong id="user-name"></strong> <button id="logout">Log out</button></p>
+
+    <div id="home-view">
+      <h2>My groups</h2>
+      <ul id="group-list"></ul>
+      <p id="no-groups" hidden>No groups yet. Create one, or join with a code.</p>
+
+      <form id="create-form">
+        <label>New group name <input name="name" required maxlength="60"></label>
+        <button>Create group</button>
+      </form>
+
+      <form id="join-form">
+        <label>Invite code <input name="code" required maxlength="12" autocapitalize="characters"></label>
+        <button>Join group</button>
+      </form>
+    </div>
+
+    <div id="group-view" hidden>
+      <p><a href="#">&larr; All groups</a></p>
+      <h2 id="group-name"></h2>
+      <p>Invite code: <strong id="invite-code"></strong></p>
+      <h3>Members</h3>
+      <ul id="member-list"></ul>
+    </div>
   </section>
 
   <script src="/static/app.js"></script>
