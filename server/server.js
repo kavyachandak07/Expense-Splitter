@@ -5,11 +5,11 @@ import pool from './db.js'
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
 import authMiddleware from './middleware/authMiddleware.js'
-
 import {
   calculateEqualSplit,
   calculateExactSplit,
-  calculatePercentageSplit
+  calculatePercentageSplit,
+  simplifyDebts
 } from './expenseUtils.js'
 
 const app = express()
@@ -768,8 +768,7 @@ app.put('/api/expenses/:expenseId', authMiddleware, async (req, res) => {
     amount_paise,
     split_type,
     splits
-  } = req.body || {}
-
+} = req.body || {}
   // Validate expense ID
   if (!Number.isSafeInteger(expenseId) || expenseId <= 0) {
     return res.status(400).json({
@@ -997,12 +996,165 @@ app.put('/api/expenses/:expenseId', authMiddleware, async (req, res) => {
   }
 })
 
+app.get('/api/groups/:groupId/settlements', authMiddleware, async (req, res) => {
+  try {
+    const groupId = Number(req.params.groupId)
+    const currentUserId = req.user.userId
 
-// Start server
+    if (!Number.isInteger(groupId) || groupId <= 0) {
+      return res.status(400).json({
+        message: 'Invalid group ID.'
+      })
+    }
+
+    // Check whether the logged-in user belongs to this group
+    const [membership] = await pool.query(
+      `SELECT user_id
+       FROM group_members
+       WHERE group_id = ? AND user_id = ?`,
+      [groupId, currentUserId]
+    )
+
+    if (membership.length === 0) {
+      return res.status(403).json({
+        message: 'You are not a member of this group.'
+      })
+    }
+
+    // Calculate how much each member paid and owes
+    const [balances] = await pool.query(
+  `SELECT
+    gm.user_id,
+    u.name,
+
+    COALESCE((
+      SELECT SUM(e.amount_paise)
+      FROM expenses e
+      WHERE e.group_id = gm.group_id
+      AND e.paid_by = gm.user_id
+    ), 0) AS total_paid_paise,
+
+    COALESCE((
+      SELECT SUM(s.amount_owed_paise)
+      FROM expenses e
+      JOIN splits s ON e.expense_id = s.expense_id
+      WHERE e.group_id = gm.group_id
+      AND s.user_id = gm.user_id
+    ), 0) AS total_owed_paise,
+
+    COALESCE((
+      SELECT SUM(st.amount_paise)
+      FROM settlements st
+      WHERE st.group_id = gm.group_id
+      AND st.from_user_id = gm.user_id
+    ), 0) AS settlements_paid_paise,
+
+    COALESCE((
+      SELECT SUM(st.amount_paise)
+      FROM settlements st
+      WHERE st.group_id = gm.group_id
+      AND st.to_user_id = gm.user_id
+    ), 0) AS settlements_received_paise
+
+   FROM group_members gm
+   JOIN users u ON gm.user_id = u.user_id
+   WHERE gm.group_id = ?
+   ORDER BY gm.user_id`,
+  [groupId]
+)
+    const netBalances = balances.map(person => ({
+  user_id: person.user_id,
+  name: person.name,
+  net_balance_paise:
+    Number(person.total_paid_paise) -
+    Number(person.total_owed_paise) +
+    Number(person.settlements_paid_paise) -
+    Number(person.settlements_received_paise)
+}))
+
+    // Generate simplified payment suggestions
+    const settlements = simplifyDebts(netBalances)
+
+    res.json({
+      group_id: groupId,
+      balances: netBalances,
+      settlements
+    })
+
+  } catch (error) {
+    console.error('Settlement calculation error:', error.message)
+
+    res.status(500).json({
+      message: 'Could not calculate settlements.'
+    })
+  }
+})
+app.post('/api/groups/:groupId/settlements', authMiddleware, async (req, res) => {
+  try {
+    const groupId = Number(req.params.groupId)
+    const { from_user_id, to_user_id, amount_paise } = req.body
+    const recordedBy = req.user.userId
+
+    if (
+      !Number.isInteger(groupId) || groupId <= 0 ||
+      !Number.isSafeInteger(from_user_id) ||
+      !Number.isSafeInteger(to_user_id) ||
+      from_user_id <= 0 ||
+      to_user_id <= 0 ||
+      from_user_id === to_user_id ||
+      !Number.isSafeInteger(amount_paise) ||
+      amount_paise <= 0
+    ) {
+      return res.status(400).json({
+        message: 'Invalid settlement details.'
+      })
+    }
+
+    // Verify all participants belong to this group
+    const [members] = await pool.query(
+      `SELECT user_id
+       FROM group_members
+       WHERE group_id = ?
+       AND user_id IN (?, ?, ?)`,
+      [groupId, from_user_id, to_user_id, recordedBy]
+    )
+
+    const requiredMembers = new Set([
+  from_user_id,
+  to_user_id,
+  recordedBy
+])
+
+if (members.length !== requiredMembers.size) {
+  return res.status(403).json({
+    message: 'All participants must belong to this group.'
+  })
+}
+
+    // Save the settlement
+    await pool.query(
+      `INSERT INTO settlements
+       (group_id, from_user_id, to_user_id, amount_paise, recorded_by)
+       VALUES (?, ?, ?, ?, ?)`,
+      [groupId, from_user_id, to_user_id, amount_paise, recordedBy]
+    )
+
+    res.status(201).json({
+      message: 'Settlement recorded successfully!'
+    })
+
+  } catch (error) {
+    console.error('Settlement recording error:', error.message)
+
+    res.status(500).json({
+      message: 'Could not record settlement.'
+    })
+  }
+})
+// start server
 const server = app.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`)
 })
-
 server.on('error', (error) => {
   console.error('Server error:', error)
 })

@@ -246,5 +246,4 @@ function AddExpense({ groups, onExpenseAdded }) {
     </section>
   )
 }
-
 export default AddExpense

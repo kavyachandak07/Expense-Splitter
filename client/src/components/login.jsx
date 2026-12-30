@@ -1,9 +1,9 @@
-
 import { useState } from 'react'
 
 function Login({ onLogin, onSwitchToSignup }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
@@ -38,40 +38,59 @@ function Login({ onLogin, onSwitchToSignup }) {
   }
 
   return (
-    <div className="auth-container">
-      <h2>Welcome Back!</h2>
-      <p>Login to manage your shared expenses.</p>
+    <div className="auth-page">
+      <div className="auth-container">
+        <div className="auth-icon">₹</div>
 
-      <form onSubmit={handleSubmit}>
-        <input
-          type="email"
-          placeholder="Email address"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          required
-        />
+        <h2>Welcome Back!</h2>
+        <p className="auth-subtitle">
+          Your expenses, simplified. Log in to continue.
+        </p>
 
-        <input
-          type="password"
-          placeholder="Password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          required
-        />
+        <form onSubmit={handleSubmit}>
+          <label htmlFor="login-email">Email address</label>
+          <input
+            id="login-email"
+            type="email"
+            placeholder="you@example.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+          />
 
-        {error && <p className="error-message">{error}</p>}
+          <label htmlFor="login-password">Password</label>
+          <div className="password-wrapper">
+            <input
+              id="login-password"
+              type={showPassword ? 'text' : 'password'}
+              placeholder="Enter your password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+            <button
+              type="button"
+              className="password-toggle"
+              onClick={() => setShowPassword(!showPassword)}
+            >
+              {showPassword ? 'Hide' : 'Show'}
+            </button>
+          </div>
 
-        <button type="submit" disabled={loading}>
-          {loading ? 'Logging in...' : 'Login'}
-        </button>
-      </form>
+          {error && <p className="error-message">{error}</p>}
 
-      <p>
-        Don't have an account?{' '}
-        <button type="button" onClick={onSwitchToSignup}>
-          Sign Up
-        </button>
-      </p>
+          <button type="submit" className="auth-submit" disabled={loading}>
+            {loading ? 'Logging in...' : 'Login'}
+          </button>
+        </form>
+
+        <p className="auth-switch">
+          Don't have an account?
+          <button type="button" onClick={onSwitchToSignup}>
+            Sign Up
+          </button>
+        </p>
+      </div>
     </div>
   )
 }

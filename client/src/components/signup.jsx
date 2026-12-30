@@ -1,6 +1,5 @@
 
 import { useState } from 'react'
-
 function Signup({ onSignup, onSwitchToLogin }) {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')

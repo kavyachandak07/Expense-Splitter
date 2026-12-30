@@ -32,5 +32,4 @@ function Navbar({ onLoginClick, onSignupClick, onHomeClick }) {
     </nav>
   )
 }
-
 export default Navbar

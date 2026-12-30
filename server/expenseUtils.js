@@ -139,8 +139,73 @@ function calculatePercentageSplit(totalAmountPaise, splits) {
   }))
 }
 
+function simplifyDebts(balances) {
+  // People who should receive money
+  const creditors = balances
+    .filter(person => Number(person.net_balance_paise) > 0)
+    .map(person => ({
+      user_id: person.user_id,
+      balance: Number(person.net_balance_paise)
+    }))
+
+  // People who need to pay money
+  const debtors = balances
+    .filter(person => Number(person.net_balance_paise) < 0)
+    .map(person => ({
+      user_id: person.user_id,
+      balance: Number(person.net_balance_paise)
+    }))
+
+  const totalBalance = balances.reduce(
+    (sum, person) => sum + Number(person.net_balance_paise),
+    0
+  )
+
+  if (totalBalance !== 0) {
+    throw new Error('Group balances must add up to zero.')
+  }
+
+  const settlements = []
+
+  let creditorIndex = 0
+  let debtorIndex = 0
+
+  while (
+    creditorIndex < creditors.length &&
+    debtorIndex < debtors.length
+  ) {
+    const creditor = creditors[creditorIndex]
+    const debtor = debtors[debtorIndex]
+
+    // Settle the smaller of the two outstanding amounts
+    const amount = Math.min(
+      creditor.balance,
+      -debtor.balance
+    )
+
+    settlements.push({
+      from_user_id: debtor.user_id,
+      to_user_id: creditor.user_id,
+      amount_paise: amount
+    })
+
+    creditor.balance -= amount
+    debtor.balance += amount
+
+    if (creditor.balance === 0) {
+      creditorIndex++
+    }
+
+    if (debtor.balance === 0) {
+      debtorIndex++
+    }
+  }
+
+  return settlements
+}
 export {
   calculateEqualSplit,
   calculateExactSplit,
-  calculatePercentageSplit
+  calculatePercentageSplit,
+  simplifyDebts
 }
