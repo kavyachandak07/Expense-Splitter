@@ -56,6 +56,6 @@ Status legend: `[x]` done · `[ ]` pending
 - [x] **Day 22 (27 Dec):** Real hostel test with 3–4 friends; fix edge cases found. 4–5 friends of Vaibhav tried the live app on phones and laptops. He reports that they liked it and found no problems. Covered: equal and uneven splits, a scanned bill (a sample image, not a paper bill), recording payments, leaving and deleting a group
 - [x] **Day 23 (28 Dec):** Fixes from real usage (none needed: Day 22 found no problems); performance check. Measured on a computer, not on the live site: with 1000 expenses the list was 721 kB, now it is sent compressed
 - [x] **Day 24 (28 Dec):** README with architecture diagram, screenshots, live link. Keep its sections "Tried by students", "Strengths and next steps" and "AI use" as they are
-- [x] **Day 25 (29 Dec):** Demo script + walkthrough doc final pass. The script is docs/DEMO_SCRIPT.md, and a test checks its amounts. The walkthrough has a study guide at the top. Still to try on the live app: scanning docs/images/sample-bill.png with the real Gemini
-- [ ] **Day 26 (30 Dec):** Buffer / final fixes
+- [x] **Day 25 (29 Dec):** Demo script + walkthrough doc final pass. The script is docs/DEMO_SCRIPT.md, and a test checks its amounts. The walkthrough has a study guide at the top. The real Gemini read docs/images/sample-bill.png correctly twice on 29 December
+- [ ] **Day 26 (30 Dec):** Buffer / final fixes. 30 Dec: logging in works when the browser blocks storage, and a second tab notices when somebody else logs in or out
 - [ ] **Day 27 (3 Jan):** Record 2-minute demo video; submit before the 4 Jan deadline

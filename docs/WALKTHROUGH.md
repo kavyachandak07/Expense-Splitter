@@ -1142,7 +1142,7 @@ npm run dev            # http://localhost:5173 (the backend must be running on :
 | `src/api/client.ts` | `apiRequest`: the only function that calls `fetch`. Explained below. |
 | `src/api/auth.ts` | One small function per auth endpoint: `signup`, `login`, `fetchMe`. |
 | `src/api/types.ts` | TypeScript copies of the backend's response shapes (`UserOut`, `Token`). |
-| `src/auth/tokenStorage.ts` | Saves the token in `localStorage`, ignoring the errors it can throw. |
+| `src/auth/tokenStorage.ts` | Saves the token in `localStorage`, or in a variable if the browser blocks that (30 December). |
 | `src/auth/authContext.ts` | The four states a visit can be in, and the `useAuth()` hook pages use. |
 | `src/auth/AuthProvider.tsx` | Holds the state; does login, signup, logout; checks a saved token on load. |
 | `src/components/RequireAuth.tsx` | The guard: sends a logged-out visitor to `/login`. |
@@ -2540,7 +2540,8 @@ Then he pays the dinner of ₹1,008. The food costs ₹960 and the tax is 5%, so
 
 Claude followed the script in a real browser on a computer, with the real web app and API, starting from an empty database.
 Every step and amount was right. Only Gemini was replaced by a stand-in that returned the contents of the sample bill. So **the
-real Gemini has not read this sample yet**, and the script asks you to try it once before the demo.
+real Gemini had not read this sample yet**, and the script asks you to try it once before the demo. (Later that day the live
+app read it correctly twice, as the script now says.)
 
 ### Interview questions
 1. **Why test a document?**
@@ -2553,3 +2554,61 @@ real Gemini has not read this sample yet**, and the script asks you to try it on
    It shows that our code does the right thing with a correct answer. It doesn't show how well Gemini reads this picture.
 5. **Why does the demo use made-up people on the live app?**
    The page shows names and email addresses. A video is public, and friends haven't agreed to be in it.
+
+## Day 26 — Buffer, 30 December: two problems with the login
+
+Claude read the whole program again and compared the comments with what the code really does. Two things were wrong, both in
+the browser part of the login. Neither was reported by a user.
+
+### 1. No login at all when the browser blocks storage
+
+Some privacy settings forbid websites to use `localStorage`. Every call to it then throws an error. The comment in
+`tokenStorage.ts` promised that "the app still works" in that case, but it didn't:
+
+1. `POST /auth/login` returned a token, and `saveToken` failed silently.
+2. `GET /auth/me` came next. `loadToken` found nothing, so the request went out without a token.
+3. The server answered 401, and the login page showed an error, although the password was right.
+
+Now `saveToken` keeps the token in the variable `unsavedToken` if `localStorage` refuses it, and `loadToken` looks there first. A
+variable is gone after a reload, so you have to log in again then. That is the price, and the comment says so.
+
+### 2. Two tabs, two people
+
+All tabs of a browser share `localStorage`. Suppose Aman has the app open in tab 1, and Riya logs in in tab 2. Tab 1 still said
+"Aman", but it read the token fresh for every request, so everything saved there was saved **as Riya**. After a log-out in tab 2,
+tab 1 only showed errors.
+
+The browser helps here: when one tab changes `localStorage`, all *other* tabs get a `storage` event.
+
+| File | What it does now |
+|---|---|
+| `src/auth/tokenStorage.ts` | `onTokenChangedElsewhere` listens for that event and calls a function if it was about our token |
+| `src/auth/AuthProvider.tsx` | Then starts again as after a reload: no token means signed out, a token means "checking" whose it is |
+
+The effect that checks the token now depends on `state` and not on `state.status`. If a second token arrives while the first one is
+being checked, the status stays "checking", so the effect would not have run again. The state is a new object, though, so now it does.
+
+### How the tests build confidence
+
+Three new tests in `auth.test.tsx`: log in and out with a `localStorage` that always throws, a log-out in another tab, and another
+person logging in there. All three fail with the old code. The same steps were also done in a real Chromium browser with two tabs, against
+the API on the same computer. The live site was not used.
+
+### Known limits
+
+- Two people can't use two tabs of one browser at the same time. The last login counts for all tabs. A private window is separate.
+- A half-typed form in tab 1 is lost when somebody logs in in tab 2.
+
+### Interview questions for Day 26
+1. **What is the difference between `localStorage` and a variable?**
+   A variable belongs to one tab and is gone after a reload. `localStorage` belongs to the website, so all tabs share it, and it stays.
+2. **How does one tab find out what happened in another one?**
+   Through the `storage` event. The browser sends it to every tab of the same site except the one that made the change.
+3. **Why was showing the wrong name a real problem?**
+   The server decides by the token who is asking, not by the page. An expense or payment would have been recorded by a
+   different person than the one on the screen.
+4. **An error was caught and ignored. When is that fine, and when is it dangerous?**
+   Fine if there really is another way to go on. Here the comment said there was, but nobody had tried it. A `catch` with a promise
+   in its comment deserves a test.
+5. **Why not remember the token only in a variable, which scripts can't read so easily?**
+   Then every reload would log you out. That is safer but annoying, so the variable is only the fallback.
