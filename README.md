@@ -224,5 +224,6 @@ docs/
 
 ## AI use
 
-I chose this project, set its schedule and directed the work. Claude, Anthropic's AI assistant, contributed
-most of the code under my direction.
+I chose this project, set its schedule and deadline, set up the accounts and keys for the live app, tested it on laptop
+and phone, organised the test with friends and directed the work. Under my direction, Claude, Anthropic's AI
+assistant, contributed most of the code.
