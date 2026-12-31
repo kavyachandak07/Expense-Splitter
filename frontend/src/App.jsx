@@ -45,6 +45,7 @@ function App() {
     const [groupError, setGroupError] = useState('');
     const [creatingGroup, setCreatingGroup] = useState(false);
     const [expenses, setExpenses] = useState([]);
+    const [notificationSettlements, setNotificationSettlements] = useState([]);
     const [dashboardBalanceTotals, setDashboardBalanceTotals] = useState({ net: 0, owe: 0, owed: 0 });
     const [dashboardBalancesLoading, setDashboardBalancesLoading] = useState(true);
 
@@ -138,6 +139,31 @@ function App() {
     useEffect(() => {
         loadDashboard();
     }, []);
+
+    useEffect(() => {
+    if (!notificationsOpen) return;
+
+    async function refreshNotifications() {
+    try {
+        const [expenseData, settlementData] = await Promise.all([
+            getExpenses(),
+            Promise.all(
+                groups.map((group) => getSettlements(group.group_id))
+            )
+        ]);
+
+        setExpenses(Array.isArray(expenseData) ? expenseData : []);
+
+        setNotificationSettlements(
+            settlementData.flat()
+        );
+    } catch (err) {
+        console.error('Could not refresh notifications:', err);
+    }
+}
+
+    refreshNotifications();
+}, [notificationsOpen]);
 
     useEffect(() => {
         async function loadMembers() {
@@ -708,7 +734,10 @@ function App() {
                                     {expenses.length === 0 ? (
                                         <p className="notification-empty">No recent activity yet.</p>
                                     ) : (
-                                        [...expenses].slice(-5).reverse().map((expense) => (
+                                        [...expenses]
+                                          .sort((a, b) => Number(b.expense_id) - Number(a.expense_id))
+                                          .slice(0, 5)
+                                          .map((expense) => (
                                             <div className="notification-item" key={expense.expense_id}>
                                                 <div className="notification-item-icon"><Receipt size={16} /></div>
                                                 <div>

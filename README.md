@@ -1,148 +1,134 @@
-# Expense Splitter — Backend
+# Expense Splitter
 
-Node.js, Express and MySQL backend for an expense-splitting application.
+A full-stack expense management application that helps users manage shared expenses, track group balances, and settle debts.
 
 ## Features
 
-- Create and list users
-- Create groups and manage group members
-- Record expenses with equal, exact or percentage splits
-- Calculate each group member's net balance
-- Generate a greedy debtor-to-creditor settlement plan
-- Record and list settlements
+- Create and view expense groups.
+- Add and manage group expenses.
+- Split expenses equally, by exact amounts, or by percentages.
+- Automatically calculate each member's net balance.
+- Generate settlement plans showing who owes whom.
+- Record settlements and view settlement history.
+- Store application data in MySQL.
 
-## Requirements
+## Tech Stack
 
-- Node.js
+**Frontend:** React, JavaScript, Vite, CSS
+**Backend:** Node.js, Express.js
+**Database:** MySQL
+
+## Project Structure
+
+```text
+Expense-Splitter/
+├── backend/
+│   ├── config/
+│   ├── routes/
+│   ├── server.js
+│   └── package.json
+├── frontend/
+│   ├── src/
+│   ├── public/
+│   └── package.json
+├── .env.example
+└── README.md
+```
+
+## Setup and Installation
+
+### Prerequisites
+
+- Node.js and npm
 - MySQL Server
-- A MySQL database named `expense_splitter` with the tables described below
 
-## Setup
+### 1. Clone the repository
 
-1. Open a terminal in this `backend` folder.
-2. Install dependencies:
+```bash
+git clone https://github.com/anishkagaur/Expense-Splitter.git
+cd Expense-Splitter
+```
 
-   ```bash
-   npm install
-   ```
+### 2. Configure the database
 
-3. Create a `.env` file in this folder. Use `.env.example` as a template and enter your own MySQL password:
+Create a MySQL database named `expense_splitter` and create the required tables:
 
-   ```env
-   PORT=5000
-   DB_HOST=localhost
-   DB_USER=root
-   DB_PASSWORD=your_mysql_password
-   DB_NAME=expense_splitter
-   ```
+- Users
+- Expense_Groups
+- Group_Members
+- Expenses
+- Expense_Splits
+- Settlements
 
-4. Start the server:
+### 3. Configure the backend
 
-   ```bash
-   node server.js
-   ```
+```bash
+cd backend
+npm install
+```
 
-   For development with automatic restarts:
+Create a `.env` file inside the `backend` folder:
 
-   ```bash
-   npm run dev
-   ```
+```env
+PORT=5000
+DB_HOST=localhost
+DB_USER=root
+DB_PASSWORD=your_mysql_password
+DB_NAME=expense_splitter
+```
 
-5. Test `http://localhost:5000/api/health`.
+Start the backend:
 
-## Database tables
+```bash
+npm start
+```
 
-This backend expects these tables:
+The backend runs at `http://localhost:5000`.
 
-- `Users`
-- `Expense_Groups`
-- `Group_Members`
-- `Expenses`
-- `Expense_Splits`
-- `Settlements`
+### 4. Configure the frontend
 
-The table names and columns should match the schema created for this project.
+Open a second terminal:
 
-## API endpoints
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open the local URL displayed by Vite, usually `http://localhost:5173`.
+
+## API Overview
 
 | Method | Endpoint | Purpose |
 |---|---|---|
 | GET | `/api/health` | Check backend and database |
-| POST | `/api/users` | Create a user |
-| GET | `/api/users` | List users |
-| GET | `/api/users/:id` | Get one user |
-| POST | `/api/groups` | Create group (creator is added as a member) |
-| GET | `/api/groups` | List groups |
-| GET | `/api/groups?user_id=1` | List groups for a user |
-| GET | `/api/groups/:id` | Get group and members |
-| POST | `/api/groups/:id/members` | Add a member |
-| GET | `/api/groups/:id/members` | List group members |
-| POST | `/api/expenses` | Create an expense |
-| GET | `/api/expenses` | List expenses; optional `group_id` |
-| GET | `/api/expenses/:id` | Get one expense |
-| GET | `/api/settlements/groups/:groupId/balances` | Get balances |
+| GET, POST | `/api/users` | List and create users |
+| GET, POST | `/api/groups` | List and create groups |
+| GET, POST | `/api/expenses` | List and create expenses |
+| GET | `/api/settlements/groups/:groupId/balances` | Retrieve balances |
 | GET | `/api/settlements/groups/:groupId/plan` | Generate settlement plan |
-| POST | `/api/settlements` | Record settlement |
-| GET | `/api/settlements` | List settlements; optional `group_id` |
+| GET, POST | `/api/settlements` | List and record settlements |
 
-## Expense split request format
+## Expense Splitting
 
-Equal split:
+The application supports three splitting methods:
 
-```json
-{
-  "group_id": 1,
-  "paid_by": 1,
-  "description": "Dinner",
-  "amount": 900,
-  "split_type": "equal"
-}
-```
+- **Equal:** Divides an expense equally among selected members.
+- **Exact:** Assigns specific amounts to individual members.
+- **Percentage:** Divides an expense according to specified percentages.
 
-Exact split:
+## Settlement Calculation
 
-```json
-{
-  "group_id": 1,
-  "paid_by": 1,
-  "description": "Dinner",
-  "amount": 900,
-  "split_type": "exact",
-  "splits": [
-    { "user_id": 1, "value": 300 },
-    { "user_id": 2, "value": 400 },
-    { "user_id": 3, "value": 200 }
-  ]
-}
-```
+The application calculates each member's net balance using expenses paid, individual shares, and recorded settlements. It generates a debtor-to-creditor settlement plan using a greedy matching algorithm.
 
-Percentage split:
+## Security
 
-```json
-{
-  "group_id": 1,
-  "paid_by": 1,
-  "description": "Dinner",
-  "amount": 900,
-  "split_type": "percentage",
-  "splits": [
-    { "user_id": 1, "value": 50 },
-    { "user_id": 2, "value": 30 },
-    { "user_id": 3, "value": 20 }
-  ]
-}
-```
+- Database credentials are stored in a local `.env` file.
+- The `.env` file is excluded from Git.
+- Do not commit database credentials or other secrets.
 
-## Balance convention
+## Future Improvements
 
-- Positive balance: the member should receive money.
-- Negative balance: the member owes money.
-- Net balance is calculated from expenses paid, expense shares, settlements sent and settlements received.
-
-The settlement-plan endpoint uses a greedy debtor-creditor matching algorithm. It produces a valid settlement plan, but it is not guaranteed to achieve the global mathematical minimum number of payments for every possible balance configuration.
-
-## Important
-
-- Keep your real `.env` file private; it is excluded by `.gitignore`.
-- Do not upload `node_modules` or `.env` to GitHub.
-- The backend validates that expense payers and split participants belong to the selected group.
+- User authentication and authorization.
+- Expense editing and deletion.
+- Persistent navigation state across page refreshes.
