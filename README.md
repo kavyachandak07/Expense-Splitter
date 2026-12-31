@@ -1,215 +1,95 @@
 # Expense Splitter
 
-A full-stack expense-sharing application designed for IIT Roorkee hostel life. The application allows users to create groups, manage members, record shared expenses, calculate individual balances, and settle outstanding amounts.
+A full-stack expense-sharing web application built for IIT Roorkee hostel life—roommates, mess tables, group trips, and college outings. Create groups, log shared expenses with equal, exact-amount, or percentage splits (including multiple payers), track live balances, and settle up using a greedy debt-simplification plan.
 
-## 1. Technology Stack
+**Live App:** [https://expense-splitter-eight-livid.vercel.app/](https://expense-splitter-eight-livid.vercel.app/)  
+*(Hosted on Render's free tier for the backend, so the first request after 15 minutes of inactivity may take ~1 minute to wake up.)*
 
-- **Frontend:** React (JavaScript), Vite
-- **Backend:** Node.js, Express.js
-- **Database:** MySQL
-- **Database Driver:** mysql2
-- **Authentication:** JSON Web Tokens (JWT), bcrypt
-- **API Integration:** Axios
-- **Routing:** React Router
+## Features
 
-## 2. Development Approach
+- **Authentication & Security**: User registration and login with `bcryptjs` password hashing, 24-hour JWTs, protected routes, and automatic logout/redirect on `401` responses.
+- **Group Management**: Create groups, view group details, and add/remove members (restricted to group creators).
+- **Expense Management**: Add, edit, and delete group expenses with:
+  - **Equal**, **Exact amount**, and **Percentage** splits (largest-remainder allocation for percentage splits).
+  - **Multiple payers** per expense.
+  - All monetary amounts stored as **integer paise** (`₹100.50 = 10050`) to eliminate floating-point rounding drift.
+- **Balances & Settle-Up**: Live per-member breakdown (total paid, total owed, color-coded net balance), greedy debt-simplification settlement plan, and **Mark as Paid** recording backed by database transactions and row locking.
+- **Responsive UI**: Polished indigo/slate interface with custom split-type dropdown, split-type pill badges, compact action buttons, smooth scrolling to the edit form, and mobile/tablet/desktop support.
 
-### Phase 1 – Foundation and Authentication
+## Tech Stack
 
-**Status: Completed**
+| Layer | Technology |
+|---|---|
+| Frontend | React 19, JavaScript, Vite, React Router 7, Axios, plain CSS |
+| Backend | Node.js, Express 5.3 (CommonJS), `mysql2`, JWT, `bcryptjs`, CORS |
+| Database | MySQL (`expense_splitter`, 7 relational tables) |
+| Testing | Node.js built-in test runner (`node --test`), Supertest |
+| Deployment | Vercel (frontend) · Render (backend) · TiDB Cloud Starter (MySQL-compatible DB) |
 
-- Established the frontend and backend project structure.
-- Designed and implemented the MySQL database schema.
-- Implemented user registration and login.
-- Implemented password hashing using bcrypt.
-- Implemented JWT-based authentication and protected routes.
-- Implemented group creation and group listing.
-- Implemented group details and member management.
-- Integrated authentication and group management with the React frontend.
+## Project Structure
 
-### Authentication API
-
-The backend provides user registration and login using password hashing and JSON Web Tokens (JWT).
-
-**Base URL:** `http://localhost:5000/api/auth`
-
-| Method | Endpoint | Description |
-|---|---|---|
-| POST | `/register` | Register a new user |
-| POST | `/login` | Authenticate an existing user |
-
-#### 1. User Registration
-
-**Request body:**
-
-```json
-{
-    "name": "Test User",
-    "email": "test@example.com",
-    "password": "Test@12345"
-}
+```text
+Expense-Splitter/
+├── database/
+│   └── schema.sql          # MySQL schema (7 tables)
+├── frontend/
+│   ├── public/favicon.svg
+│   ├── index.html
+│   ├── vercel.json         # SPA rewrite rules for React Router
+│   └── src/
+│       ├── components/     # ProtectedRoute
+│       ├── context/        # AuthContext, useAuth
+│       ├── pages/          # Login, Register, Dashboard, GroupDetails
+│       ├── services/       # api.js, groupService, expenseService, balanceSettlementService
+│       └── index.css       # Design tokens & consolidated responsive styles
+└── server/
+    ├── config/db.js        # mysql2 connection pool with optional TLS (DB_SSL)
+    ├── controllers/        # auth, group, expense, balance, settlement
+    ├── middleware/         # authMiddleware, groupMemberMiddleware
+    ├── routes/             # health, auth, group, expense, balance, settlement
+    ├── tests/              # 39 integration tests (auth, groups, expenses, balances, health)
+    └── server.js
 ```
 
-**Successful response (`201 Created`):**
+## Database Schema
 
-```json
-{
-    "success": true,
-    "message": "User registered successfully",
-    "user": {
-        "id": 1,
-        "name": "Test User",
-        "email": "test@example.com"
-    }
-}
-```
+All monetary columns use `BIGINT` to store values in integer paise:
 
-#### 2. User Login
+- `users` — accounts (`id`, `name`, `email`, `password`, `created_at`)
+- `expense_groups` — groups created by users (`id`, `name`, `created_by`, `created_at`)
+- `group_members` — group membership join table (`group_id`, `user_id`, `joined_at`)
+- `expenses` — group expenses (`group_id`, `description`, `total_amount`, `split_type`, `created_at`)
+- `expense_payers` — payer contributions per expense (`expense_id`, `user_id`, `amount_paid`)
+- `expense_splits` — owed shares per expense (`expense_id`, `user_id`, `amount_owed`, `percentage`)
+- `settlements` — recorded repayments (`group_id`, `paid_by`, `paid_to`, `amount`, `created_at`)
 
-**Request body:**
+## API Overview
 
-```json
-{
-    "email": "test@example.com",
-    "password": "Test@12345"
-}
-```
+Base URL (local): `http://localhost:5000/api`  
+All routes except `/health`, `/auth/register`, and `/auth/login` require `Authorization: Bearer <token>`.
 
-**Successful response (`200 OK`):**
+| Group | Method | Endpoint | Description |
+|---|---|---|---|
+| Health | GET | `/health` | API and database health check |
+| Auth | POST | `/auth/register` | Register a new user |
+| Auth | POST | `/auth/login` | Authenticate and receive JWT |
+| Groups | POST | `/groups` | Create a group |
+| Groups | GET | `/groups` | List authenticated user's groups |
+| Groups | GET | `/groups/:groupId` | Get group details and members |
+| Groups | POST | `/groups/:groupId/members` | Add member by email (creator only) |
+| Groups | DELETE | `/groups/:groupId/members/:userId` | Remove member (creator only) |
+| Expenses | POST | `/groups/:groupId/expenses` | Create an expense |
+| Expenses | GET | `/groups/:groupId/expenses` | List all group expenses |
+| Expenses | GET | `/groups/:groupId/expenses/:expenseId` | Get a single expense |
+| Expenses | PUT | `/groups/:groupId/expenses/:expenseId` | Update an expense |
+| Expenses | DELETE | `/groups/:groupId/expenses/:expenseId` | Delete an expense |
+| Balances | GET | `/groups/:groupId/balances` | Retrieve per-member balances |
+| Settlement | GET | `/groups/:groupId/settlement-plan` | Generate simplified settlement plan |
+| Settlement | POST | `/groups/:groupId/settlements` | Record a completed settlement |
 
-Returns a JWT token along with the authenticated user's details.
+*Note:* The greedy settlement algorithm simplifies debts by matching largest debtors and creditors. It substantially reduces the number of payments needed in practice, though it does not guarantee the globally minimum count for every possible balance configuration.
 
-#### Security
-
-- Passwords are hashed using bcrypt before being stored.
-- JWT tokens are generated upon successful login.
-- Tokens expire after 24 hours.
-- Protected routes use authentication middleware to verify JWT tokens.
-- Environment variables are stored in `.env` files and excluded from version control.
-
-### Group Management API
-
-All group endpoints require authentication.
-
-**Base URL:** `http://localhost:5000/api/groups`
-
-| Method | Endpoint | Description |
-|---|---|---|
-| POST | `/` | Create a group |
-| GET | `/` | Retrieve the user's groups |
-| GET | `/:groupId` | Retrieve group details and members |
-| POST | `/:groupId/members` | Add a member using their email |
-| DELETE | `/:groupId/members/:userId` | Remove a group member |
-
-The group creator is automatically added as a member. Only the creator can add or remove members.
-
-### Phase 2 – Expense Management
-
-**Status: Backend completed; frontend in progress**
-
-#### Backend Implementation
-
-- Implemented expense creation, retrieval, updating, and deletion.
-- Support for equal, exact amount, and percentage-based expense splitting.
-- Support for multiple payers.
-- Validation of payer contributions and individual expense shares.
-- Ensured that all expense participants belong to the respective group.
-- Monetary values are stored as integer paise to avoid floating-point precision issues.
-- Percentage-based splits use remainder allocation to ensure the total allocated amount matches the expense amount.
-
-#### Expense API
-
-**Base URL:** `http://localhost:5000/api/groups/:groupId/expenses`
-
-| Method | Endpoint | Description |
-|---|---|---|
-| POST | `/` | Create an expense |
-| GET | `/` | Retrieve all group expenses |
-| GET | `/:expenseId` | Retrieve a specific expense |
-| PUT | `/:expenseId` | Update an expense |
-| DELETE | `/:expenseId` | Delete an expense |
-
-All expense endpoints require authentication and group membership.
-
-#### Frontend Implementation
-
-- Integrated expense retrieval with the backend.
-- Implemented expense listing within the group details page.
-- Displayed expense descriptions, amounts, split types, payer names, and participant counts.
-- Converted monetary values from paise to rupees for display.
-
-**Remaining work:**
-- Frontend expense creation.
-- Frontend expense editing and deletion.
-- Additional validation and testing of expense splitting through the interface.
-
-### Phase 3 – Balance Calculation and Settlement
-
-**Status: Backend completed; frontend pending**
-
-#### Backend Implementation
-
-- Implemented individual balance calculation within groups.
-- Accounted for expenses paid, expenses owed, and recorded settlements.
-- Implemented a settlement plan using a greedy debt-matching algorithm.
-- Implemented settlement recording with validation.
-- Prevented users from recording settlements exceeding their outstanding obligations.
-- Used database transactions and row locking to maintain consistency.
-
-#### Balance API
-
-**Base URL:** `http://localhost:5000/api/groups/:groupId`
-
-| Method | Endpoint | Description |
-|---|---|---|
-| GET | `/balances` | Retrieve individual group balances |
-| GET | `/settlement-plan` | Generate a settlement plan |
-| POST | `/settlements` | Record a completed settlement |
-
-The settlement algorithm reduces outstanding debts by matching users who owe money with users who are owed money. It does not guarantee the globally minimum number of transactions for every possible balance configuration.
-
-**Remaining work:**
-- Integrate balance information into the frontend.
-- Display settlement plans.
-- Implement settlement recording through the interface.
-- Test different balance and settlement scenarios.
-
-### Phase 4 – Frontend Integration and Testing
-
-**Status: In progress**
-
-#### Frontend Implementation
-
-- Established the React frontend using Vite.
-- Configured React Router for application navigation.
-- Integrated Axios for communication with backend APIs.
-- Implemented authentication context for managing login sessions.
-- Implemented login and registration pages.
-- Implemented protected routes.
-- Developed a dashboard displaying the user's groups.
-- Implemented group creation.
-- Developed group details and member management interfaces.
-- Integrated expense listing into the group details page.
-
-#### Testing Completed
-
-- Verified user login and registration integration.
-- Verified authentication persistence across page refreshes.
-- Verified logout and protected route behaviour.
-- Tested group listing and creation.
-- Tested group details and member management.
-- Verified expense retrieval and display.
-- Verified frontend ESLint checks and production builds.
-
-#### Remaining Work
-
-- Complete expense management frontend functionality.
-- Integrate balance calculation and settlement features.
-- Improve UI responsiveness and error handling.
-- Perform end-to-end testing.
-- Deploy the application and prepare a demonstration.
-
-## 3. Project Setup
+## Local Setup
 
 ### Prerequisites
 
@@ -217,81 +97,80 @@ The settlement algorithm reduces outstanding debts by matching users who owe mon
 - MySQL Server
 - Git
 
-### 1. Clone the Repository
+### 1. Clone the repository
 
 ```bash
 git clone https://github.com/manthank06/Expense-Splitter.git
 cd Expense-Splitter
 ```
 
-### 2. Database Setup
+### 2. Set up the database
 
-- Create a MySQL database named `expense_splitter`.
-- Execute the SQL statements in `database/schema.sql` to create the required tables.
+Create a MySQL database named `expense_splitter` and run `database/schema.sql`.
 
-### 3. Backend Setup
-
-Navigate to the server directory:
+### 3. Configure and start the backend
 
 ```bash
 cd server
 npm install
 ```
 
-Create a `.env` file using `.env.example` as a reference and configure the database credentials and JWT secret.
+Create `server/.env` (see `server/.env.example`):
 
-Start the backend:
+```env
+PORT=5000
+DB_HOST=localhost
+DB_PORT=3306
+DB_USER=root
+DB_PASSWORD=your_mysql_password
+DB_NAME=expense_splitter
+DB_SSL=false
+JWT_SECRET=your_random_secret_string
+CORS_ORIGIN=http://localhost:5173
+```
+
+Start the server:
 
 ```bash
 npm start
 ```
 
-The backend runs at:
+### 4. Configure and start the frontend
 
-`http://localhost:5000`
-
-### 4. Frontend Setup
-
-Open another terminal and navigate to the frontend directory from the project root:
+In a second terminal from the project root:
 
 ```bash
 cd frontend
 npm install
-```
-
-Start the frontend development server:
-
-```bash
 npm run dev
 ```
 
-The frontend runs at:
+The frontend runs at `http://localhost:5173` and proxies `/api` requests to `http://localhost:5000`.
 
-`http://localhost:5173`
+### Environment Variables (Production)
 
-The Vite development server is configured to proxy `/api` requests to the backend running on port `5000`.
+- **Backend (Render)**: `DB_HOST`, `DB_PORT` (`4000` for TiDB Cloud), `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `DB_SSL=true`, `JWT_SECRET`, `CORS_ORIGIN` (deployed frontend origin, no trailing slash).
+- **Frontend (Vercel)**: `VITE_API_URL` (deployed backend URL ending with `/api`).
 
-### 5. Frontend Quality Checks
+## Testing & Quality Checks
 
-Run ESLint:
+Run backend integration tests (39 tests across auth, groups, expenses, balances/settlements, and health):
 
 ```bash
-npm run lint
+cd server
+npm test
 ```
 
-Create a production build:
+Run frontend lint and production build:
 
 ```bash
+cd frontend
+npm run lint
 npm run build
 ```
 
-## 4. Additional Goals
+## Demo & Screenshots
 
-- Maintain a modular and maintainable codebase.
-- Handle edge cases in expense calculations and settlements.
-- Ensure data consistency through appropriate database transactions.
-- Implement secure authentication and authorization.
-- Maintain clear API documentation.
-- Document important implementation decisions and challenges encountered during development.
-
-The project is being developed incrementally, with implementation and testing progressing alongside the original four-week roadmap.
+- **Live Demo:** [https://expense-splitter-eight-livid.vercel.app/](https://expense-splitter-eight-livid.vercel.app/)
+- **Video Walkthrough:** *(Add your 2-minute demo link here)*
+- **Screenshots:** *(Add Login, Dashboard, and Group Details screenshots here)*
