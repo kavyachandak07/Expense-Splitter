@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, House, LogOut, Plus, TentTree, UsersRound, Utensils, X } from 'lucide-react';
-
+import { ArrowLeft, ArrowUpRight, House, LogOut, Plus, TentTree, UsersRound, Utensils, X } from 'lucide-react';
+import ExpenseForm from './ExpenseForm.jsx';
+import UpiPayment from './UpiPayment.jsx';
+import { MobileSettings } from './MobileLogin.jsx';
 const types = { Trip: TentTree, Home: House, Food: Utensils, Other: UsersRound };
 const people = count => count === 1 ? '1 member' : count + ' members';
 
@@ -17,13 +19,14 @@ function GroupForm({ group, user, request, onClose, onSave, onExit }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [showExpense, setShowExpense] = useState(false);
-  const [amount, setAmount] = useState("");
+  const [payee, setPayee] = useState(null);
 
   useEffect(() => {
+    if (group) return;
     const modal = dialog.current;
     modal.showModal();
     return () => modal.close();
-  }, []);
+  }, [group]);
 
   async function save(event) {
     event.preventDefault();
@@ -62,117 +65,100 @@ function GroupForm({ group, user, request, onClose, onSave, onExit }) {
     }
   }
 
+  const addFriend = names.length < 30 && <>
+    <div className="row add-friend">
+      <input name="friend" aria-label="Friend’s name" maxLength={60} placeholder="Friend’s name"
+        value={friend} onChange={e => setFriend(e.target.value)} required={Boolean(group)} />
+      <button className="secondary" value={group ? 'save' : 'add'} formNoValidate={!group} disabled={busy}>
+        <Plus />Add
+      </button>
+    </div>
+    <p className="hint">Names are private to you. No invitations will be sent.</p>
+  </>;
+
+  if (group) {
+    if (showExpense) return <section className="group-expense">
+      <ExpenseForm names={names} onBack={() => setShowExpense(false)} />
+    </section>;
+
+    // A blank name starts a manual payment. Switching members discards the previous ID.
+    const toggle = name => setPayee(current => current === name ? null : name);
+    return <section className="group-details" aria-labelledby="group-heading">
+      <div className="group-toolbar">
+        <button type="button" className="text-button" disabled={busy} onClick={onClose}><ArrowLeft />My groups</button>
+        <button type="button" className="secondary" disabled={busy} onClick={onClose}>Done</button>
+      </div>
+      <div className="group-summary">
+        <div><h1 id="group-heading">{group.name}</h1><p className="muted">{group.category} · {people(names.length)}</p></div>
+        <button type="button" className="primary" disabled={busy}
+          onClick={() => { setPayee(null); setShowExpense(true); }}><Plus />Add expense</button>
+      </div>
+      <div className="settle-list">
+        <div className="row settle-title">
+          <h2>Settle up</h2>
+          <button type="button" className="secondary" aria-expanded={payee === ''} onClick={() => toggle('')}>
+            {payee === '' ? 'Cancel' : 'Pay via UPI'}
+          </button>
+        </div>
+        {payee === '' && <UpiPayment recipient="" />}
+        <ul>{names.map((name, i) => <li key={name}>
+          <div className="row settle-person">
+            <Avatar name={name} index={i} /><strong>{name}</strong>
+            {i === 0 ? <span className="muted">You</span> :
+              <button type="button" className="text-button" aria-expanded={payee === name}
+                aria-label={(payee === name ? 'Cancel payment to ' : 'Pay ') + name} onClick={() => toggle(name)}>
+                {payee === name ? 'Cancel' : <>Pay <ArrowUpRight /></>}
+              </button>}
+          </div>
+          {payee === name && <UpiPayment recipient={name} />}
+        </li>)}</ul>
+        {addFriend && <form onSubmit={save} className="group-add">{addFriend}</form>}
+        {error && <p role="alert">{error}</p>}
+      </div>
+    </section>;
+  }
+
   return <dialog ref={dialog} aria-labelledby="group-heading" onCancel={event => {
     event.preventDefault();
     if (!busy) onClose();
   }}>
     <form onSubmit={save}>
       <div className="row">
-        <h2 id="group-heading">{group ? group.name : 'Create a group'}</h2>
+        <h2 id="group-heading">Create a group</h2>
         <button type="button" className="icon-button" aria-label="Close" disabled={busy} onClick={onClose}><X /></button>
       </div>
-      {group ? <p className="muted">{group.category} · {people(names.length)}</p> : <>
-        <label className="field">Group name
-          <input name="groupName" placeholder="e.g. Rishikesh weekend" maxLength={60} required
-            onKeyDown={event => {
-              if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
-                event.preventDefault();
-                event.currentTarget.form.requestSubmit();
-              }
-            }} />
-        </label>
-        <fieldset><legend>Group type</legend>
-          <div className="types">{Object.entries(types).map(([type, Icon]) =>
-            <button key={type} type="button" aria-pressed={type === category} onClick={() => setCategory(type)}>
-              <Icon />{type}
-            </button>)}</div>
-        </fieldset>
-      </>}
+      <label className="field">Group name
+        <input name="groupName" placeholder="e.g. Rishikesh weekend" maxLength={60} required
+          onKeyDown={event => {
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              event.currentTarget.form.requestSubmit();
+            }
+          }} />
+      </label>
+      <fieldset><legend>Group type</legend>
+        <div className="types">{Object.entries(types).map(([type, Icon]) =>
+          <button key={type} type="button" aria-pressed={type === category} onClick={() => setCategory(type)}>
+            <Icon />{type}
+          </button>)}</div>
+      </fieldset>
       <h3>Members</h3>
       <ul className="members">{names.map((name, i) => <li key={name}>
         <Avatar name={name} index={i} /><span>{name}</span>
         {!i && <small>You</small>}
-        {!group && i > 0 && <button className="icon-button" aria-label={'Remove ' + name}
+        {i > 0 && <button className="icon-button" aria-label={'Remove ' + name}
           type="button" onClick={() => setNames(names.filter(n => n !== name))}><X /></button>}
       </li>)}</ul>
-      {names.length < 30 && <>
-        <div className="row add-friend">
-          <input name="friend" aria-label="Friend’s name" maxLength={60} placeholder="Friend’s name"
-            value={friend} onChange={e => setFriend(e.target.value)} required={Boolean(group)} />
-          <button className="secondary" value={group ? 'save' : 'add'} formNoValidate={!group} disabled={busy}>
-            <Plus />Add
-          </button>
-        </div>
-        <p className="hint">Names are private to you. No invitations will be sent.</p>
-      </>}
+      {addFriend}
       {error && <p role="alert">{error}</p>}
-      {group && (
-        <button type="button" className="primary submit"
-          onClick={() => setShowExpense(true)}
-        >
-          + Add expense
-        </button>
-      )}
-      {showExpense && (
-        <div>
-          <h2>Add Expense</h2>
-          <label className="field">
-            Description
-            <input type="text" placeholder="e.g.Hotel Bill" />
-          </label>
-          <label className="field">
-            Amount (₹)
-            <input
-              type="number"
-              placeholder="0.00"
-              min="0.01"
-              step="0.01"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-            />
-          </label>
-
-          <label className="field">
-            Paid By
-            <select className="payer-select">
-              {names.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
-          {Number(amount) > 0 && (
-            <div className="split-preview">
-              <h3>Split Equally</h3>
-
-              {names.map((name, index) => {
-                const paise = Math.round(Number(amount) * 100);
-                const share = Math.floor(paise / names.length);
-                const extra = index < paise % names.length ? 1 : 0;
-
-                return (
-                  <div className="split-row" key={name}>
-                    <span>{name}</span>
-                    <strong>
-                      ₹{((share + extra) / 100).toFixed(2)}
-                    </strong>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
-      {group ? <button className="primary submit" type="button" disabled={busy} onClick={onClose}>Done</button> :
-        <button className="primary submit" value="save" disabled={busy}>{busy ? 'Creating…' : 'Create group'}</button>}
+      <button className="primary submit" value="save" disabled={busy}>{busy ? 'Creating…' : 'Create group'}</button>
     </form>
   </dialog>;
 }
 
 export function Groups({ logo, user, initialGroups, request, onExit }) {
   const [groups, setGroups] = useState(initialGroups);
-  const [modal, setModal] = useState(null);
+  const [selection, setSelection] = useState(null);
   const [error, setError] = useState('');
 
   async function logout() {
@@ -185,48 +171,52 @@ export function Groups({ logo, user, initialGroups, request, onExit }) {
   }
 
   function save(group) {
-    if (modal === 'new') {
+    if (selection === 'new') {
       setGroups([group, ...groups]);
-      setModal(null);
+      setSelection(null);
     } else {
       setGroups(groups.map(item => item.id === group.id ? group : item));
-      setModal(group);
+      setSelection(group);
     }
   }
 
   return <main className="dashboard">
     <header><div className="row container">{logo}
       <div className="profile"><Avatar name={user.name} /><span>{user.name}</span>
+        <MobileSettings user={user} request={request} onExit={onExit} />
         <button type="button" onClick={logout} className="icon-button" aria-label="Log out" title="Log out"><LogOut /></button>
       </div>
     </div></header>
     <section className="container">
       {error && <p role="alert">{error}</p>}
-      <div className="row title-bar"><h1>My groups</h1>
-        {groups.length > 0 && <button className="primary" onClick={() => setModal('new')}><Plus />New group</button>}
-      </div>
-      {!groups.length ? <div className="empty">
-        <div className="landscape" />
-        <div><h2>Who’s splitting the bill?</h2>
-          <p>Start a group for a trip, your flatmates, or your regular dinner crew.</p>
-          <button className="primary" onClick={() => setModal('new')}><Plus />Create a group</button>
+      {selection && selection !== 'new' ? <GroupForm group={selection} user={user} request={request}
+        onClose={() => setSelection(null)} onSave={save} onExit={onExit} /> : <>
+        <div className="row title-bar"><h1>My groups</h1>
+          {groups.length > 0 && <button className="primary" onClick={() => setSelection('new')}><Plus />New group</button>}
         </div>
-      </div> : <div className="cards">
-        {groups.map(group => {
-          const Icon = types[group.category];
-          return <button key={group.id} className="group-card" onClick={() => setModal(group)}>
-            <span className="row"><span className={'badge ' + group.category}><Icon />{group.category}</span>
-              <ArrowUpRight />
-            </span>
-            <strong>{group.name}</strong>
-            <span className="member-count">{group.members.slice(0, 4).map((name, i) =>
-              <Avatar key={name} name={name} index={i} />)}{people(group.members.length)}
-            </span>
-          </button>;
-        })}
-      </div>}
+        {!groups.length ? <div className="empty">
+          <div className="landscape" />
+          <div><h2>Who’s splitting the bill?</h2>
+            <p>Start a group for a trip, your flatmates, or your regular dinner crew.</p>
+            <button className="primary" onClick={() => setSelection('new')}><Plus />Create a group</button>
+          </div>
+        </div> : <div className="cards">
+          {groups.map(group => {
+            const Icon = types[group.category];
+            return <button key={group.id} className="group-card" onClick={() => setSelection(group)}>
+              <span className="row"><span className={'badge ' + group.category}><Icon />{group.category}</span>
+                <ArrowUpRight />
+              </span>
+              <strong>{group.name}</strong>
+              <span className="member-count">{group.members.slice(0, 4).map((name, i) =>
+                <Avatar key={name} name={name} index={i} />)}{people(group.members.length)}
+              </span>
+            </button>;
+          })}
+        </div>}
+      </>}
     </section>
-    {modal && <GroupForm group={modal === 'new' ? null : modal} user={user} request={request}
-      onClose={() => setModal(null)} onSave={save} onExit={onExit} />}
+    {selection === 'new' && <GroupForm user={user} request={request}
+      onClose={() => setSelection(null)} onSave={save} onExit={onExit} />}
   </main>;
 }

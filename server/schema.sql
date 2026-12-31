@@ -5,6 +5,19 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash VARCHAR(200) NOT NULL
 );
 
+-- Existing email-only accounts need no backfill. A number is a login alias only.
+CREATE TABLE IF NOT EXISTS mobile_logins (
+  user_id CHAR(36) PRIMARY KEY,
+  mobile VARCHAR(13) NOT NULL UNIQUE,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS google_logins (
+  google_id VARCHAR(255) PRIMARY KEY,
+  user_id CHAR(36) NOT NULL UNIQUE,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash CHAR(64) PRIMARY KEY,
   user_id CHAR(36) NOT NULL,

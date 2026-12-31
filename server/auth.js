@@ -7,6 +7,8 @@ const maxAge = 7 * 24 * 60 * 60 * 1000;
 const cookieName = 'splittab_session';
 const cookieOptions = { httpOnly: true, sameSite: 'lax', path: '/' };
 
+export const validPassword = value => typeof value === 'string' && value.length >= 8 && value.length <= 128;
+
 export async function hashPassword(password) {
   const salt = randomBytes(16).toString('hex');
   const key = await deriveKey(password, salt, 64, settings);
@@ -46,12 +48,19 @@ export async function endSession(db, req, res) {
   res.clearCookie(cookieName, cookieOptions);
 }
 
+export function publicUser({ id, name, email, mobile }) {
+  const user = { id, name, email };
+  if (mobile) user.mobileLast4 = mobile.slice(-4);
+  return user;
+}
+
 export async function currentUser(db, req) {
   const hash = sessionHash(req);
   if (!hash) return null;
   const [user] = await db.all(
-    'SELECT u.id, u.name, u.email FROM sessions s JOIN users u ON u.id = s.user_id ' +
+    'SELECT u.id, u.name, u.email, m.mobile FROM sessions s JOIN users u ON u.id = s.user_id ' +
+    'LEFT JOIN mobile_logins m ON m.user_id = u.id ' +
     'WHERE s.token_hash = ? AND s.expires_at > ?', [hash, Date.now()]
   );
-  return user ?? null;
+  return user ? publicUser(user) : null;
 }
