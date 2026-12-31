@@ -59,3 +59,13 @@ export const expensesApi = {
   remove: (groupId, expenseId) =>
     request(`/api/groups/${groupId}/expenses/${expenseId}`, { method: 'DELETE' }),
 };
+
+export const settleUpApi = {
+  getSummary: (groupId) => request(`/api/groups/${groupId}/settle-up`),
+  recordSettlement: (groupId, payload) =>
+    request(`/api/groups/${groupId}/settlements`, { method: 'POST', body: payload }),
+  deleteSettlement: (groupId, settlementId) =>
+    request(`/api/groups/${groupId}/settlements/${settlementId}`, {
+      method: 'DELETE',
+    }),
+};
