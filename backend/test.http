@@ -1,0 +1,192 @@
+POST http://localhost:5000/api/users
+Content-Type: application/json
+
+{
+    "name": "Anishka",
+    "email": "anishka2@example.com"
+}
+
+###
+
+GET http://localhost:5000/api/users
+
+###
+
+GET http://localhost:5000/api/users/1
+
+###
+
+GET http://localhost:5000/api/users/1
+
+###
+
+GET http://localhost:5000/api/users/999
+
+###
+
+POST http://localhost:5000/api/groups
+Content-Type: application/json
+
+{
+    "group_name": "Weekend Trip",
+    "created_by": 1
+}
+
+GET http://localhost:5000/api/health
+
+### Health check
+GET http://localhost:5000/api/health
+
+### Get all users
+GET http://localhost:5000/api/users
+
+### Get all groups
+GET http://localhost:5000/api/groups
+
+### Get group details
+GET http://localhost:5000/api/groups/1
+
+### Get group members
+GET http://localhost:5000/api/groups/1/members
+
+### Get group expenses
+GET http://localhost:5000/api/expenses?group_id=1
+
+### Get group balances
+GET http://localhost:5000/api/settlements/groups/1/balances
+
+### Get settlement plan
+GET http://localhost:5000/api/settlements/groups/1/plan
+
+GET http://localhost:5000/api/settlements/groups/1/balances
+
+GET http://localhost:5000/api/expenses?group_id=1
+
+### Get expenses by group
+GET http://localhost:5000/api/expenses?group_id=1
+
+### Get expense details
+GET http://localhost:5000/api/expenses/1
+
+
+### Create an equal-split expense
+POST http://localhost:5000/api/expenses
+Content-Type: application/json
+
+{
+    "group_id": 1,
+    "paid_by": 1,
+    "description": "Movie Night",
+    "amount": 600,
+    "split_type": "equal"
+}
+
+
+### Create an exact-split expense
+POST http://localhost:5000/api/expenses
+Content-Type: application/json
+
+{
+    "group_id": 1,
+    "paid_by": 2,
+    "description": "Groceries",
+    "amount": 1000,
+    "split_type": "exact",
+    "splits": [
+        {
+            "user_id": 1,
+            "value": 400
+        },
+        {
+            "user_id": 2,
+            "value": 350
+        },
+        {
+            "user_id": 3,
+            "value": 250
+        }
+    ]
+}
+
+
+### Create a percentage-split expense
+POST http://localhost:5000/api/expenses
+Content-Type: application/json
+
+{
+    "group_id": 1,
+    "paid_by": 3,
+    "description": "Weekend Trip",
+    "amount": 2000,
+    "split_type": "percentage",
+    "splits": [
+        {
+            "user_id": 1,
+            "value": 50
+        },
+        {
+            "user_id": 2,
+            "value": 30
+        },
+        {
+            "user_id": 3,
+            "value": 20
+        }
+    ]
+}
+
+
+### Record a settlement
+POST http://localhost:5000/api/settlements
+Content-Type: application/json
+
+{
+    "group_id": 1,
+    "paid_by": 3,
+    "paid_to": 1,
+    "amount": 300
+}
+
+### Check updated group balances
+GET http://localhost:5000/api/settlements/groups/1/balances
+
+### Check updated settlement plan
+GET http://localhost:5000/api/settlements/groups/1/plan
+
+
+### Test invalid exact split
+POST http://localhost:5000/api/expenses
+Content-Type: application/json
+
+{
+    "group_id": 1,
+    "paid_by": 1,
+    "description": "Invalid Test",
+    "amount": 1000,
+    "split_type": "exact",
+    "splits": [
+        {
+            "user_id": 1,
+            "value": 300
+        },
+        {
+            "user_id": 2,
+            "value": 300
+        },
+        {
+            "user_id": 3,
+            "value": 300
+        }
+    ]
+}
+
+### Test invalid settlement
+POST http://localhost:5000/api/settlements
+Content-Type: application/json
+
+{
+    "group_id": 1,
+    "paid_by": 1,
+    "paid_to": 3,
+    "amount": -100
+}
