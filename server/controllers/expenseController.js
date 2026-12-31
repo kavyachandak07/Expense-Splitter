@@ -1,29 +1,14 @@
 const pool = require('../config/db');
 const {
-  groupExists,
-  isGroupMember,
+  parsePositiveId,
   getGroupMemberIds,
+  verifyGroupAccess,
 } = require('../utils/groupAccess');
 const {
   SplitValidationError,
   rupeesToPaise,
   computeSplits,
 } = require('../utils/splitCalculator');
-
-function parsePositiveId(value) {
-  const id = Number(value);
-  return Number.isInteger(id) && id > 0 ? id : null;
-}
-
-async function verifyGroupAccess(groupId, userId) {
-  if (!(await groupExists(groupId))) {
-    return { status: 404, error: 'Group not found' };
-  }
-  if (!(await isGroupMember(groupId, userId))) {
-    return { status: 403, error: 'You are not a member of this group' };
-  }
-  return null;
-}
 
 async function validateExpenseInput(groupId, body) {
   const description = String(body?.description || '').trim();
