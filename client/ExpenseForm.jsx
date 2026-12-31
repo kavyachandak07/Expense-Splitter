@@ -1,119 +1,80 @@
 import React, { useState } from 'react';
+import { ArrowLeft, Calculator, ReceiptIndianRupee } from 'lucide-react';
 
-export default function ExpenseForm({ names, onBack }) {
+const rupees = paise => '₹' + (paise / 100).toLocaleString('en-IN', {
+  minimumFractionDigits: 2, maximumFractionDigits: 2,
+});
 
-    const [amount, setAmount] = useState("");
-    const [splitMethod, setSplitMethod] = useState("Equal");
-    const [splits, setSplits] = useState({
-        Exact: {},
-        Percentage: {}
-    });
-    function handleSplitChange(index, value) {
-        setSplits(previous => ({
-            ...previous,
-            [splitMethod]: {
-                ...previous[splitMethod],
-                [index]: value
-            }
-        }));
-    }
-    return (
-        <div>
-            <button type="button" onClick={onBack}>
-                ← Back
-            </button>
+export default function ExpenseForm({ names, groupName, onBack }) {
+  const [amount, setAmount] = useState('');
+  const [method, setMethod] = useState('Equal');
+  const [splits, setSplits] = useState({ Exact: {}, Percentage: {} });
+  const paise = Math.round(Number(amount) * 100);
+  const equal = method === 'Equal';
+  const percent = method === 'Percentage';
+  const valid = Number.isSafeInteger(paise) && paise > 0 && /^\d*\.?\d{0,2}$/.test(amount);
+  const target = percent ? 10000 : paise;
+  const invalidShare = value => value && (!/^\d*\.?\d{0,2}$/.test(value) || Math.round(Number(value) * 100) > target);
+  const entries = equal ? [] : Object.values(splits[method]);
+  const remaining = target - entries.reduce((sum, v) => sum + Math.round(Number(v) * 100), 0);
+  const formatShare = value => percent ? Number((value / 100).toFixed(2)) + '%' : rupees(value);
 
-            <h2 id="group-heading">Add Expense</h2>
+  function changeShare(index, value) {
+    setSplits(previous => ({ ...previous, [method]: { ...previous[method], [index]: value } }));
+  }
 
-            <label className="field">
-                Description
-                <input type="text" placeholder="e.g.Hotel Bill" />
-            </label>
-            <label className="field">
-                Amount (₹)
-                <input
-                    type="number"
-                    placeholder="0.00"
-                    min="0.01"
-                    step="0.01"
-                    value={amount}
-                    onChange={(e) => setAmount(e.target.value)}
-                />
-            </label>
-
-            <label className="field">
-                Paid By
-                <select className="payer-select">
-                    {names.map((name) => (
-                        <option key={name} value={name}>
-                            {name}
-                        </option>
-                    ))}
-                </select>
-            </label>
-            <h3>Split Method</h3>
-
-            <div className="split-methods">
-                {["Equal", "Exact", "Percentage"].map((method) => (
-                    <button
-                        key={method}
-                        type="button"
-                        className={splitMethod === method ? "active" : ""}
-                        onClick={() => setSplitMethod(method)}
-                    >
-                        {method}
-                    </button>
-                ))}
-            </div>
-            {Number(amount) > 0 && splitMethod === "Equal" && (
-                <div className="split-preview">
-                    <h3>Split Equally</h3>
-
-                    {names.map((name, index) => {
-                        const paise = Math.round(Number(amount) * 100);
-                        const share = Math.floor(paise / names.length);
-                        const extra = index < paise % names.length ? 1 : 0;
-
-                        return (
-                            <div className="split-row" key={name}>
-                                <span>{name}</span>
-                                <strong>
-                                    ₹{((share + extra) / 100).toFixed(2)}
-                                </strong>
-                            </div>
-                        );
-                    })}
-                </div>
-            )}
-            {Number(amount) > 0 && splitMethod !== "Equal" && (
-                <div className="split-preview">
-                    <h3>
-                        {splitMethod === "Exact"
-                            ? "Enter individual amounts"
-                            : "Enter percentages"}
-                    </h3>
-
-                    {names.map((name, index) => (
-                        <div className="split-row" key={name}>
-                            <span>{name}</span>
-
-                            <input
-                                className="split-input"
-                                type="number"
-                                aria-label={name}
-                                min="0"
-                                max={splitMethod === "Percentage" ? 100 : amount}
-                                step="0.01"
-                                placeholder={splitMethod === "Exact" ? "₹" : "%"}
-                                value={splits[splitMethod][index] ?? ""}
-                                onChange={(e) =>
-                                    handleSplitChange(index, e.target.value)
-                                }
-                            />
-                        </div>
-                    ))}
-                </div>
-            )}
-        </div>
-    );
+  return <section className="group-expense" aria-labelledby="expense-heading">
+    <button className="text-button expense-back" type="button" onClick={onBack}>
+      <ArrowLeft aria-hidden="true" />Back to {groupName}
+    </button>
+    <div className="expense-layout">
+      <div className="expense-card">
+        <h1 id="expense-heading">Add expense</h1>
+        <p className="muted">Preview the split here. Expenses aren’t saved.</p>
+        <label className="field">Description
+          <input type="text" placeholder="e.g. Hotel bill" />
+        </label>
+        <label className="field">Amount (₹)
+          <input type="number" placeholder="0.00" min="0.01" step="0.01" inputMode="decimal"
+            aria-invalid={!!amount && !valid} value={amount} onChange={e => setAmount(e.target.value)} />
+        </label>
+        <label className="field">Paid by
+          <select className="payer-select">
+            {names.map(name => <option key={name} value={name}>{name}</option>)}
+          </select>
+        </label>
+        <fieldset>
+          <legend>Split method</legend>
+          <div className="split-methods">
+            {['Equal', 'Exact', 'Percentage'].map(option =>
+              <button key={option} type="button" aria-pressed={option === method}
+                onClick={() => setMethod(option)}>{option}</button>)}
+          </div>
+        </fieldset>
+      </div>
+      <div className="expense-card split-preview">
+        <h2><ReceiptIndianRupee aria-hidden="true" />Split preview</h2>
+        {!valid ? <div className="split-empty">
+          <Calculator aria-hidden="true" />
+          <p>{amount ? 'Enter a positive amount with up to two decimal places.' :
+            'Enter an amount to see each person’s share.'}</p>
+        </div> : <>
+          <div className="split-total"><span>Total</span><strong>{rupees(paise)}</strong></div>
+          {names.map((name, index) => <div className="split-row" key={name}>
+            <span>{name}</span>
+            {equal ? <strong>{rupees(Math.floor(paise / names.length) + (index < paise % names.length ? 1 : 0))}</strong> :
+              <input className="split-input" type="number" aria-label={name} inputMode="decimal"
+                min="0" max={percent ? 100 : amount} step="0.01" placeholder={percent ? '%' : '₹'}
+                aria-invalid={!!invalidShare(splits[method][index])}
+                value={splits[method][index] ?? ''} onChange={e => changeShare(index, e.target.value)} />}
+          </div>)}
+          {!equal && <p className="split-remaining" role="status">
+            {entries.some(invalidShare) ? 'Check the highlighted shares and use up to two decimal places.' :
+              remaining === 0 ? 'The shares add up.' : formatShare(Math.abs(remaining)) +
+              (remaining > 0 ? ' left to split' : ' over the total')}
+          </p>}
+        </>}
+      </div>
+    </div>
+  </section>;
 }
