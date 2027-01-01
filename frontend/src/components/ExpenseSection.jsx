@@ -388,7 +388,7 @@ export default function ExpenseSection({ groupId, members, currentUser, refreshK
             <p className="text-xs text-[#9E9386] mb-3">
               Describe an expense naturally — e.g.{" "}
               <span className="text-[#D4C9BC] italic">
-                "I paid 540 for Maggi, split with {exampleName}, {exampleName} had extra 60"
+                "I paid 540 for dinner, split with {exampleName}, {exampleName} had extra 60"
               </span>
             </p>
 

@@ -22,10 +22,10 @@
 
 ## What it does
 
-Four friends go on a trip. Alice pays for the hotel, Bob for dinner, Charlie for the cab. Expense Splitter keeps the shared record, works out each person's balance, and tells the group exactly who should pay whom.
+Four friends go on a trip. testing1 pays for the hotel, testing2 for dinner, testing3 for the cab. Expense Splitter keeps the shared record, works out each person's balance, and tells the group exactly who should pay whom.
 
 - **Three ways to split:** equally, by exact amounts, or by percentage
-- **Quick-Add:** type `I paid 540 for Maggi, split with Bob, Bob had extra 60` and review the draft before saving
+- **Quick-Add:** type `I paid 540 for dinner, split with testing2, testing2 had extra 60` and review the draft before saving
 - **Minimum-payment settlement:** a C++20 solver finds the smallest possible number of payments for up to 16 people with open balances
 - **Before and after graph:** see the tangle of debts next to the simplified plan
 - **Exact money:** every amount is a whole number of paise, so ₹100 split three ways is 33.34 + 33.33 + 33.33, never 99.99
@@ -36,9 +36,9 @@ Four friends go on a trip. Alice pays for the hotel, Bob for dinner, Charlie for
 
 | Expense | Amount | Paid by | Shared by |
 | :--- | ---: | :--- | :--- |
-| Hotel | ₹4,000 | Alice | Alice, Bob, Charlie, Dave |
-| Dinner | ₹1,800 | Bob | Alice, Bob, Charlie |
-| Cab | ₹600 | Charlie | Alice, Bob, Charlie, Dave |
+| Hotel | ₹4,000 | testing1 | testing1, testing2, testing3, testing4 |
+| Dinner | ₹1,800 | testing2 | testing1, testing2, testing3 |
+| Cab | ₹600 | testing3 | testing1, testing2, testing3, testing4 |
 
 If everyone repaid each other directly, that would take **5 payments**. The solver needs **3**.
 
@@ -63,7 +63,7 @@ flowchart LR
 | Layer | Responsibility | Kept strictly out of this layer |
 | :--- | :--- | :--- |
 | **React frontend** (`Vercel`) | Renders views, collects form/Quick-Add input, previews shares live, draws the SVG debt graph, manages dark/light theme | Never talks to the database or acts as the source of truth for final split math |
-| **FastAPI backend** (`Render · Docker`) | Validates payloads with Pydantic, enforces group membership and split rules, persists rows, derives net balances, bridges to C++ | Contains no presentation logic |
+| **FastAPI backend** (`Render · Docker`) | Validates payloads with Pydantic, checks that the payer and participants belong to the group, applies split rules, persists rows, derives net balances, bridges to C++ | Contains no presentation logic |
 | **Sentence parser** (`nlp_parser.py`) | Converts natural-language sentences into a structured draft expense using ordered regex rules | Never writes directly to the database; always returns a draft for confirmation |
 | **Settlement solver** (`solver.cpp`) | Takes an array of integer paise balances over `stdin` and outputs minimal transfers over `stdout` | Knows nothing about users, groups, HTTP, or SQL |
 | **PostgreSQL + Auth** (`Supabase`) | Stores users, groups, memberships, expenses, and per-user splits; handles password hashing via Supabase Auth | Never stores mutable cached balances |
@@ -72,7 +72,7 @@ Four core design principles hold the architecture together:
 
 1. **The API is the only door to the data.** The browser never holds a database key.
 2. **Balances are derived, never stored.** They are recomputed from the full expense and split ledger on every read, so an edit or delete cannot leave a stale total behind. Every read also checks the zero-sum invariant (`sum(balances) == 0`) and surfaces it in the UI as `₹0.00 Drift`.
-3. **A settlement is just another expense.** When a debtor settles up, the backend stores an expense with `is_settlement = true` paid by the debtor with the creditor as the sole participant. One formula handles both bills and repayments, and full audit history is preserved.
+3. **A settlement is just another expense.** When a debtor settles up, the backend stores an expense with `is_settlement = true` paid by the debtor with the creditor as the sole participant. One formula handles both bills and repayments, and repayments stay visible in the group's history.
 4. **One split output shape.** Equal, Exact, and Percentage splits all normalize to `[{user_id, owed_amount_paise}, ...]`, so storage, balances, and the solver do not depend on how an expense was divided.
 
 ### Request and UI sync lifecycle
@@ -90,7 +90,7 @@ sequenceDiagram
     F->>D: Insert one expense row, then its split rows
     F-->>R: Saved expense
     R->>F: GET /groups/{id}/balances
-    F->>D: Read members, expenses, and nested splits (single query)
+    F->>D: Read members, then expenses with nested splits
     F->>S: Pipe net balances over stdin
     S-->>F: Minimal transfers over stdout
     F-->>R: Balances, raw vs. optimized graphs, drift check
@@ -157,17 +157,17 @@ People are identified by list index (`0..n-1`), and Python maps indices back to 
 
 `backend/nlp_parser.py` runs a deterministic 4-stage regex pipeline (no external LLM calls—instant, free, and predictable):
 
-1. **Normalize & identify payer:** Strips thousands commas (`1,800` → `1800`), matches `"I paid"`, `"Bob paid"`, or `"paid by Bob"` (matching longer member names first via `re.escape` and word boundaries), defaulting to the signed-in user.
+1. **Normalize & identify payer:** Strips thousands commas (`1,800` → `1800`), matches `"I paid"`, `"testing2 paid"`, or `"paid by testing2"` (matching longer member names first via `re.escape` and word boundaries), defaulting to the signed-in user.
 2. **Extract amount:** Looks for numbers after payment verbs (`paid`, `spent`, `covered`), currency markers (`₹`, `Rs`), or standalone non-percentage numbers.
 3. **Extract description:** Captures the phrase after `"for"` up to a clause boundary or falls back to leftover text.
 4. **Resolve split mode:** Checks patterns from most specific to least specific—percentages → `"extra"` surcharges (converted into an Exact split) → explicit amounts → Equal split (supporting `"excluding/without"` and comma/conjunction-separated name lists).
 
-| Sentence (typed by Alice) | Result |
+| Sentence (typed by testing1) | Result |
 | :--- | :--- |
-| `Airport cab 650 paid by Bob` | Bob paid ₹650, shared equally by everyone |
-| `I paid 540 for Maggi, split with Bob, Bob had extra 60` | Alice ₹240, Bob ₹300 |
-| `Paid 1000 for rent, Bob 60%, my share is 40%` | Bob ₹600, Alice ₹400 |
-| `Paid 1,800 for groceries excluding Bob, Dave` | Split equally among Alice and Charlie |
+| `Airport cab 650 paid by testing2` | testing2 paid ₹650, shared equally by everyone |
+| `I paid 540 for dinner, split with testing2, testing2 had extra 60` | testing1 ₹240, testing2 ₹300 |
+| `Paid 1000 for rent, testing2 60%, my share is 40%` | testing2 ₹600, testing1 ₹400 |
+| `Paid 1,800 for groceries excluding testing2, testing4` | Split equally among testing1 and testing3 |
 
 </details>
 
@@ -186,8 +186,8 @@ Expense-Splitter/
 │   │                                   # balance & pairwise IOU aggregator, solver bridge, 14 API routes
 │   ├── nlp_parser.py                   # Rule-based regex parser turning sentences into draft expenses
 │   ├── solver.cpp                      # C++20 Bitmask DP (n <= 16) + max-heap Greedy fallback solver
-│   ├── test_ledger.py                  # 12 pytest tests: split math, rounding edge cases, DP vs. Greedy, 50 random ledgers
-│   ├── test_parser.py                  # 8 pytest tests: thousands separators, comma name lists, exclusions, percentages
+│   ├── test_ledger.py                  # 15 pytest tests: split math, rounding edge cases, DP vs. Greedy, 50 random ledgers
+│   ├── test_parser.py                  # 6 pytest tests: thousands separators, comma name lists, exclusions, percentages, names
 │   ├── requirements.txt                # Python dependencies (FastAPI, Uvicorn, Pydantic, supabase-py)
 │   ├── Dockerfile                      # Linux container image: installs g++, compiles solver.cpp, launches Uvicorn
 │   └── .dockerignore                   # Keeps .env, .venv, caches, and local binaries out of Docker builds
@@ -293,7 +293,7 @@ You need Python 3.12+, Node.js 20.19+ (or 22.12+), a C++20 compiler, and a free 
 **1. Backend**
 
 ```bash
-git clone [https://github.com/akshanshj-2112/Expense-Splitter.git](https://github.com/akshanshj-2112/Expense-Splitter.git)
+git clone https://github.com/akshanshj-2112/Expense-Splitter.git
 cd Expense-Splitter/backend
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
@@ -308,7 +308,7 @@ SUPABASE_KEY=<service-role-key>   # server only, never commit or expose this
 ```
 
 ```bash
-uvicorn main:app --reload         # [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
+uvicorn main:app --reload         # http://127.0.0.1:8000/docs
 ```
 
 **2. Frontend**, in a second terminal
@@ -340,7 +340,7 @@ pip install pytest
 pytest -v
 ```
 
-20 tests cover the three split types, their rejection and rounding rules, the Quick-Add sentence parser (`test_parser.py`), and the C++20 solver (`test_ledger.py`, including 50 random ledgers and a 22-person greedy fallback test). They require the compiled solver binary and placeholder values for the two Supabase environment variables, and run completely offline without touching the database.
+21 tests cover the three split types, their rejection and rounding rules, the Quick-Add sentence parser (`test_parser.py`), and the C++20 solver (`test_ledger.py`, including 50 random ledgers and a 22-person greedy fallback test). They require the compiled solver binary and placeholder values for the two Supabase environment variables, and run completely offline without touching the database.
 
 ## API
 

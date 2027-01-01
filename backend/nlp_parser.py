@@ -107,10 +107,10 @@ def parse_quick_expense(text: str, members: list[dict], current_user_id: str) ->
     if desc_match and desc_match.group(1).strip():
         description = desc_match.group(1).strip().title()
     else:
-        # Fallback: strip numbers & common filler words
-        cleaned = re.sub(r"(?:₹|rs\.?|inr)?\s*\d+(?:\.\d{1,2})?%?", "", raw, flags=re.IGNORECASE)
-        for token, _ in name_tokens:
-            cleaned = re.sub(rf"\b{token}\b", "", cleaned, flags=re.IGNORECASE)
+        # Fallback: strip names before numbers ("testing2" ends in a digit), then filler words
+        names = "|".join(token for token, _ in name_tokens)
+        cleaned = re.sub(rf"\b(?:{names})\b", "", raw, flags=re.IGNORECASE)
+        cleaned = re.sub(r"(?:₹|rs\.?|inr)?\s*\d+(?:\.\d{1,2})?%?", "", cleaned, flags=re.IGNORECASE)
         cleaned = re.sub(
             r"\b(i|me|myself|paid|spent|covered|for|split|equally|equal|with|and|between|among|excluding|without|had|got|extra|plus|by|everyone|all)\b",
             "",
