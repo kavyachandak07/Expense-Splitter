@@ -61,3 +61,36 @@ class TokenOut(BaseModel):
     access_token: str
     token_type: str = "bearer"
     user: UserOut
+
+
+# ---- groups ----
+class GroupIn(BaseModel):
+    name: Name
+    usernames: list[str] = Field(default=[], max_length=100)
+
+
+class GroupNameIn(BaseModel):
+    name: Name
+
+
+class MemberIn(BaseModel):
+    username: str
+
+
+class GroupBrief(FromDb):
+    id: int
+    name: str
+    has_image: bool
+
+
+class GroupListItem(GroupBrief):
+    members: list[Person]
+
+
+class GroupMemberOut(BaseModel):
+    user: Person
+
+
+class GroupDetail(GroupBrief):
+    created_by: int
+    members: list[GroupMemberOut]

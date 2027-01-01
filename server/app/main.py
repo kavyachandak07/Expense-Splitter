@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .database import create_tables
-from .routers import auth, users
+from .routers import auth, groups, users
 
 
 @asynccontextmanager
@@ -25,7 +25,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-for module in (auth, users):
+for module in (auth, users, groups):
     app.include_router(module.router)
 
 
