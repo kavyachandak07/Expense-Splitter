@@ -1,7 +1,7 @@
 import { rupees, summarizeBalances } from '../src/balanceMath.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { PGlite } from '@electric-sql/pglite'
 import { hundredths, previewSplit } from '../src/splits.js'
@@ -29,19 +29,21 @@ test('hostel schema, relationships and group access', async t => {
     create schema auth;
     grant usage on schema auth to authenticated;
     create table auth.users(id uuid primary key);
+    create table auth.sessions(id uuid primary key, user_id uuid references auth.users on delete cascade, created_at timestamptz);
+    create function auth.jwt() returns jsonb language sql stable as $$
+      select jsonb_build_object('session_id', current_setting('app.session_id', true))
+    $$;
     create function auth.uid() returns uuid language sql stable as $$
       select current_setting('app.user_id', true)::uuid
     $$;
     insert into auth.users values ('${owner}');
   `)
-  const migration = new URL('../supabase/migrations/20261213000100_hostel_schema.sql', import.meta.url)
-  await db.exec(await readFile(migration, 'utf8'))
-  await db.exec(await readFile(new URL('20261216000100_group_members.sql', migration), 'utf8'))
-  await db.exec(await readFile(new URL('20261217000100_equal_expenses.sql', migration), 'utf8'))
-  await db.exec(await readFile(new URL('20261218000100_custom_expenses.sql', migration), 'utf8'))
-  await db.exec(await readFile(new URL('20261218000200_manage_expenses.sql', migration), 'utf8'))
-  await db.exec(await readFile(new URL('20261222000100_group_balances.sql', migration), 'utf8'))
-  await db.exec(await readFile(new URL('20261226000100_record_settlement.sql', migration), 'utf8'))
+  const migrations = new URL('../supabase/migrations/', import.meta.url)
+  const files = (await readdir(migrations)).filter(name => name.endsWith('.sql')).sort()
+  for (const file of files) {
+    await db.exec(await readFile(new URL(file, migrations), 'utf8'))
+  }
+
   const balances = async () => (await rows('select group_balances() as result'))[0].result
   const net = async () => summarizeBalances(await balances(), owner).groups.get(group)
   const [invites] = await rows("select relrowsecurity from pg_class where oid = 'hostel_private.group_invites'::regclass")
@@ -90,7 +92,32 @@ test('hostel schema, relationships and group access', async t => {
   await assert.rejects(add([member], 100, outsider), /current group members/)
   await assert.rejects(add([owner], 0), { code: '23514' })
   assert.equal((await net()).get(owner), 0n)
+  await t.test('editing a settled bill credits the original payment in both directions', async () => {
+    await db.exec('begin')
+    try {
+      const { rows: [bill] } = await add([owner, member], 50000)
+      await signIn(member)
+      await db.query('select record_settlement($1,$2,25000,-25000,25000,$3)', [group, owner, randomUUID()])
+      await signIn(owner)
+      assert.equal((await net()).get(member), 0n)
+
+      const revise = (revision, total) => db.query(
+        "select edit_expense($1,$2,'Dinner',$3,$4,$5,'equal',null)",
+        [bill.id, revision, total, owner, [owner, member]])
+      await revise(0, 60000)
+      assert.equal((await net()).get(member), -5000n)
+      assert.equal((await net()).get(owner), 5000n)
+      await revise(1, 40000)
+      assert.equal((await net()).get(member), 5000n)
+      assert.equal((await net()).get(owner), -5000n)
+      assert.deepEqual(await rows('select amount_paise::int as paid from settlements'), [{ paid: 25000 }])
+    } finally {
+      await db.exec('rollback')
+    }
+  })
+
   await add([owner, member])
+  await assert.rejects(remove(member), /Outstanding balance/)
   assert.equal((await net()).get(owner), 150n)
   assert.equal((await net()).get(member), -150n)
   assert.deepEqual(await rows('select user_id, amount_paise::int as amount from splits order by amount desc'),
@@ -117,13 +144,73 @@ test('hostel schema, relationships and group access', async t => {
   assert.deepEqual(await rows('select payer_id, recipient_id from settlements'),
     [{ payer_id: member, recipient_id: owner }])
   await db.exec('reset role')
-  await assert.rejects(pay(outsider, 10), { code: '23503' })
+  await assert.rejects(pay(outsider, 10), /current group members/)
   await assert.rejects(pay(member, 10), { code: '23514' })
   await assert.rejects(pay(owner, 0), { code: '23514' })
   await signIn(owner)
   assert.equal((await net()).get(owner), 0n)
   assert.equal((await net()).get(member), 0n)
-  await assert.rejects(remove(member), { code: '23503' })
+  await t.test('deletion requires recent login and zero debt, preserves history and revokes access', async () => {
+    const session = randomUUID()
+    const close = (id = owner) => db.query('select delete_my_account($1)', [id])
+    async function rejected(run, expected) {
+      await db.exec('savepoint attempt')
+      await assert.rejects(run(), expected)
+      await db.exec('rollback to attempt')
+    }
+    await db.exec('begin')
+    await db.exec(`reset role; insert into auth.sessions values ('${session}', '${owner}', now() - interval '1 hour');
+      set app.session_id = '${session}'`)
+    await signIn(owner)
+    await rejected(() => close(), /Recent sign-in required/)
+    await db.exec('reset role; update auth.sessions set created_at = now()')
+    await signIn(member)
+    await rejected(() => close(member), /Recent sign-in required/)
+    await rejected(() => close(owner), /Recent sign-in required/)
+    await signIn(owner)
+    const extra = await add([member], 100)
+    await rejected(() => close(), /Outstanding balance/)
+    await db.query('select delete_expense($1,0)', [extra.rows[0].id])
+    await rows("insert into groups(name) values ('Solo')")
+    await close()
+    for (const table of ['groups', 'profiles', 'expenses', 'settlements']) {
+      assert.deepEqual(await rows('select * from ' + table), [])
+    }
+    await rejected(() => rows("insert into groups(name) values ('New')"), /Account unavailable/)
+    await signIn(member)
+    assert.deepEqual(await rows('select owner_id from groups'), [{ owner_id: member }])
+    assert.equal((await rows('select * from expenses')).length, 1)
+    assert.equal((await rows('select * from settlements')).length, 1)
+    assert.equal((await net()).get(member), 0n)
+    const token = await invite()
+    await signIn(owner)
+    await rejected(() => join(token), /Account unavailable/)
+    await db.exec('reset role')
+    assert.deepEqual(await rows(`select id from auth.users where id = '${owner}'`), [])
+    assert.deepEqual(await rows(`select display_name, auth_id from profiles where id = '${owner}'`),
+      [{ display_name: null, auth_id: null }])
+    await db.exec('set role anon')
+    await rejected(() => close(), { code: '42501' })
+    await db.exec('rollback')
+  })
+  const stale = await invite()
+  await remove(member)
+  assert.equal((await net()).has(member), false)
+  assert.equal((await rows('select * from settlements')).length, 1)
+  const bill = (await rows('select id from expenses'))[0]
+  await assert.rejects(db.query('select delete_expense($1,0)', [bill.id]), /current group members/)
+  await assert.rejects(add([owner, member]), /current group members/)
+  await signIn(member)
+  for (const table of ['groups', 'group_members', 'expenses', 'splits', 'settlements']) {
+    assert.deepEqual(await rows('select * from ' + table), [])
+  }
+  await assert.rejects(add([owner]), /membership required/)
+  await assert.rejects(join(stale), /Invalid or expired/)
+  await signIn(owner)
+  const fresh = await invite()
+  await signIn(member)
+  await join(fresh)
+  assert.equal((await net()).get(member), 0n)
 
   await signIn(member)
   const counts = { groups: 1, group_members: 2, expenses: 1, splits: 2, settlements: 1 }

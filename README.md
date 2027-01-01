@@ -1,36 +1,76 @@
-# Expense Splitter 
+# Expense Splitter · IITR Hostel Edition
 
-A full-stack web app for splitting shared expenses in IIT-R hostel life—a clean, practical Splitwise made for your room, mess table, trip, or club event. Users can create groups, log expenses with equal, exact amount, or percentage splits, track live balances of who owes whom, and get a Settle-Up plan that minimizes the total number of payments needed.
+[Open the live app](https://expense-splitter-aj.vercel.app/) · [Project notes](PROJECT_NOTES.md)
 
+Split a canteen bill with your mess table, track a weekend trip or settle shared room expenses. Each group has its own ledger. You can pay for a bill even if you aren't taking a share.
 
-## Tech Stack
-- **Frontend:** React (JavaScript)
-- **Backend:** Node.js, Express
-- **Database:** MySQL
-- Or any other techstack that you may be comfortable with
+![Meera's dashboard with recent expenses and her group balance](docs/screenshots/dashboard.png)
 
-## My Proposed Implementation Approach
+## Demo group
 
-I plan to build a responsive expense-sharing application for IIT Roorkee hostel students using React, Vite and Tailwind CSS for the frontend, with Supabase Authentication and PostgreSQL for data storage.
+The **Bhawan food club** demo has three members. Meera paid ₹180 for chai and samosas (equal), Kabir paid ₹900 for pizza (exact), and Riya paid ₹200 for an auto ride (percentage). Before any settlements, Meera owes Kabir ₹180 and Riya owes him ₹310.
 
-The application will support hostel groups, expense tracking, equal/exact/percentage splits, live balances and settlement recording. Amounts will be calculated in integer paise to avoid rounding errors.
+[Log in with email](https://expense-splitter-aj.vercel.app/login) using any account below.
 
-I will implement the project incrementally, starting with authentication and group management, followed by expense splitting, debt simplification, testing and deployment. I will use meaningful commits and test each major feature before submitting it for review.
+| Member | Email | Password |
+| --- | --- | --- |
+| Meera | `user1@example.com` | `123456` |
+| Kabir | `user2@example.com` | `123456` |
+| Riya | `user3@example.com` | `123456` |
 
+<details>
+<summary>Expense details and mobile screens</summary>
 
-## 4-Week Roadmap (Learn + Build)
-- **Week 1 — Web & Database Basics:** Learn the stack, design the 4 core tables (`users`, `groups`, `expenses`, `splits`), and build basic login/signup + creating a group saved to the database.
-- **Week 2 — Expense Tracking (Core MVP):** Build the "Add Expense" form supporting Equal, Exact, and Percentage splits (storing amounts in integer paise to avoid rounding errors), plus group expense history and edit/delete.
-- **Week 3 — Settle-Up Plan & UI:** Implement the Settle-Up logic that reduces group debts into the fewest possible transfers, add a "Record Settlement" button, and build a clean, mobile-friendly UI.
-- **Week 4 — Testing, Stretch & Demo:** Test with 3–4 friends on real hostel/trip bills, fix edge cases, deploy live, and record a 2-minute demo video. *(Optional stretch: UPI payment links or CSV export.)*
+![Expense history with the pizza bill split by exact amounts](docs/screenshots/expenses.png)
 
-## How to Get Started & Contribute
-1. **Fork** this repository to your own GitHub account.
-2. Open an **initial Pull Request (PR) against `main`** containing just a `README.md` (with your brief plan/proposed approach—it doesn't need to be final yet).
-3. Once your initial PR is submitted, a separate branch named after your **GitHub username** will be created in this repository, and your PR will be redirected to that branch.
-4. For all subsequent work, submit PRs targeting **your own branch** (not `main`) with small, clear commits.
+<img src="docs/screenshots/groups.png" width="320" alt="Group members and balances in dark mode">
+<img src="docs/screenshots/mobile.png" width="320" alt="Two suggested payments for the group in dark mode">
 
-## Deliverables
-- Deployed web app with user accounts, groups, and equal/exact/percentage splits
-- Working Settle-Up flow that minimizes payments and records settlements
-- Clean GitHub repository with `README.md`, short project notes (tools used, what broke, what you learned), and a 2-minute demo video
+</details>
+
+## Try a shared expense
+
+1. Sign in with Google or email and password. Create a group and share a fresh invite code with each friend. Codes work once and expire after 24 hours.
+2. In **Expenses**, choose the group, enter the bill and select who paid. Include only the people sharing the cost.
+3. Choose **Equal**, **Exact** or **Percentage**. Exact shares must total the bill and percentages must total 100%.
+4. Review **Settlements**. After paying outside the app, the payer can select **Record payment**. This updates the ledger without transferring money.
+
+## History and balances
+
+- Search by description or filter by group and split method. **Export CSV** downloads the matching bills with each member's share.
+- Expense creators can edit or delete their bills. Payments stay in the ledger, so correcting a settled bill changes only the outstanding difference.
+- Owners can remove members with a zero balance. Former members lose access, and bills involving them become read-only. A fresh invitation lets them rejoin.
+- The dashboard keeps balances separate across groups. Visible balances refresh every 30 seconds and when you return to the tab.
+
+## Account deletion
+
+In **Edit profile**, expand **Delete account**. Settle all balances and sign in again if your session is more than ten minutes old. Type `DELETE` and confirm. The app removes the login and display name but keeps shared transactions. Group ownership passes to the longest-standing remaining member.
+
+## How it works
+
+The React frontend uses Vite, React Router and Tailwind CSS. Vercel serves the app. Supabase handles authentication and runs the PostgreSQL database functions.
+
+Supabase Auth accounts link to `profiles`. The `group_members` table connects profiles to `groups`. Each bill in `expenses` has one row per participant in `splits`. The `settlements` table records payments separately. Row-level security limits access to group records.
+
+Amounts use integer paise. Splitting ₹100 three ways gives ₹33.34, ₹33.33 and ₹33.33. Each member's balance is the amount they paid for bills, minus their shares, plus payments sent and minus payments received.
+
+For up to **16 members with nonzero balances**, the [settlement planner](src/settle.js) finds the largest number of independent sets whose balances each sum to zero. Matching payers and recipients within those sets minimizes transfers. For larger groups, it uses greedy matching without guaranteeing the minimum.
+
+## Run locally
+
+Use Node.js 24 and a fresh Supabase project.
+
+1. Run `npm ci` from the repository root.
+2. Run the [SQL migrations](supabase/migrations) once each in filename order in the Supabase SQL Editor.
+3. Copy `.env.example` to `.env.local`. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` from your project. Keep private keys and database passwords out of the frontend.
+4. In Supabase Authentication, allow `http://127.0.0.1:5173/` as a redirect URL. See the [setup notes](PROJECT_NOTES.md#run-locally) for optional Google sign-in.
+5. Run `npm run dev -- --host 127.0.0.1 --strictPort` and open [the local app](http://127.0.0.1:5173/).
+
+## Tests and production build
+
+```sh
+npm test
+npm run build
+```
+
+Tests use an in-memory PostgreSQL database through PGlite. They cover group access, split rounding, settlement planning, changes to settled bills and CSV export.

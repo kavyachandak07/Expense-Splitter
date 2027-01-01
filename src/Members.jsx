@@ -1,3 +1,4 @@
+import ConfirmAction from './ConfirmAction'
 import { MemberBalance } from './Balances'
 import { useState } from 'react'
 import { Users } from 'lucide-react'
@@ -63,16 +64,16 @@ export function MemberList({ group, userId, supabase, refresh, balances }) {
     }
   }
 
-  async function remove(id, name) {
-    if (!window.confirm(`Remove ${name} from ${group.name}?`)) return
+  async function remove(id) {
     setBusy(true)
     setError('')
     try {
       const result = await supabase.rpc('remove_group_member', { target_group: group.id, target_user: id })
       if (result.error) throw result.error
+      setCode('')
       refresh()
     } catch (err) {
-      setError(err.code === '23503' ? 'This member has financial records and cannot be removed.'
+      setError(err.message === 'Outstanding balance' ? 'This member must settle up before leaving the group.'
         : 'Could not remove this member. Refresh and try again.')
     } finally {
       setBusy(false)
@@ -93,8 +94,11 @@ export function MemberList({ group, userId, supabase, refresh, balances }) {
               {id === group.owner_id && <strong className="text-accent"> · Owner</strong>}
               <MemberBalance amount={balances?.get(id)}/>
             </span>
-            {owner && id !== userId && <button className="font-semibold text-danger"
-              disabled={busy} onClick={() => remove(id, name)}>Remove</button>}
+            {owner && id !== userId && <ConfirmAction danger label="Remove" group={group.name}
+              title={`Remove ${name}?`} disabled={busy} onConfirm={() => remove(id)}>
+              They will lose access to this group. Past expenses and payments will stay in the history.
+              They can rejoin with a new invite code.
+            </ConfirmAction>}
           </li>
         })}
       </ul>

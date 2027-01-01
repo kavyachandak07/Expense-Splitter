@@ -79,7 +79,7 @@ function DashboardLayout({ supabase, user }) {
     </header>
     <main className="wrap py-6 md:py-10">
       <Routes>
-        <Route path="/profile" element={<Profile profile={profile} email={user.email}/>}/>
+        <Route path="/profile" element={<Profile profile={profile} user={user} supabase={supabase}/>}/>
         {routes.map(([path, label, , Page]) =>
           <Route key={path} path={path} element={<>
             {path !== '/' && <div className="mb-6">

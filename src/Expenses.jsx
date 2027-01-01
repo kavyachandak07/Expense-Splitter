@@ -1,3 +1,4 @@
+import { downloadExpenses } from './expenseCsv'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { hundredths, previewSplit } from './splits'
@@ -204,6 +205,11 @@ export function Expenses({ supabase, userId, preview = false }) {
     {data && data.selected === selected && <section className="ledger">
       <div className="ledger-heading mb-3">
         <h2 className="text-lg font-bold">{preview ? 'Recent expenses' : 'Expense history'}</h2>
+        {!preview && !failed && visible.length > 0 &&
+          <button type="button" className="cursor-pointer text-sm font-semibold text-accent hover:underline"
+            onClick={() => downloadExpenses(visible, data.groups)}>
+            Export CSV ({visible.length})
+          </button>}
         {preview && <Link className="text-sm font-semibold text-accent hover:underline" to="/expenses">View all →</Link>}
       </div>
       {!preview && <div className="mb-4 grid gap-3 sm:grid-cols-2">
@@ -219,7 +225,9 @@ export function Expenses({ supabase, userId, preview = false }) {
       {!visible.length && <p>{data.expenses.length ? 'No matching expenses.' : 'No expenses recorded yet.'}</p>}
       {visible.map(expense => {
         const group = data.groups.find(g => g.id === expense.group_id)
-        const label = id => group?.group_members.find(m => m.user_id === id)?.label || 'Member'
+        const label = id => group?.group_members.find(m => m.user_id === id)?.label || 'Former member ' + id.slice(0, 6)
+        const archived = group && [expense.paid_by, ...expense.splits.map(s => s.user_id)]
+          .some(id => !group.group_members.some(m => m.user_id === id))
         return <details key={expense.id} className="border-rule py-3 wrap-anywhere [&+details]:border-t">
           <summary className="expense-line">
             <time dateTime={expense.created_at}>{new Date(expense.created_at).toLocaleDateString('en-IN',
@@ -235,7 +243,8 @@ export function Expenses({ supabase, userId, preview = false }) {
             {label(s.user_id)} · {money(s.amount_paise)}
             {s.percentage_bps != null && ' (' + s.percentage_bps / 100 + '%)'}
           </p>)}
-          {!preview && group && expense.created_by === userId && expense.revision != null &&
+          {archived && <p className="mt-2 text-sm text-muted">Read-only because a participant left the group.</p>}
+          {!preview && !archived && group && expense.created_by === userId && expense.revision != null &&
             <ExpenseActions key={expense.revision} expense={expense} group={group}
               supabase={supabase} userId={userId} refresh={refresh}/>}
         </details>

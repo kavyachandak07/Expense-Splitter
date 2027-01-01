@@ -1,3 +1,4 @@
+import ConfirmAction from './ConfirmAction'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { BalanceStatus, useBalances } from './Balances'
@@ -33,10 +34,11 @@ function Plan({ group, amounts, userId, names, record, busy }) {
             <strong>{names.get(from)}</strong> {from === userId ? 'pay' : 'pays'} <strong>{names.get(to)}</strong>
           </span>
           <strong className="text-lg tabular-nums">{rupees(amount)}</strong>
-          {from === userId && <button disabled={busy} onClick={() => record(to, amount)}
-            className="rounded-md bg-accent px-4 py-2 font-semibold text-paper disabled:opacity-50">
-            Record payment
-          </button>}
+          {from === userId && <ConfirmAction key={String(amount)} label="Record payment" group={group.name}
+            title={`Already paid ${names.get(to)} ${rupees(amount)}?`}
+            disabled={busy} onConfirm={() => record(to, amount)}>
+            This updates the group balances without sending money. You cannot undo it here.
+          </ConfirmAction>}
         </li>)}
     </ol>
     <p className="text-sm text-muted">Only record a payment after paying outside the app. This button updates balances without transferring money.</p>
@@ -53,6 +55,7 @@ function GroupPayments({ group, supabase, userId }) {
   const refresh = () => setRevision(n => n + 1)
 
   const names = new Map()
+  const historyName = id => names.get(id) || 'Former member ' + id.slice(0, 6)
   for (const member of group.group_members) {
     const name = member.profiles?.display_name
     const duplicate = group.group_members.some(other =>
@@ -84,8 +87,6 @@ function GroupPayments({ group, supabase, userId }) {
 
   async function record(to, amount) {
     if (status === 'saving') return
-    const question = `Have you already paid ${names.get(to)} ${rupees(amount)} for ${group.name}? This will update the group balances. It cannot be undone here.`
-    if (!window.confirm(question)) return
     setStatus('saving')
     try {
       const { error } = await supabase.rpc('record_settlement', {
@@ -119,7 +120,7 @@ function GroupPayments({ group, supabase, userId }) {
         : <ol className="divide-y divide-rule">
           {history.map(payment => <li key={payment.id} className="flex flex-wrap justify-between gap-3 py-3">
             <div className="wrap-anywhere">
-              {names.get(payment.payer_id)} paid {payment.recipient_id === userId ? 'you' : names.get(payment.recipient_id)}
+              {historyName(payment.payer_id)} paid {payment.recipient_id === userId ? 'you' : historyName(payment.recipient_id)}
               <time className="block text-sm text-muted" dateTime={payment.created_at}>
                 {new Date(payment.created_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
               </time>
