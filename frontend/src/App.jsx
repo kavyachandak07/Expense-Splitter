@@ -7,8 +7,9 @@ import { getMemberColor, getSmartInitials } from "./utils/memberStyle";
 const API_URL = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 
 export default function App() {
-  const [showSplash, setShowSplash] = useState(true);
-
+  const [showSplash, setShowSplash] = useState(
+    () => sessionStorage.getItem("splashSeen") !== "true"
+  );
 
   const handleSplashFinish = useCallback(() => {
     sessionStorage.setItem("splashSeen", "true");
@@ -42,6 +43,7 @@ export default function App() {
 
   // Groups state
   const [groups, setGroups] = useState([]);
+  const [groupsStatus, setGroupsStatus] = useState("loading"); // "loading" | "ready" | "error"
   const [groupName, setGroupName] = useState("");
   const [creatingGroup, setCreatingGroup] = useState(false);
 
@@ -112,11 +114,15 @@ export default function App() {
   }
 
   async function fetchGroups(userId) {
+    setGroupsStatus("loading");
     try {
       const res = await fetch(`${API_URL}/groups/${userId}`);
       const data = await res.json();
-      if (res.ok) setGroups(data.groups || []);
+      if (!res.ok) throw new Error(data.detail || "Could not load groups");
+      setGroups(data.groups || []);
+      setGroupsStatus("ready");
     } catch (err) {
+      setGroupsStatus("error");
       console.error("Failed to fetch groups:", err);
     }
   }
@@ -293,26 +299,27 @@ export default function App() {
         {/* Warm Top Navigation Bar */}
         <header className="bg-[#181411]/95 backdrop-blur border-b border-[#2B241E] sticky top-0 z-20">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-            <div className="flex items-center gap-3.5">
+            <div className="flex items-center gap-3.5 min-w-0">
               <button
                 onClick={() => setSelectedGroup(null)}
-                className="px-3 py-1.5 text-xs font-medium rounded-lg border border-[#322B24] bg-[#1F1A17] hover:border-[#C9A96E]/50 text-[#D4C9BC] transition cursor-pointer"
+                className="px-3 py-1.5 text-xs font-medium rounded-lg border border-[#322B24] bg-[#1F1A17] hover:border-[#C9A96E]/50 text-[#D4C9BC] transition cursor-pointer whitespace-nowrap"
               >
-                ← Groups
+                ← <span className="hidden sm:inline">Groups</span>
               </button>
               <div className="h-5 w-px bg-[#2E2721]" />
-              <div>
-                <h1 className="text-xl font-serif tracking-tight text-[#F7F1E8] leading-tight">
+              <div className="min-w-0">
+                <h1 className="text-xl font-serif tracking-tight text-[#F7F1E8] leading-tight truncate">
                   {selectedGroup.name}
                 </h1>
-                <p className="text-[11px] text-[#8A7F73] font-mono">
-                  #{selectedGroup.id.slice(0, 8)} · {members.length}{" "}
+                <p className="text-[11px] text-[#8A7F73] font-mono truncate">
+                  <span className="hidden sm:inline">#{selectedGroup.id.slice(0, 8)} · </span>
+                  {members.length}{" "}
                   {members.length === 1 ? "member" : "members"}
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2.5 shrink-0 whitespace-nowrap">
               <span className="hidden sm:inline text-xs text-[#9E9386] mr-1">
                 {user.name}
               </span>
@@ -481,7 +488,11 @@ export default function App() {
 
           {groups.length === 0 ? (
             <div className="p-10 rounded-2xl bg-[#1C1815] border border-dashed border-[#322B24] text-center text-[#8A7F73] text-sm">
-              No groups yet. Create your first group above to get started.
+              {groupsStatus === "loading"
+                ? "Loading your groups... the free server can take up to a minute to wake up."
+                : groupsStatus === "error"
+                ? "Could not load your groups. Check your connection and refresh the page."
+                : "No groups yet. Create your first group above to get started."}
             </div>
           ) : (
             <div className="space-y-2.5">

@@ -123,10 +123,12 @@ def compute_splits(req: CreateExpenseRequest) -> list[dict]:
         if abs(sum(req.percentage_splits.values()) - 100.0) > 0.01:
             raise HTTPException(status_code=400, detail="Percentages must add up to 100%.")
 
-        # Largest Remainder Method so integer paise always sum exactly to total
+        # Largest Remainder Method so integer paise always sum exactly to total.
+        # Divide by the actual sum (not 100) so the tolerance above cannot leak into the ledger.
+        pct_sum = sum(req.percentage_splits.values())
         raw = []
         for uid, pct in req.percentage_splits.items():
-            exact_val = total * (pct / 100.0)
+            exact_val = total * pct / pct_sum
             floor_val = int(exact_val)
             raw.append([uid, floor_val, exact_val - floor_val])
 
@@ -143,6 +145,13 @@ def compute_splits(req: CreateExpenseRequest) -> list[dict]:
 
     else:
         raise HTTPException(status_code=400, detail="split_type must be EQUAL, EXACT, or PERCENTAGE.")
+
+
+def require_members(group_id: str, user_ids: set[str]) -> None:
+    """Reject any payer or participant who is not in the group, before anything is written."""
+    res = supabase.table("group_members").select("user_id").eq("group_id", group_id).execute()
+    if user_ids - {row["user_id"] for row in res.data}:
+        raise HTTPException(status_code=400, detail="Everyone on an expense must be a member of this group.")
 
 
 def run_cpp_solver(balances_paise: list[int]) -> tuple[str, list[tuple[int, int, int]]]:
@@ -331,6 +340,7 @@ def get_group_members(group_id: str):
 def create_expense(group_id: str, req: CreateExpenseRequest):
     try:
         computed_splits = compute_splits(req)
+        require_members(group_id, {req.paid_by} | {s["user_id"] for s in computed_splits})
 
         exp_res = supabase.table("expenses").insert({
             "group_id": group_id,
@@ -538,6 +548,7 @@ def record_settlement(group_id: str, req: SettleRequest):
             raise HTTPException(status_code=400, detail="Settlement amount must be greater than 0.")
         if req.from_user_id == req.to_user_id:
             raise HTTPException(status_code=400, detail="Cannot settle with yourself.")
+        require_members(group_id, {req.from_user_id, req.to_user_id})
 
         # A settlement is stored as an expense where debtor pays and creditor is the sole recipient
         exp_res = supabase.table("expenses").insert({
@@ -565,18 +576,20 @@ def record_settlement(group_id: str, req: SettleRequest):
 @app.delete("/groups/{group_id}/expenses/{expense_id}")
 def delete_expense(group_id: str, expense_id: str):
     try:
-        # Delete child split rows first (safe even if ON DELETE CASCADE isn't set)
-        supabase.table("splits").delete().eq("expense_id", expense_id).execute()
-
-        res = (
+        # Confirm the expense belongs to this group before touching any rows
+        existing = (
             supabase.table("expenses")
-            .delete()
+            .select("id")
             .eq("id", expense_id)
             .eq("group_id", group_id)
             .execute()
         )
-        if not res.data:
+        if not existing.data:
             raise HTTPException(status_code=404, detail="Expense not found.")
+
+        # Delete child split rows first (safe even if ON DELETE CASCADE isn't set)
+        supabase.table("splits").delete().eq("expense_id", expense_id).execute()
+        supabase.table("expenses").delete().eq("id", expense_id).eq("group_id", group_id).execute()
 
         return {"status": "deleted", "expense_id": expense_id}
     except HTTPException:
@@ -603,6 +616,7 @@ def update_expense(group_id: str, expense_id: str, payload: CreateExpenseRequest
             )
 
         computed_splits = compute_splits(payload)
+        require_members(group_id, {payload.paid_by} | {s["user_id"] for s in computed_splits})
 
         updated = (
             supabase.table("expenses")

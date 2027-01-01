@@ -43,8 +43,22 @@ def _name_pattern(members: list[dict]) -> list[tuple[str, str]]:
     return pairs
 
 
+def _name_list(lower: str, lead: str, name_tokens: list[tuple[str, str]]) -> str | None:
+    """Text of a name list after `lead`, e.g. "bob, charlie and me".
+
+    Commas are allowed inside the list. A name that starts a new clause
+    ("..., bob had extra 60") is not part of it.
+    """
+    names = "|".join([token for token, _ in name_tokens] + ["myself", "me", "i"])
+    new_clause = r"(?!\s*(?:had|got|ate|ordered|paid|spent|covered|extra|plus|owes|gets|pays|[:=₹\d]))"
+    one = rf"(?>{names})\b{new_clause}"
+    m = re.search(rf"\b(?:{lead})\s+({one}(?:\s*(?:,\s*and|,|and|&)\s*{one})*)", lower)
+    return m.group(1) if m else None
+
+
 def parse_quick_expense(text: str, members: list[dict], current_user_id: str) -> dict[str, Any]:
-    raw = text.strip()
+    # "1,800" -> "1800" (a comma between two digits is a thousands separator)
+    raw = re.sub(r"(?<=\d),(?=\d)", "", text.strip())
     if not raw:
         raise ValueError("Please type an expense sentence to parse.")
 
@@ -164,8 +178,9 @@ def parse_quick_expense(text: str, members: list[dict], current_user_id: str) ->
 
         # Preview using Largest Remainder Method
         raw_shares = []
+        pct_sum = sum(pct_splits.values())
         for uid, pct in pct_splits.items():
-            exact_val = total_paise * (pct / 100.0)
+            exact_val = total_paise * pct / pct_sum
             floor_val = int(exact_val)
             raw_shares.append([uid, floor_val, exact_val - floor_val])
         leftover = total_paise - sum(x[1] for x in raw_shares)
@@ -204,7 +219,10 @@ def parse_quick_expense(text: str, members: list[dict], current_user_id: str) ->
     participants: list[str] = []
     excl_match = re.search(r"\b(?:excluding|without|except)\s+([^,]+)", lower)
     if excl_match:
-        excluded = _match_member_in_text(excl_match.group(1), members, current_user_id)
+        clause = _name_list(lower, "excluding|without|except", name_tokens) or excl_match.group(1)
+        excluded = _match_member_in_text(clause, members, current_user_id)
+        if not excluded:
+            raise ValueError("Could not match the excluded name to a group member.")
         participants = [uid for uid in all_ids if uid not in excluded]
         notes.append(f"Excluded {', '.join(member_by_id[u] for u in excluded)}.")
     elif re.search(r"\b(everyone|all)\b", lower):
@@ -212,7 +230,10 @@ def parse_quick_expense(text: str, members: list[dict], current_user_id: str) ->
     else:
         split_clause = re.search(r"\b(?:split\s+(?:equally\s+)?(?:with|between|among)|with|between|among)\s+([^,]+)", lower)
         if split_clause:
-            mentioned = _match_member_in_text(split_clause.group(1), members, current_user_id)
+            clause = _name_list(
+                lower, r"split\s+(?:equally\s+)?(?:with|between|among)|with|between|among", name_tokens
+            ) or split_clause.group(1)
+            mentioned = _match_member_in_text(clause, members, current_user_id)
             # "split with Rohan" implies payer + Rohan
             participants = list(dict.fromkeys([paid_by] + mentioned))
         else:

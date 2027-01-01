@@ -157,7 +157,8 @@ vite.config.ts.timestamp-*
 .nx/migrate-runs
 
 .env
-__pycache__/backend/solver
+__pycache__/
+backend/solver
 
 # Python cache
 __pycache__/

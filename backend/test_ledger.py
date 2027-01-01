@@ -119,6 +119,18 @@ def test_percentage_split_not_100_rejected():
     assert exc.value.status_code == 400
 
 
+@pytest.mark.parametrize("pcts", [(50.005, 50.004), (49.995, 49.996), (33.33, 33.33, 33.34)])
+def test_percentage_tolerance_never_changes_the_total(pcts):
+    req = CreateExpenseRequest(
+        description="Big Bill",
+        paid_by="u0",
+        total_amount_paise=1000000,
+        split_type="PERCENTAGE",
+        percentage_splits={f"u{i}": p for i, p in enumerate(pcts)},
+    )
+    assert sum(s["owed_amount_paise"] for s in compute_splits(req)) == 1000000
+
+
 # --- 4. C++20 Debt Simplification Solver Tests ---
 def _apply_transfers(balances: list[int], transfers: list[tuple[int, int, int]]) -> list[int]:
     after = list(balances)

@@ -113,7 +113,7 @@ export default function ExpenseSection({ groupId, members, currentUser, refreshK
           exp.total_amount_paise > 0
             ? (s.owed_amount_paise / exp.total_amount_paise) * 100
             : 0;
-        mapped[s.user_id] = Number(pct.toFixed(2)).toString();
+        mapped[s.user_id] = Number(pct.toFixed(6)).toString();
       });
       setPercentInputs(mapped);
       setExactInputs({});
@@ -319,16 +319,12 @@ export default function ExpenseSection({ groupId, members, currentUser, refreshK
 
       if (isEditing) {
         setExpenses((prev) => prev.map((e) => (e.id === editingExpenseId ? data : e)));
-        setEditingExpenseId(null);
       } else {
         setExpenses((prev) => [data, ...prev]);
       }
 
       if (onDataChange) onDataChange();
-      setDescription("");
-      setAmountRupees("");
-      setExactInputs({});
-      setPercentInputs({});
+      handleCancelEdit(); // clears every field, including payer and split type
     } catch (err) {
       setError(err.message);
     } finally {
@@ -336,6 +332,8 @@ export default function ExpenseSection({ groupId, members, currentUser, refreshK
     }
   }
 
+  const exampleName =
+    members.find((m) => m.id !== currentUser.user_id)?.name.split(" ")[0] || "Rohan";
   const equalPreview = getEqualPreview();
   const hasRemainder = totalPaise > 0 && selectedIds.length > 0 && totalPaise % selectedIds.length !== 0;
 
@@ -390,7 +388,7 @@ export default function ExpenseSection({ groupId, members, currentUser, refreshK
             <p className="text-xs text-[#9E9386] mb-3">
               Describe an expense naturally — e.g.{" "}
               <span className="text-[#D4C9BC] italic">
-                "I paid 540 for Maggi, split with testing2, testing2 had extra 60"
+                "I paid 540 for Maggi, split with {exampleName}, {exampleName} had extra 60"
               </span>
             </p>
 
@@ -642,7 +640,7 @@ export default function ExpenseSection({ groupId, members, currentUser, refreshK
                         <div className="relative w-24">
                           <input
                             type="number"
-                            step="0.1"
+                            step="any"
                             min="0"
                             max="100"
                             placeholder="0"

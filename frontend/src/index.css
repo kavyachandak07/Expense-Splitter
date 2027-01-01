@@ -143,3 +143,12 @@ html.light-theme svg rect[fill^="#2"] {
 html.light-theme svg text {
   fill: #241D18 !important;
 }
+
+/* 7. Colours the rules above miss: status pills, negative balances, member badges, faded borders */
+html.light-theme .text-\[\#96CFB8\] { color: #1B6E4F !important; }
+html.light-theme .text-\[\#DF8989\] { color: #B63D3D !important; }
+html.light-theme .text-\[\#7A7065\],
+html.light-theme .text-\[\#6E645A\] { color: #6E6358 !important; }
+html.light-theme .w-5.h-5.rounded-full { color: #1F1A17 !important; }
+html.light-theme .border-\[\#322B24\],
+html.light-theme .border-\[\#2B241E\] { border-color: #E4DACB !important; }

@@ -70,7 +70,13 @@ export default function BalancesAndGraph({ groupId, refreshKey, onSettled }) {
     );
   }
 
-  if (!data) return null;
+  if (!data) {
+    return (
+      <div className="bg-[#1C1815] border border-[#2E2721] rounded-2xl p-6 text-sm text-[#E59898]">
+        {error || "Could not load balances."}
+      </div>
+    );
+  }
 
   const {
     members = [],
@@ -117,7 +123,7 @@ export default function BalancesAndGraph({ groupId, refreshKey, onSettled }) {
             Balances & Settlement Graph
           </h2>
           <p className="text-xs text-[#9E9386] mt-0.5">
-            {stats.raw_count === 0
+            {stats.optimal_count === 0 && ledger_verified
               ? "All group balances are settled."
               : stats.saved_count > 0
               ? `${stats.raw_count} raw IOUs simplified to ${stats.optimal_count} transfers (${stats.reduction_pct}% fewer)`
