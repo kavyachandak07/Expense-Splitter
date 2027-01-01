@@ -6,10 +6,16 @@ import Groups from "./pages/Groups.jsx";
 import Profile from "./pages/Profile.jsx";
 import SignIn from "./pages/SignIn.jsx";
 import SignUp from "./pages/SignUp.jsx";
+import { useAuth } from "./hooks/useAuth.js";
 
 export default function App() {
+  const { user } = useAuth();
   const { pathname } = useLocation();
   const isAuth = ["/signin", "/signup"].includes(pathname);
+
+  if (!user && !isAuth) return <Navigate to="/signin" replace />;
+  if (user && isAuth) return <Navigate to="/home" replace />;
+
   return (
     <>
       {!isAuth && <Navbar />}

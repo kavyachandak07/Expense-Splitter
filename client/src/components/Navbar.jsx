@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, useState, useEffect } from "react";
 import { NavLink, Link, useLocation } from "react-router-dom";
+import { useAuth } from "../hooks/useAuth.js";
+import { UserAvatar } from "./Avatar.jsx";
 import Logo from "./Logo.jsx";
 
 const LINKS = [
@@ -9,6 +11,7 @@ const LINKS = [
 ];
 
 export default function Navbar() {
+  const { user } = useAuth();
   const { pathname } = useLocation();
   const listRef = useRef(null);
   const labelRefs = useRef({});            // key -> label <span>
@@ -71,10 +74,7 @@ export default function Navbar() {
         </ul>
 
         <NavLink to="/profile" className={({ isActive }) => `avatar${isActive ? " active" : ""}`} aria-label="Profile">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="12" cy="8" r="4.2" fill="currentColor" />
-            <path d="M3.5 22c0-5 3.8-8 8.5-8s8.5 3 8.5 8z" fill="currentColor" />
-          </svg>
+          <UserAvatar user={user} key={user.photoVersion} />
         </NavLink>
       </nav>
     </header>

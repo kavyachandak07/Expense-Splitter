@@ -33,13 +33,13 @@ def signup(data: SignUpIn, db: Session = Depends(get_db)):
     if db.scalar(select(User.id).where(User.email == email)):
         raise conflict("email", "An account with this email already exists")
 
-    user = User(email=email, username=data.username, password_hash=hash_password(data.password))
+    user = User(name=data.name, email=email, username=data.username, password_hash=hash_password(data.password))
     db.add(user)
     try:
         db.commit()
-    except IntegrityError:  # two people grabbed the same name at the same moment
+    except IntegrityError:  # someone else took it at the same moment
         db.rollback()
-        raise conflict("username", "Username already exists")
+        raise HTTPException(409, "That username or email was just taken. Try another.")
     db.refresh(user)
     return user
 

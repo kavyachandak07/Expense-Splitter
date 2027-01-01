@@ -8,7 +8,7 @@ const USERNAME_RE = /^[a-zA-Z0-9_]{3,20}$/;
 
 export default function SignUp() {
   const navigate = useNavigate();
-  const [form, setForm] = useState({ email: "", username: "", password: "", confirm: "" });
+  const [form, setForm] = useState({ name: "", email: "", username: "", password: "", confirm: "" });
   const [errors, setErrors] = useState({});
   const [nameStatus, setNameStatus] = useState("idle"); // idle | checking | taken | available
   const [submitting, setSubmitting] = useState(false);
@@ -17,20 +17,21 @@ export default function SignUp() {
     const { name, value } = e.target;
     setForm((f) => ({ ...f, [name]: value }));
     setErrors((er) => ({ ...er, [name]: undefined, form: undefined }));
+    if (name === "username") setNameStatus(USERNAME_RE.test(value.trim()) ? "checking" : "idle");
   }
 
   // live "username already exists" check, 500 ms after the user stops typing
   useEffect(() => {
     const name = form.username.trim();
-    if (!USERNAME_RE.test(name)) {
-      setNameStatus("idle");
-      return;
-    }
-    setNameStatus("checking");
+    if (!USERNAME_RE.test(name)) return;
     let cancelled = false;
     const t = setTimeout(async () => {
-      const taken = await isUsernameTaken(name);
-      if (!cancelled) setNameStatus(taken ? "taken" : "available");
+      try {
+        const taken = await isUsernameTaken(name);
+        if (!cancelled) setNameStatus(taken ? "taken" : "available");
+      } catch {
+        if (!cancelled) setNameStatus("idle"); // the server checks again on submit
+      }
     }, 500);
     return () => {
       cancelled = true;
@@ -40,6 +41,7 @@ export default function SignUp() {
 
   function validate() {
     const e = {};
+    if (!form.name.trim()) e.name = "Enter your name";
     if (!EMAIL_RE.test(form.email.trim())) e.email = "Enter a valid email address";
     if (!USERNAME_RE.test(form.username.trim()))
       e.username = "3–20 characters: letters, numbers or underscore";
@@ -58,6 +60,7 @@ export default function SignUp() {
     setSubmitting(true);
     try {
       await signUp({
+        name: form.name.trim(),
         email: form.email.trim(),
         username: form.username.trim(),
         password: form.password,
@@ -83,6 +86,16 @@ export default function SignUp() {
       }
     >
       <form onSubmit={onSubmit} noValidate>
+        <div className="field">
+          <label htmlFor="name">Name</label>
+          <input
+            id="name" name="name" autoComplete="name" maxLength={60}
+            className={`input${errors.name ? " invalid" : ""}`}
+            value={form.name} onChange={onChange}
+          />
+          {errors.name && <p className="msg error">{errors.name}</p>}
+        </div>
+
         <div className="field">
           <label htmlFor="email">Email id</label>
           <input

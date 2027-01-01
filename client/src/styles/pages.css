@@ -1,0 +1,105 @@
+/* Buttons, pictures, Groups and Profile. Colours and .glass come from global.css. */
+:root { --owe: #ff9b8a; --owed: #7fd8c7; color-scheme: dark; }
+.dim, .item-main small { color: var(--ink-dim); }
+.notice { text-align: center; padding: 48px 0; color: var(--ink-dim); }
+.page .notice { max-width: none; }
+.boot-error { min-height: 100vh; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center; }
+
+/* buttons */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 44px; padding: 0 20px; border-radius: 12px;
+  border: 1px solid var(--glass-border); background: rgba(255,255,255,.1);
+  color: var(--ink); font: inherit; font-size: .95rem; text-decoration: none; white-space: nowrap;
+  cursor: pointer; transition: background .25s, filter .25s;
+}
+.btn:hover:not(:disabled) { background: rgba(255,255,255,.18); }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn.small { min-height: 38px; padding: 0 14px; font-size: .85rem; border-radius: 10px; }
+.btn.gold { color: #1b1410; font-weight: 500; border: 0; background: linear-gradient(135deg, #d2ac6a, #b98a62); }
+.btn.gold:hover { filter: brightness(1.08); background: linear-gradient(135deg, #d2ac6a, #b98a62); }
+.danger-btn { margin-top: 20px; width: 100%; color: #ff9b8a; }
+.link-btn { border: 0; background: none; padding: 8px 4px; font: inherit; font-size: .85rem; color: var(--gold); text-decoration: none; cursor: pointer; white-space: nowrap; }
+.link-btn:hover { text-decoration: underline; }
+.link-btn.danger { color: var(--owe); }
+.icon-btn { width: 40px; height: 40px; border: 0; border-radius: 50%; background: rgba(255,255,255,.1); color: var(--ink); font-size: 1.4rem; line-height: 1; cursor: pointer; }
+:is(button, input, select, .pick):focus-visible, .pick:focus-within { outline: 2px solid var(--gold); outline-offset: 2px; }
+.pick { position: relative; cursor: pointer; }
+.pick input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+
+/* pictures */
+.face, .group-face { flex: none; display: grid; place-items: center; overflow: hidden; }
+.face { width: 42px; height: 42px; border-radius: 50%; color: #1c1f22; background: rgba(170,184,190,.55); }
+.face svg { width: 72%; height: 72%; align-self: end; }
+.face img, .group-face img { width: 100%; height: 100%; object-fit: cover; }
+.face.big { width: 84px; height: 84px; }
+.avatar { overflow: hidden; }
+.avatar .face { width: 100%; height: 100%; }
+.group-face { width: 60px; height: 60px; border-radius: 18px; font-size: 1.25rem; font-weight: 500; }
+.tint-0 { background: linear-gradient(135deg, #1f6f63, #123b3a); }
+.tint-1 { background: linear-gradient(135deg, #7a2f45, #3c1626); }
+.tint-2 { background: linear-gradient(135deg, #97743f, #4d3626); }
+.tint-3 { background: linear-gradient(135deg, #4b6470, #1e2d36); }
+
+/* panels */
+.panel { border-radius: 28px; padding: 24px 28px; margin-top: 24px; min-width: 0; animation: pageIn .35s var(--ease); }
+.panel h2 { margin: 0 0 10px; font-size: 1.2rem; font-weight: 500; }
+.page .panel p, .modal p { font-size: .95rem; }
+.list { list-style: none; margin: 0; padding: 0; }
+.list > li + li { border-top: 1px solid rgba(255,255,255,.1); }
+.item { display: flex; align-items: center; gap: 14px; padding: 12px 0; }
+.item-main { flex: 1; min-width: 0; }
+.item-main strong { display: block; font-weight: 500; overflow-wrap: anywhere; }
+.item-main small { font-size: .85rem; }
+
+/* groups */
+.page-head { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; margin-bottom: 24px; }
+.page-head h1 { margin: 0; flex: 1; line-height: 1.2; overflow-wrap: anywhere; }
+.group-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.group-card { display: flex; align-items: center; gap: 20px; padding: 18px 24px; border-radius: 26px; color: var(--ink); text-decoration: none; transition: filter .25s, transform .25s; }
+.group-card:hover { filter: brightness(1.15); transform: translateY(-2px); }
+.group-card strong { font-size: 1.15rem; }
+.group-card .item-main small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.group-card { width: 100%; font: inherit; text-align: left; cursor: pointer; }
+
+/* forms */
+.form-page { max-width: 680px; margin: 0 auto; }
+.form-page p a { color: var(--gold); }
+.with-btn { display: flex; gap: 10px; }
+.with-btn .btn { min-height: 52px; }
+.photo-field { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; }
+.photo-field .pick { margin: 0; font-size: .85rem; }
+.field .pick { display: inline-flex; margin: 0; font-size: .9rem; }
+.chips { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; padding: 0; }
+.chips li { display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; border-radius: 999px; background: rgba(255,255,255,.12); font-size: .9rem; }
+.chips .face { width: 30px; height: 30px; }
+.chips button { border: 0; background: none; color: var(--ink); font-size: 1.1rem; cursor: pointer; }
+.profile-top { display: flex; align-items: center; flex-wrap: wrap; gap: 20px; }
+.page p.msg { font-size: .85rem; margin-top: 10px; max-width: none; }
+.page p.msg.ok { color: #7fd8c7; }
+.page p.msg.error { color: #ff6b6b; }
+.sign-out { margin-top: 24px; }
+
+/* pop-ups */
+.modal {
+  width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - 32px); overflow-y: auto;
+  padding: 26px 28px 30px; border-radius: 28px; border: 1px solid var(--glass-border); color: var(--ink);
+  background: linear-gradient(135deg, rgba(47,125,112,.22), rgba(122,47,69,.2)), #11191d;
+  box-shadow: 0 24px 70px rgba(0,0,0,.6);
+}
+.modal::backdrop { background: rgba(4,8,11,.7); }
+.modal-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 8px; }
+.modal-head h2 { margin: 0; font-size: 1.4rem; font-weight: 500; overflow-wrap: anywhere; }
+.modal p { margin: 0; }
+.modal .msg { margin-top: 14px; }
+.modal .list { margin-top: 20px; }
+
+@media (max-width: 560px) {
+  .stage { padding: 28px 14px; }
+  .panel { padding: 20px 16px; border-radius: 22px; }
+  .item { flex-wrap: wrap; gap: 10px 12px; }
+  .item-main { flex-basis: 40%; }
+  .page-head .btn { flex: 1; }
+  .group-card { padding: 14px; gap: 12px; }
+  .group-face { width: 48px; height: 48px; border-radius: 14px; font-size: 1rem; }
+}
