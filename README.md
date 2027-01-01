@@ -25,3 +25,14 @@ A full-stack web app for splitting shared expenses in IIT-R hostel life—a clea
 - Deployed web app with user accounts, groups, and equal/exact/percentage splits
 - Working Settle-Up flow that minimizes payments and records settlements
 - Clean GitHub repository with `README.md`, short project notes (tools used, what broke, what you learned), and a 2-minute demo video
+
+## My project plan
+
+I’ll build a hostel expense splitter using React, FastAPI, and SQLite.
+My first milestone is to create a group, add an equally split expense,
+and show who owes whom. I’ll store amounts in rupees so the shares
+always add up to the bill total.
+
+Then I’ll add signup and login, exact and percentage splits, expense
+editing and deletion, and settlement tracking. I’ll test the full flow,
+deploy the app, and record a short demo.
