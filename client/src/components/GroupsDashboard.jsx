@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { apiRequest } from '../lib/api';
 import { supabase } from '../lib/supabase';
+import GroupDetail from './GroupDetail';
 
 export default function GroupsDashboard({ user }) {
   const [groups, setGroups] = useState([]);
+  const [selectedGroupId, setSelectedGroupId] = useState(null);
   const [groupName, setGroupName] = useState('');
   const [inviteCode, setInviteCode] = useState('');
   const [loading, setLoading] = useState(true);
@@ -66,6 +68,19 @@ export default function GroupsDashboard({ user }) {
     } finally {
       setSubmitting(false);
     }
+  }
+
+  if (selectedGroupId) {
+    return (
+      <GroupDetail
+        groupId={selectedGroupId}
+        currentUser={user}
+        onBack={() => {
+          setSelectedGroupId(null);
+          loadGroups();
+        }}
+      />
+    );
   }
 
   return (
@@ -158,7 +173,13 @@ export default function GroupsDashboard({ user }) {
                       Invite Code: <span className="font-mono font-semibold">{group.invite_code}</span>
                     </p>
                   </div>
-                  <span className="text-xs text-slate-400">Open (Week 2)</span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedGroupId(group.id)}
+                    className="text-xs font-medium text-indigo-600 hover:text-indigo-800 border border-indigo-200 hover:bg-indigo-50 rounded-lg px-3 py-1.5 cursor-pointer"
+                  >
+                    Open →
+                  </button>
                 </li>
               ))}
             </ul>

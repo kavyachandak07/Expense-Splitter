@@ -62,6 +62,6 @@ npm run dev            # Starts Vite on http://localhost:5173
 | Week | Focus | Status |
 | :--- | :--- | :--- |
 | 1 | Web & DB basics, auth, groups | Done (code & docs ready) |
-| 2 | Expense tracking, 3 split types | Not started |
+| 2 | Expense tracking, 3 split types | Done (code ready) |
 | 3 | Settle-up algorithm, mobile UI | Not started |
 | 4 | Testing, stretch, deploy, demo | Not started |
