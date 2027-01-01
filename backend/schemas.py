@@ -168,3 +168,12 @@ class ExpenseResponse(BaseModel):
     description: str
     created_at: datetime
     splits: list[ExpenseSplitResponse]
+
+
+class MemberBalanceResponse(BaseModel):
+    user_id: int
+    name: str
+    email: EmailStr
+    total_paid_paise: int
+    total_owed_paise: int
+    net_balance_paise: int

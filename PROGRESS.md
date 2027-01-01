@@ -1,10 +1,10 @@
 # Project Progress — Expense Splitter (IITR Hostel Edition)
 
-- **Current Date:** 2026-12-28
-- **Deadline:** 10 January 2027 (13 calendar days remaining; 11 full working days from 29 Dec before 9–10 Jan buffer)
-- **Current Week:** Week 2 (19–25 Dec) — *3 days past original Week 2 calendar target; Tasks 1–3 complete (Week 3: 26 Dec–1 Jan)*
+- **Current Date:** 2026-12-31
+- **Deadline:** 10 January 2027 (10 calendar days remaining; 8 full working days from 1 Jan before 9–10 Jan buffer)
+- **Current Week:** Week 2 (19–25 Dec) — *backend Tasks 1–4 complete; moving to Week 2 React UI and Week 3 Settle-Up*
 - **Current Branch:** `week2-expenses-and-splits` (PRs target `upstream/jaydeeppatel-ai`, NEVER `main`)
-- **Last Commit:** `8220acc` (2026-12-26) — `feat: add group members endpoints and tests` *(PR #159 merged on 2026-12-28; Expenses & Splits API changes ready to commit)*
+- **Last Commit:** `af55323` (2026-12-28) — `add expenses CRUD endpoints with atomic splits and CORS` *(PR #168 merged on 2026-12-29; Balances API changes ready to commit)*
 
 ## Done
 - [x] Forked `kavyachandak07/Expense-Splitter` and cloned locally
@@ -24,16 +24,17 @@
 - [x] Merged PR `#124` (Week 1 React UI & docs) into `upstream/jaydeeppatel-ai`; synced local `jaydeeppatel-ai` and branched `week2-expenses-and-splits`
 - [x] Week 2, Task 1: Added `backend/splitting.py` (`split_equal`, `split_exact`, `split_percentage` with integer paise & basis points), installed `pytest` dev dependency (+ `pythonpath = ["."]` in `backend/pyproject.toml`), added `backend/tests/test_splitting.py` (44 passed), and merged PR `#140` into `upstream/jaydeeppatel-ai`
 - [x] Week 2, Task 2: Added `require_group_member` helper, `GroupMemberAddRequest`/`GroupMemberResponse` schemas (+ tightened spacing/newline nits in `backend/schemas.py`), `GET /groups/{group_id}/members` and `POST /groups/{group_id}/members` in `backend/main.py`, and mocked route tests in `backend/tests/test_group_members.py`; merged via PR `#159`
-- [x] Week 2, Task 3: Added `ExpenseSplitInput`, `ExpenseWriteRequest`, `ExpenseSplitResponse`, `ExpenseResponse` schemas in `backend/schemas.py`, `compute_splits`/`require_members_in_group`/`insert_splits` helpers, `POST`/`GET`/`PUT`/`DELETE /groups/{group_id}/expenses` with atomic SQL transactions + `PUT`/`DELETE` CORS in `backend/main.py`, and mocked route tests in `backend/tests/test_expenses.py`
+- [x] Week 2, Task 3: Added `ExpenseSplitInput`, `ExpenseWriteRequest`, `ExpenseSplitResponse`, `ExpenseResponse` schemas in `backend/schemas.py`, `compute_splits`/`require_members_in_group`/`insert_splits` helpers, `POST`/`GET`/`PUT`/`DELETE /groups/{group_id}/expenses` with atomic SQL transactions + `PUT`/`DELETE` CORS in `backend/main.py`, and mocked route tests in `backend/tests/test_expenses.py`; merged via PR `#168`
+- [x] Week 2, Task 4: Added `MemberBalanceResponse` schema in `backend/schemas.py`, `GET /groups/{group_id}/balances` (CTE-based paid/owed aggregation + zero-sum log guard) in `backend/main.py`, and mocked route tests in `backend/tests/test_balances.py`
 
 ## Next
-- [ ] Commit & push Week 2 Task 3 (`expenses` endpoints + CORS + tests + updated docs); sync local `jaydeeppatel-ai` with `upstream/jaydeeppatel-ai` (PR `#159` merged) before opening the next PR
-- [ ] Week 2, Task 4: Group Balances API (`GET /groups/{group_id}/balances`, verifying sum = `0`)
+- [ ] Commit & push Week 2 Task 4 (`balances` endpoint + tests + updated docs); sync local `jaydeeppatel-ai` with `upstream/jaydeeppatel-ai` (PR `#168` merged) before opening the next PR
 - [ ] Week 2, Task 5: React UI for members, Add Expense form (`equal`/`exact`/`percentage`), expense history, edit/delete, and live balances
-- [ ] *(Open flag)* Diagnose slow Supabase latency (~15–25s per request) and add `psycopg_pool` connection pooling; optional zero-AI Week 1 walkthrough check
+- [ ] Week 3: Settle-Up algorithm + `pytest` tests, Record Settlement endpoint/UI, responsive polish
+- [ ] *(Open flag)* Diagnose slow Supabase latency (~15–25s per request) and add `psycopg_pool` connection pooling; optional live Supabase smoke test across all Week 2 endpoints
 
 ## Blockers / Pending Setup
 - Slow Supabase latency (~15–25s per request) logged in `NOTES.md` for Week 2/3 diagnosis
-- Local `jaydeeppatel-ai` branch is behind `upstream/jaydeeppatel-ai` (PR `#159` merged on 2026-12-28) — fast-forward before opening the next PR
+- Local `jaydeeppatel-ai` branch is behind `upstream/jaydeeppatel-ai` (PR `#168` merged on 2026-12-29) — fast-forward before opening the next PR
 - Untracked local helper files in repo root (`expense_splitter_snapshot.txt`, `make_snapshot.py`) — avoid staging them with feature commits
 - *(Security hygiene)* Rotate Supabase DB password when convenient (initial unencoded `@` caused a partial password to show up in a local connection error message)

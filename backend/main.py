@@ -15,6 +15,7 @@ from schemas import (
     GroupMemberResponse,
     GroupResponse,
     LoginRequest,
+    MemberBalanceResponse,
     SignupRequest,
     TokenResponse,
     UserResponse,
@@ -497,3 +498,58 @@ def delete_expense(
             )
 
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# ---------- Balances ----------
+@app.get(
+    "/groups/{group_id}/balances",
+    response_model=list[MemberBalanceResponse],
+)
+def get_group_balances(
+    group_id: int,
+    current_user: dict = Depends(get_current_user),
+):
+    with get_conn() as conn:
+        require_group_member(conn, group_id, current_user["id"])
+        # Aggregate paid and owed in separate CTEs to avoid JOIN fan-out.
+        rows = conn.execute(
+            """
+            WITH paid AS (
+                SELECT paid_by AS user_id, SUM(amount_paise)::BIGINT AS total_paid_paise
+                FROM expenses
+                WHERE group_id = %s
+                GROUP BY paid_by
+            ),
+            owed AS (
+                SELECT s.user_id, SUM(s.amount_paise)::BIGINT AS total_owed_paise
+                FROM splits s
+                JOIN expenses e ON e.id = s.expense_id
+                WHERE e.group_id = %s
+                GROUP BY s.user_id
+            )
+            SELECT
+                u.id AS user_id,
+                u.name,
+                u.email,
+                COALESCE(p.total_paid_paise, 0) AS total_paid_paise,
+                COALESCE(o.total_owed_paise, 0) AS total_owed_paise,
+                (COALESCE(p.total_paid_paise, 0) - COALESCE(o.total_owed_paise, 0)) AS net_balance_paise
+            FROM group_members gm
+            JOIN users u ON u.id = gm.user_id
+            LEFT JOIN paid p ON p.user_id = gm.user_id
+            LEFT JOIN owed o ON o.user_id = gm.user_id
+            WHERE gm.group_id = %s
+            ORDER BY net_balance_paise DESC, u.id ASC
+            """,
+            (group_id, group_id, group_id),
+        ).fetchall()
+
+    net_sum = sum(row["net_balance_paise"] for row in rows)
+    if net_sum != 0:
+        logger.error(
+            "Zero-sum invariant violated for group %s: net_sum=%s",
+            group_id,
+            net_sum,
+        )
+
+    return rows
