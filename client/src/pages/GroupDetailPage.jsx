@@ -1,13 +1,25 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import BalanceSummary from '../components/BalanceSummary';
 import ExpenseForm from '../components/ExpenseForm';
 import ExpenseList from '../components/ExpenseList';
-import { expensesApi, groupsApi } from '../services/api';
+import SettleUpCard from '../components/SettleUpCard';
+import { expensesApi, groupsApi, settleUpApi } from '../services/api';
+import { formatPaise } from '../utils/currency';
+
+const EMPTY_SETTLE_UP = {
+  balances: [],
+  plan: [],
+  directDebtCount: 0,
+  simplifiedCount: 0,
+  settlements: [],
+};
 
 export default function GroupDetailPage({ currentUser }) {
   const { id } = useParams();
   const [group, setGroup] = useState(null);
   const [expenses, setExpenses] = useState([]);
+  const [settleUp, setSettleUp] = useState(EMPTY_SETTLE_UP);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -18,6 +30,11 @@ export default function GroupDetailPage({ currentUser }) {
   const [editingExpense, setEditingExpense] = useState(null);
   const [actionError, setActionError] = useState('');
 
+  const refreshSettleUp = useCallback(async () => {
+    const summary = await settleUpApi.getSummary(id);
+    setSettleUp(summary);
+  }, [id]);
+
   useEffect(() => {
     let active = true;
     async function loadGroupData() {
@@ -25,13 +42,15 @@ export default function GroupDetailPage({ currentUser }) {
       setError('');
       setEditingExpense(null);
       try {
-        const [groupData, expensesData] = await Promise.all([
+        const [groupData, expensesData, settleData] = await Promise.all([
           groupsApi.getById(id),
           expensesApi.list(id),
+          settleUpApi.getSummary(id),
         ]);
         if (active) {
           setGroup(groupData.group);
           setExpenses(expensesData.expenses);
+          setSettleUp(settleData);
         }
       } catch (err) {
         if (active) {
@@ -57,6 +76,7 @@ export default function GroupDetailPage({ currentUser }) {
       const data = await groupsApi.addMember(id, memberEmail);
       setGroup((prev) => ({ ...prev, members: data.members }));
       setMemberEmail('');
+      await refreshSettleUp();
     } catch (err) {
       setMemberError(err.message);
     } finally {
@@ -72,11 +92,11 @@ export default function GroupDetailPage({ currentUser }) {
         prev.map((item) => (item.id === editingExpense.id ? data.expense : item))
       );
       setEditingExpense(null);
-      return;
+    } else {
+      const data = await expensesApi.create(id, payload);
+      setExpenses((prev) => [data.expense, ...prev]);
     }
-
-    const data = await expensesApi.create(id, payload);
-    setExpenses((prev) => [data.expense, ...prev]);
+    await refreshSettleUp();
   }
 
   async function handleDeleteExpense(expenseId) {
@@ -87,6 +107,28 @@ export default function GroupDetailPage({ currentUser }) {
       if (editingExpense?.id === expenseId) {
         setEditingExpense(null);
       }
+      await refreshSettleUp();
+    } catch (err) {
+      setActionError(err.message);
+    }
+  }
+
+  async function handleRecordSettlement(payload) {
+    setActionError('');
+    try {
+      await settleUpApi.recordSettlement(id, payload);
+      await refreshSettleUp();
+    } catch (err) {
+      setActionError(err.message);
+      throw err;
+    }
+  }
+
+  async function handleDeleteSettlement(settlementId) {
+    setActionError('');
+    try {
+      await settleUpApi.deleteSettlement(id, settlementId);
+      await refreshSettleUp();
     } catch (err) {
       setActionError(err.message);
     }
@@ -107,6 +149,15 @@ export default function GroupDetailPage({ currentUser }) {
     );
   }
 
+  const totalSpentPaise = expenses.reduce(
+    (sum, item) => sum + Number(item.amount_paise || 0),
+    0
+  );
+  const myBalance = settleUp.balances.find(
+    (item) => item.userId === currentUser?.id
+  );
+  const myNetPaise = myBalance ? myBalance.netPaise : 0;
+
   return (
     <div className="stack-lg">
       <div className="row-between">
@@ -116,6 +167,31 @@ export default function GroupDetailPage({ currentUser }) {
           </Link>
           <h1>{group.name}</h1>
           <p className="muted">Created by {group.created_by_name}</p>
+        </div>
+      </div>
+
+      <div className="stats-grid">
+        <div className="stat-card">
+          <div className="stat-label">Total spent</div>
+          <div className="stat-value">{formatPaise(totalSpentPaise)}</div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-label">Your balance</div>
+          <div
+            className={`stat-value ${
+              myNetPaise > 0 ? 'status-ok' : myNetPaise < 0 ? 'status-warn' : ''
+            }`}
+          >
+            {myNetPaise > 0
+              ? `+${formatPaise(myNetPaise)}`
+              : myNetPaise < 0
+                ? `-${formatPaise(-myNetPaise)}`
+                : 'Settled up'}
+          </div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-label">Pending transfers</div>
+          <div className="stat-value">{settleUp.simplifiedCount}</div>
         </div>
       </div>
 
@@ -162,18 +238,23 @@ export default function GroupDetailPage({ currentUser }) {
         </div>
 
         <div className="stack-lg">
+          <BalanceSummary balances={settleUp.balances} />
+
+          <SettleUpCard
+            members={group.members}
+            plan={settleUp.plan}
+            directDebtCount={settleUp.directDebtCount}
+            simplifiedCount={settleUp.simplifiedCount}
+            settlements={settleUp.settlements}
+            onRecordSettlement={handleRecordSettlement}
+            onDeleteSettlement={handleDeleteSettlement}
+          />
+
           <ExpenseList
             expenses={expenses}
             onEdit={setEditingExpense}
             onDelete={handleDeleteExpense}
           />
-
-          <section className="card">
-            <h3>Settle-Up Plan</h3>
-            <p className="muted small">
-              Live balances and minimum-transfer Settle-Up plan will be added in Week 3.
-            </p>
-          </section>
         </div>
       </div>
     </div>

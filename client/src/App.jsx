@@ -12,9 +12,27 @@ import {
   setStoredToken,
 } from './services/api';
 
+const THEME_KEY = 'expense_splitter_theme';
+
+function getInitialTheme() {
+  const saved = localStorage.getItem(THEME_KEY);
+  if (saved === 'light' || saved === 'dark') {
+    return saved;
+  }
+  return window.matchMedia?.('(prefers-color-scheme: dark)').matches
+    ? 'dark'
+    : 'light';
+}
+
 export default function App() {
   const [user, setUser] = useState(null);
   const [checkingAuth, setCheckingAuth] = useState(Boolean(getStoredToken()));
+  const [theme, setTheme] = useState(getInitialTheme);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem(THEME_KEY, theme);
+  }, [theme]);
 
   useEffect(() => {
     if (!getStoredToken()) {
@@ -53,9 +71,13 @@ export default function App() {
     setUser(null);
   }
 
+  function handleToggleTheme() {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  }
+
   return (
     <BrowserRouter>
-      <Navbar user={user} onLogout={handleLogout} />
+      <Navbar user={user} theme={theme} onToggleTheme={handleToggleTheme} onLogout={handleLogout} />
       <main className="container">
         {checkingAuth ? (
           <p className="muted">Checking session...</p>
