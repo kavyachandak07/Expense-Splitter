@@ -16,3 +16,12 @@ export function UserAvatar({ user, className = "" }) {
     </span>
   );
 }
+
+export function GroupAvatar({ group, className = "" }) {
+  const initials = group.name.split(/\s+/).slice(0, 2).map((w) => [...w][0]).join("").toUpperCase();
+  return (
+    <span className={`group-face tint-${group.id % 4} ${className}`}>
+      <Picture path={group.has_image ? `/groups/${group.id}/image` : null} fallback={<span aria-hidden="true">{initials}</span>} />
+    </span>
+  );
+}
