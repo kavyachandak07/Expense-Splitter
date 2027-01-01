@@ -1,4 +1,4 @@
-import { BalanceStatus, useBalances } from './Balances'
+import { BalanceStatus, MemberBalance, useBalances } from './Balances'
 import { rupees } from './balanceMath'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
@@ -8,14 +8,14 @@ import Campus from './Campus'
 import { JoinGroup, MemberList } from './Members'
 
 function Panel({ title, to, children }) {
-  return <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6">
-    <div className="flex items-center justify-between gap-2 mb-2">
+  return <section className="ledger">
+    <div className="ledger-heading">
       <h2 className="text-lg font-bold">{title}</h2>
-      {to && <Link className="flex items-center gap-1 text-sm font-semibold text-emerald-800 hover:underline" to={to}>
+      {to && <Link className="flex items-center gap-1 text-sm font-semibold text-accent hover:underline" to={to}>
         View all <ArrowRight size={15}/>
       </Link>}
     </div>
-    <ul className="divide-y divide-slate-100">{children}</ul>
+    <ul className="divide-y divide-rule">{children}</ul>
   </section>
 }
 
@@ -24,7 +24,7 @@ function Row({ icon: Icon, title, detail, children }) {
     <span className="tile"><Icon size={20}/></span>
     <div className="min-w-0 flex-1 wrap-anywhere">
       <h3 className="font-semibold text-sm sm:text-base">{title}</h3>
-      <p className="text-sm text-slate-600">{detail}</p>
+      <p className="text-sm text-muted">{detail}</p>
     </div>
     {children}
   </li>
@@ -51,15 +51,15 @@ function CreateGroup({ supabase, onCreated }) {
     }
   }
 
-  return <form onSubmit={submit} className="mb-6 rounded-2xl bg-emerald-950 p-5 text-white sm:p-6">
+  return <form onSubmit={submit} className="mb-6 rounded-md bg-panel p-5 text-cream sm:p-6">
     <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
       <label className="flex-1 font-semibold">Group name
-        <input className="auth-input bg-white font-normal text-emerald-950" required maxLength={100}
+        <input className="auth-input bg-surface font-normal text-ink" required maxLength={100}
           placeholder="e.g. Sarojini Bhawan roommates" value={name} disabled={saving}
           onChange={event => { setName(event.target.value); setStatus('') }}/>
       </label>
       <button disabled={saving || !name.trim()}
-        className="rounded-xl bg-emerald-200 px-5 py-2.5 font-semibold text-emerald-950 hover:bg-emerald-100 disabled:opacity-60">
+        className="rounded-md bg-sand px-5 py-2.5 font-semibold text-ink hover:bg-paper disabled:opacity-60">
         {saving ? 'Creating…' : 'Create group'}
       </button>
     </div>
@@ -112,7 +112,7 @@ function GroupList({ supabase, userId, preview = false, balances, revision = 0, 
       {status === 'error' && <li role="alert">Couldn’t load groups.{' '}
         <button className="underline" onClick={() => setAttempt(n => n + 1)}>Try again</button>
       </li>}
-      {status === 'ready' && !groups.length && <li className="py-4 text-slate-600">
+      {status === 'ready' && !groups.length && <li className="py-4 text-muted">
         {preview ? <Link className="underline" to="/groups">Create your first group</Link>
           : 'Create a group above for your room, mess table or next trip.'}
       </li>}
@@ -121,7 +121,9 @@ function GroupList({ supabase, userId, preview = false, balances, revision = 0, 
           supabase={supabase} refresh={refresh}/>
         const count = group.group_members[0].count
         return <Row key={group.id} title={group.name} icon={Users}
-          detail={count === 1 ? '1 member' : count + ' members'}/>
+          detail={count === 1 ? '1 member' : count + ' members'}>
+          <span className="text-sm font-semibold"><MemberBalance amount={balances.data?.groups.get(group.id)?.get(userId)}/></span>
+        </Row>
       })}
     </Panel>
   </>
@@ -130,23 +132,21 @@ function GroupList({ supabase, userId, preview = false, balances, revision = 0, 
 export function Dashboard({ name, supabase, userId }) {
   const balances = useBalances(supabase, userId)
   return <>
-    <section className="relative overflow-hidden rounded-3xl bg-emerald-950 text-white mb-6">
-      <Campus/>
-      <div className="relative p-6 sm:p-9 pb-32 sm:pb-9">
-        <p className="text-xs font-bold tracking-widest text-emerald-200">IIT ROORKEE · ALL GROUPS</p>
-        <h2 className="text-3xl font-bold mt-3 mb-6 tracking-tight wrap-anywhere sm:max-w-[55%]">
-          {name ? `Welcome, ${name}!` : 'Your balances'}
-        </h2>
+    <section className="overview">
+      <div className="min-w-0 wrap-anywhere">
+        <h1>{name ? `Welcome, ${name}` : 'Your balances'}</h1>
         <BalanceStatus balances={balances}/>
-        {balances.data && <div className="flex flex-wrap gap-5 text-sm text-emerald-100 sm:max-w-[55%] wrap-anywhere">
-          <div>You owe<strong className="block text-2xl text-amber-200">{rupees(balances.data.owe)}</strong></div>
-          <div>You're owed<strong className="block text-2xl text-emerald-200">{rupees(balances.data.owed)}</strong></div>
-        </div>}
+        {balances.data && <dl className="totals">
+          <div><dt>You owe</dt><dd>{rupees(balances.data.owe)}</dd></div>
+          <div><dt>You're owed</dt><dd>{rupees(balances.data.owed)}</dd></div>
+        </dl>}
+        <Link to="/expenses" className="add-link">+ Add expense</Link>
       </div>
+      <Campus/>
     </section>
-    <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
+    <div className="grid gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-14">
       <Expenses preview supabase={supabase} userId={userId}/>
-      <GroupList preview supabase={supabase}/>
+      <GroupList preview supabase={supabase} userId={userId} balances={balances}/>
     </div>
   </>
 }

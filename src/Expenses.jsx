@@ -57,7 +57,7 @@ function ExpenseForm({ group, userId, supabase, refresh, expense, cancel }) {
   }
 
   return <form onSubmit={submit} onChange={() => !busy && setStatus('')}
-    className="mb-6 rounded-2xl border border-slate-200 bg-white p-5">
+    className="mb-6 rounded-md border border-rule bg-surface p-5">
     <h2 className="mb-4 text-lg font-bold">{expense ? 'Edit expense' : 'Add expense'}</h2>
     <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2">
       <label className="sm:col-span-2">Description
@@ -67,7 +67,7 @@ function ExpenseForm({ group, userId, supabase, refresh, expense, cancel }) {
       <label>Amount (₹)
         <input className="auth-input" required inputMode="decimal" placeholder="0.00"
           value={value} onChange={e => setValue(e.target.value)}/>
-        {value && !amount && <span className="text-sm text-red-800">Enter a positive amount with up to two decimal places.</span>}
+        {value && !amount && <span className="text-sm text-danger">Enter a positive amount with up to two decimal places.</span>}
       </label>
       <label>Paid by
         <select className="auth-input" value={payer} onChange={e => setPayer(e.target.value)}>
@@ -84,35 +84,35 @@ function ExpenseForm({ group, userId, supabase, refresh, expense, cancel }) {
               {option}
             </label>)}
         </div>
-        {custom && <p className="text-sm text-slate-600">Enter each share in {unit} with up to two decimal places.</p>}
+        {custom && <p className="text-sm text-muted">Enter each share in {unit} with up to two decimal places.</p>}
         {members.map(({ user_id: id, label }) => {
           const index = participants.indexOf(id)
           return <div key={id} className="flex flex-wrap items-center gap-3 py-2">
             <label className="flex min-w-24 flex-1 items-center gap-2">
-            <input type="checkbox" className="size-4 accent-emerald-800" checked={index >= 0}
+            <input type="checkbox" className="size-4 accent-accent" checked={index >= 0}
               onChange={e => setExcluded(e.target.checked ? excluded.filter(x => x !== id) : [...excluded, id])}/>
             <span className="flex-1 wrap-anywhere">{label}</span>
             </label>
             {index >= 0 && custom && <label className="flex items-center gap-2">{unit}
               <input aria-label={label + ' share in ' + unit} required inputMode="decimal"
-                className="w-28 rounded-lg border border-slate-300 p-2" placeholder="0.00"
+                className="w-28 rounded-md border border-rule p-2" placeholder="0.00"
                 value={inputs[id] ?? ''} onChange={e => setInputs({ ...inputs, [id]: e.target.value })}/>
             </label>}
             {index >= 0 && shares && <strong>{money(shares[index])}</strong>}
           </div>
         })}
         {!n && <p>Select at least one person.</p>}
-        {custom && n > 0 && amount > 0 && !shares && <p role="status" className="text-sm text-amber-900">
+        {custom && n > 0 && amount > 0 && !shares && <p role="status" className="text-sm text-clay">
           Fill all selected shares. Total must be {method === 'exact' ? money(amount) : '100%'}.
         </p>}
       </fieldset>
-      <button disabled={!valid || busy} className="rounded-xl bg-emerald-800 p-3 font-semibold text-white disabled:opacity-50">
+      <button disabled={!valid || busy} className="rounded-md bg-accent p-3 font-semibold text-paper disabled:opacity-50">
         {busy ? 'Saving…' : expense ? 'Save changes' : 'Save expense'}
       </button>
       {expense && <button type="button" className="p-3 underline" onClick={cancel}>Cancel</button>}
     </fieldset>
-    {status === 'saved' && <p className="mt-3 text-emerald-800" role="status">Expense saved.</p>}
-    {status === 'error' && <p className="mt-3 text-red-800" role="alert">Couldn’t confirm the expense. Check history before retrying.</p>}
+    {status === 'saved' && <p className="mt-3 text-accent" role="status">Expense saved.</p>}
+    {status === 'error' && <p className="mt-3 text-danger" role="alert">Couldn’t confirm the expense. Check history before retrying.</p>}
   </form>
 }
 
@@ -139,8 +139,8 @@ function ExpenseActions({ expense, group, supabase, userId, refresh }) {
   if (mode === 'edit') return <ExpenseForm expense={expense} group={group} userId={userId}
     supabase={supabase} cancel={() => setMode('')} refresh={refresh}/>
   return <div className="mt-3 flex flex-wrap gap-4 text-sm font-semibold">
-    <button disabled={!!mode} className="text-emerald-800 underline" onClick={() => setMode('edit')}>Edit</button>
-    <button disabled={!!mode} className="text-red-800 underline" onClick={remove}>
+    <button disabled={!!mode} className="text-accent underline" onClick={() => setMode('edit')}>Edit</button>
+    <button disabled={!!mode} className="text-danger underline" onClick={remove}>
       {mode ? 'Deleting…' : 'Delete'}
     </button>
     {error && <p role="alert">Couldn’t confirm deletion. Refresh to check the latest version.</p>}
@@ -194,16 +194,17 @@ export function Expenses({ supabase, userId, preview = false }) {
     {failed && <p role="alert">Couldn’t load expenses. <button className="underline" onClick={refresh}>Retry</button></p>}
     {!failed && !data && <p>Loading expenses…</p>}
     {!preview && data && (data.groups.length ? <label className="mb-4 block">Group
-      <select className="auth-input bg-white" value={selected} onChange={e => setSelected(e.target.value)}>
-        <option value="">All groups · Select a group to add an expense</option>
+      <select className="auth-input bg-surface" value={selected} onChange={e => setSelected(e.target.value)}>
+        <option value="">All groups</option>
         {data.groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
       </select>
     </label> : <Link className="underline" to="/groups">Create or join a group first</Link>)}
+    {!preview && !selected && data?.groups.length > 0 && <p className="mb-5 text-muted">Choose a group above to add an expense.</p>}
     {current && <ExpenseForm key={current.id} group={current} supabase={supabase} userId={userId} refresh={refresh}/>}
-    {data && data.selected === selected && <section className="rounded-2xl border border-slate-200 bg-white p-5">
-      <div className="mb-3 flex justify-between">
+    {data && data.selected === selected && <section className="ledger">
+      <div className="ledger-heading mb-3">
         <h2 className="text-lg font-bold">{preview ? 'Recent expenses' : 'Expense history'}</h2>
-        {preview && <Link className="text-emerald-800 underline" to="/expenses">View all</Link>}
+        {preview && <Link className="text-sm font-semibold text-accent hover:underline" to="/expenses">View all →</Link>}
       </div>
       {!preview && <div className="mb-4 grid gap-3 sm:grid-cols-2">
         <input type="search" aria-label="Search expenses" placeholder="Search expenses"
@@ -219,10 +220,15 @@ export function Expenses({ supabase, userId, preview = false }) {
       {visible.map(expense => {
         const group = data.groups.find(g => g.id === expense.group_id)
         const label = id => group?.group_members.find(m => m.user_id === id)?.label || 'Member'
-        return <details key={expense.id} className="border-t border-slate-100 py-3 wrap-anywhere">
-          <summary className="cursor-pointer">
-            <strong>{expense.description} · {money(expense.amount_paise)}</strong>
-            <p className="text-sm text-slate-600">{group?.name} · Paid by {label(expense.paid_by)} · {new Date(expense.created_at).toLocaleDateString('en-IN')}</p>
+        return <details key={expense.id} className="border-rule py-3 wrap-anywhere [&+details]:border-t">
+          <summary className="expense-line">
+            <time dateTime={expense.created_at}>{new Date(expense.created_at).toLocaleDateString('en-IN',
+              { day: 'numeric', month: 'short', year: preview ? undefined : 'numeric' })}</time>
+            <span className="min-w-0">
+              <strong>{expense.description}</strong>
+              <span className="block text-sm text-muted">{group?.name} · Paid by {expense.paid_by === userId ? 'you' : label(expense.paid_by)}</span>
+            </span>
+            <strong>{money(expense.amount_paise)}</strong>
           </summary>
           <p className="mt-2 text-sm capitalize">{expense.split_type} split</p>
           {expense.splits.map(s => <p className="mt-2 text-sm" key={s.user_id}>

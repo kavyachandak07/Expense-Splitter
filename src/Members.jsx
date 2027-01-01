@@ -2,7 +2,7 @@ import { MemberBalance } from './Balances'
 import { useState } from 'react'
 import { Users } from 'lucide-react'
 
-const action = 'rounded-lg bg-emerald-800 px-4 py-2 font-semibold text-white disabled:opacity-60'
+const action = 'rounded-md bg-accent px-4 py-2 font-semibold text-paper disabled:opacity-60'
 
 export function JoinGroup({ supabase, refresh }) {
   const [code, setCode] = useState('')
@@ -29,7 +29,7 @@ export function JoinGroup({ supabase, refresh }) {
     }
   }
 
-  return <form onSubmit={join} className="mb-6 rounded-2xl border border-slate-200 bg-white p-5">
+  return <form onSubmit={join} className="mb-6 rounded-md border border-rule bg-surface p-5">
     <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
       <label className="min-w-0 flex-1 font-semibold">Have an invite code?
         <input className="auth-input font-normal" placeholder="Paste your code here" autoComplete="off"
@@ -82,18 +82,18 @@ export function MemberList({ group, userId, supabase, refresh, balances }) {
   return <li className="py-3">
     <details>
       <summary className="cursor-pointer py-2 wrap-anywhere">
-        <Users className="mx-2 inline text-emerald-800" size={18}/>
+        <Users className="mx-2 inline text-accent" size={18}/>
         <strong>{group.name}</strong> · {members.length} {members.length === 1 ? 'member' : 'members'}
       </summary>
-      <ul className="my-3 rounded-xl bg-slate-50 px-4 text-sm">
+      <ul className="my-3 rounded-md bg-paper px-4 text-sm">
         {members.map(({ user_id: id, profiles }) => {
           const name = profiles?.display_name || 'Member ' + id.slice(0, 6)
           return <li key={id} className="flex items-center justify-between gap-3 py-3">
             <span className="wrap-anywhere">{name}{id === userId && ' (you)'}
-              {id === group.owner_id && <strong className="text-emerald-800"> · Owner</strong>}
+              {id === group.owner_id && <strong className="text-accent"> · Owner</strong>}
               <MemberBalance amount={balances?.get(id)}/>
             </span>
-            {owner && id !== userId && <button className="font-semibold text-red-800"
+            {owner && id !== userId && <button className="font-semibold text-danger"
               disabled={busy} onClick={() => remove(id, name)}>Remove</button>}
           </li>
         })}
@@ -105,7 +105,7 @@ export function MemberList({ group, userId, supabase, refresh, balances }) {
           <input className="auth-input font-mono" readOnly value={code} onFocus={e => e.target.select()}/>
         </label>}
       </>}
-      {error && <p role="alert" className="mt-2 text-red-800">{error}</p>}
+      {error && <p role="alert" className="mt-2 text-danger">{error}</p>}
     </details>
   </li>
 }

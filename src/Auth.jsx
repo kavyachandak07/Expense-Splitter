@@ -1,6 +1,7 @@
+import ThemeToggle from './ThemeToggle'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
-import { ChevronDown, LogOut, Split } from 'lucide-react'
+import { ChevronDown, LogOut } from 'lucide-react'
 import Campus from './Campus'
 
 export function AuthPage({ client, signup = false }) {
@@ -40,18 +41,18 @@ export function AuthPage({ client, signup = false }) {
   }
 
   return <main className="wrap grid min-h-dvh place-items-center py-6">
-    <section className="w-full max-w-md overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-      <div className="relative flex min-h-40 items-start gap-3 overflow-hidden bg-emerald-950 p-6 text-white">
-        <Split className="text-emerald-200" size={30}/>
-        <div className="font-bold text-lg">Expense Splitter
-          <p className="text-sm font-medium text-emerald-200">IITR Hostel Edition</p>
+    <section className="auth-layout">
+      <div className="auth-campus">
+        <div className="brand">Expense Splitter
+          <p className="edition">IITR Hostel Edition</p>
         </div>
-        <div className="absolute bottom-0 right-0 w-full translate-y-8 sm:translate-y-0">
-          <Campus/>
-        </div>
+        <Campus/>
       </div>
-      <div className="p-6 sm:p-8">
-        <h1 className="mb-5 text-2xl font-bold">{sent ? 'Check your email' : action}</h1>
+      <div className="auth-form">
+        <div className="mb-5 flex items-center justify-between gap-2">
+          <h1>{sent ? 'Check your email' : action}</h1>
+          <ThemeToggle/>
+        </div>
         {sent ? <p role="status">Follow the confirmation link in your email to finish signing up. Already registered? Log in below.</p> :
           <form onSubmit={submit} className="grid gap-5">
             <label>Email address
@@ -61,14 +62,14 @@ export function AuthPage({ client, signup = false }) {
               <input className="auth-input" type="password" name="password" required
                 autoComplete={signup ? 'new-password' : 'current-password'}/>
             </label>
-            {error && <p className="text-sm text-red-800" role="alert">{error}</p>}
-            <button disabled={busy} className="cursor-pointer rounded-xl bg-emerald-800 p-3 font-semibold text-white hover:bg-emerald-900 disabled:opacity-60">
+            {error && <p className="text-sm text-danger" role="alert">{error}</p>}
+            <button disabled={busy} className="cursor-pointer rounded-md bg-accent p-3 font-semibold text-paper hover:bg-accent-hover disabled:opacity-60">
               {busy ? 'Please wait…' : action}
             </button>
           </form>}
         <p className="mt-6 text-center text-sm">
           {!sent && (signup ? 'Already registered? ' : 'New here? ')}
-          <Link className="font-semibold text-emerald-800 underline" state={state} to={signup ? '/login' : '/signup'}>
+          <Link className="font-semibold text-accent underline" state={state} to={signup ? '/login' : '/signup'}>
             {signup ? 'Log in' : 'Create account'}
           </Link>
         </p>
@@ -118,25 +119,25 @@ export function AccountMenu({ client, email, name }) {
     }}>
     <button ref={trigger} type="button" aria-label="Account" aria-expanded={open}
       onClick={() => setOpen(!open)}
-      className="flex cursor-pointer items-center gap-1 rounded-full p-1 hover:bg-emerald-50">
-      <span className="grid size-10 place-items-center rounded-full bg-emerald-800 font-bold text-white">
+      className="flex cursor-pointer items-center gap-1 rounded-full p-1 hover:bg-sand">
+      <span className="grid size-10 place-items-center rounded-full bg-accent font-bold text-paper">
         {Array.from(name || email || '?')[0].toUpperCase()}
       </span>
       <ChevronDown size={16} className={open ? 'rotate-180' : ''}/>
     </button>
-    {open && <div className="absolute right-0 z-20 mt-2 w-72 max-w-[92vw] rounded-2xl border border-slate-200 bg-white p-4 text-sm shadow-lg">
-      <p className="text-xs text-slate-600">Signed in as</p>
+    {open && <div className="absolute right-0 z-20 mt-2 w-72 max-w-[92vw] rounded-md border border-rule bg-surface p-4 text-sm shadow-lg">
+      <p className="text-xs text-muted">Signed in as</p>
       {name && <p className="font-bold wrap-anywhere">{name}</p>}
       <p className="mt-1 mb-3 font-semibold wrap-anywhere">{email || 'Email unavailable'}</p>
       <Link to="/profile" onClick={() => setOpen(false)}
-        className="mb-2 block rounded-lg p-3 font-semibold text-emerald-800 hover:bg-emerald-50">
+        className="mb-2 block rounded-md p-3 font-semibold text-accent hover:bg-sand">
         Edit profile
       </Link>
       <button onClick={logout} disabled={busy}
-        className="flex w-full cursor-pointer items-center gap-2 rounded-lg bg-emerald-50 p-3 font-semibold hover:bg-emerald-100">
+        className="flex w-full cursor-pointer items-center gap-2 rounded-md bg-sand p-3 font-semibold hover:bg-paper">
         <LogOut size={18}/>{busy ? 'Logging out…' : 'Log out'}
       </button>
-      {failed && <p role="alert" className="mt-2 text-red-800">Logout failed. Try again.</p>}
+      {failed && <p role="alert" className="mt-2 text-danger">Logout failed. Try again.</p>}
     </div>}
   </div>
 }

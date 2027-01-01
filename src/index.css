@@ -1,36 +1,98 @@
 @import "tailwindcss";
 
-.auth-input {
-  @apply mt-1 block w-full rounded-xl border border-slate-300 px-3 py-2.5 focus:outline-2 focus:outline-emerald-700;
+@theme {
+  --color-accent: #502d1c;
+  --color-accent-hover: #361b0e;
+  --color-paper: #fff1df;
+  --color-surface: #fffcf7;
+  --color-ink: #34251e;
+  --color-rule: #d6b999;
+  --color-sand: #f6ddc1;
+  --color-muted: #785540;
+  --color-clay: #8e3d17;
+  --color-danger: #a02021;
+  --color-panel: #462614;
+  --color-cream: #fff1df;
+  --color-sun: #fb903d;
+  --font-serif: Georgia, "Times New Roman", serif;
 }
 
-body {
-  background: #f5f8f7;
-  color: #163531;
-  font-family: "Segoe UI", system-ui, sans-serif;
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-accent: #ffba83;
+  --color-accent-hover: #ffd1a6;
+  --color-paper: #211713;
+  --color-surface: #30221c;
+  --color-ink: #fff1df;
+  --color-rule: #795846;
+  --color-sand: #493125;
+  --color-muted: #dbc0aa;
+  --color-clay: #ffad84;
+  --color-danger: #ffaaa1;
+  --color-panel: #432c20;
+  --color-sun: #e68c47;
 }
 
-.wrap {
-  width: min(1100px, 92%);
-  margin-inline: auto;
+@layer base {
+  body {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: "Segoe UI", system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    accent-color: var(--color-accent);
+  }
+
+  h1, h2 { @apply font-serif; }
+  button:enabled, summary { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+  input, select, fieldset { min-width: 0; }
+  input::placeholder { color: var(--color-muted); }
 }
+
+.wrap { width: min(1120px, 92%); margin-inline: auto; }
+.brand { @apply font-serif text-2xl font-bold tracking-tight leading-tight text-accent; }
+.edition, .totals dt { @apply text-[11px] font-semibold tracking-[.14em] uppercase; }
+.edition { font-family: "Segoe UI", system-ui, sans-serif; margin-top: 4px; }
 
 nav a {
-  @apply flex flex-col items-center gap-1 border-b-2 border-transparent py-3 text-xs font-semibold text-slate-600 md:flex-row md:gap-2 md:py-6 md:text-sm;
+  @apply flex flex-col items-center gap-1 border-b-2 border-transparent py-3 text-xs font-semibold text-muted sm:flex-row sm:gap-2 sm:text-sm lg:py-7;
 }
 
-nav a.active, nav a:hover {
-  @apply border-emerald-700 text-emerald-800;
-}
+nav a.active, nav a:hover { @apply border-accent text-accent; }
+main.wrap h1 { @apply font-serif text-4xl font-normal tracking-tight; }
+main.wrap h2 { @apply text-2xl font-normal; }
+.auth-input { @apply mt-1 block w-full rounded-md border border-rule bg-surface px-3 py-2.5; }
+.auth-layout { @apply grid w-full max-w-4xl overflow-hidden rounded-md border border-rule bg-surface md:grid-cols-2; }
+.auth-campus { @apply flex flex-col justify-between gap-5 bg-panel p-5 pb-0 sm:p-9 sm:pb-0; }
+.auth-campus .brand, .auth-campus .campus { @apply text-cream; }
+.auth-campus .campus { @apply max-h-32 md:max-h-none; }
+.auth-form { @apply min-w-0 p-6 sm:p-10; }
 
-.tile {
-  @apply rounded-xl bg-emerald-50 p-2.5 text-emerald-800;
+.overview {
+  @apply mb-9 grid items-end gap-3 border-b-[3px] border-double border-accent md:grid-cols-2;
 }
+.overview > div { @apply md:pb-8; }
+main.wrap .overview h1 { font-size: clamp(2rem, 4.5vw, 3.4rem); margin-bottom: 1.5rem; }
+.campus { @apply ml-auto w-full max-w-lg text-accent; }
+.totals { @apply flex flex-wrap gap-x-8 gap-y-3 text-muted; }
+.totals dd { @apply mt-1 text-2xl font-semibold text-accent sm:text-3xl; }
+.add-link { @apply mt-6 inline-block rounded-md bg-accent px-5 py-3 font-semibold text-paper hover:bg-accent-hover; }
 
-li:nth-child(2) .tile {
-  @apply bg-orange-50 text-orange-800;
-}
+.ledger { min-width: 0; }
+.ledger-heading { @apply flex items-center justify-between gap-2 border-b border-accent pb-3; }
+.tile { @apply text-accent; }
+.expense-line { @apply flex flex-wrap items-center gap-x-4 gap-y-1; }
+.expense-line > span { flex: 1 1 8rem; }
+.expense-line time { @apply text-xs text-muted; }
+.expense-line > strong { @apply ml-auto; }
+.expense-line::after { content: '⌄'; color: var(--color-accent); }
+details[open] > .expense-line::after { transform: rotate(180deg); }
 
-li:nth-child(3) .tile {
-  @apply bg-indigo-50 text-indigo-800;
+@media (max-width: 40rem) {
+  .expense-line time { width: 100%; }
+  .expense-line { column-gap: .5rem; }
+  .overview .campus { max-width: 22rem; }
+  .brand { font-size: 1.25rem; }
+  .totals { column-gap: 1.25rem; }
+  .ledger-heading h2 { font-size: 1.3rem; }
 }

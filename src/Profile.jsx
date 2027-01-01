@@ -56,9 +56,9 @@ export function Profile({ profile, email }) {
     }
   }
 
-  return <section className="mx-auto max-w-lg rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
+  return <section className="mx-auto max-w-lg rounded-md border border-rule bg-surface p-6 sm:p-8">
     <h1 className="text-2xl font-bold">Edit profile</h1>
-    <p className="mb-6 mt-1 text-sm text-slate-600 wrap-anywhere">{email}</p>
+    <p className="mb-6 mt-1 text-sm text-muted wrap-anywhere">{email}</p>
     {profile.status === 'loading' && <p role="status">Loading profile…</p>}
     {profile.status === 'error' && <p role="alert">Couldn’t load your profile.{' '}
       <button className="underline" onClick={profile.retry}>Try again</button>
@@ -71,14 +71,14 @@ export function Profile({ profile, email }) {
             setResult('')
           }}/>
       </label>
-      <p className="text-sm text-slate-600">People in your groups can see this name.</p>
-      <button className="rounded-xl bg-emerald-800 p-3 font-semibold text-white hover:bg-emerald-900 disabled:opacity-50"
+      <p className="text-sm text-muted">People in your groups can see this name.</p>
+      <button className="rounded-md bg-accent p-3 font-semibold text-paper hover:bg-accent-hover disabled:opacity-50"
         disabled={busy || !value.trim() || value.trim() === profile.name}>
         {busy ? 'Saving…' : 'Save changes'}
       </button>
-      {result === 'saved' && <p role="status" className="text-emerald-800">Profile saved.</p>}
-      {result === 'error' && <p role="alert" className="text-red-800">Couldn’t save your name. Please try again.</p>}
+      {result === 'saved' && <p role="status" className="text-accent">Profile saved.</p>}
+      {result === 'error' && <p role="alert" className="text-danger">Couldn’t save your name. Please try again.</p>}
     </form>}
-    <Link className="mt-6 inline-block text-sm font-semibold text-emerald-800 underline" to="/">Back to dashboard</Link>
+    <Link className="mt-6 inline-block text-sm font-semibold text-accent underline" to="/">Back to dashboard</Link>
   </section>
 }

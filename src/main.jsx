@@ -1,3 +1,4 @@
+import ThemeToggle from './ThemeToggle'
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation } from 'react-router'
@@ -58,19 +59,22 @@ function DashboardLayout({ supabase, user }) {
   const { state } = useLocation()
   const destination = state?.from === '/profile' || routes.some(([path]) => path === state?.from) ? state.from : '/'
   return <>
-    <header className="bg-white border-b border-slate-200">
+    <header className="border-b border-rule">
       <div className="wrap flex flex-wrap items-center justify-between">
         <div className="flex items-center gap-3 py-4">
-          <Split className="bg-emerald-800 text-white rounded-xl p-2" size={42}/>
-          <div className="font-bold text-lg leading-tight">Expense Splitter
-            <div className="text-xs font-medium text-emerald-800">IITR Hostel Edition</div>
+          <Split className="hidden min-[380px]:block bg-accent text-paper rounded-md p-2" size={42}/>
+          <div className="brand">Expense Splitter
+            <div className="edition">IITR Hostel Edition</div>
           </div>
         </div>
         <nav className="order-last flex w-full justify-between lg:order-none lg:w-auto lg:gap-5">
           {routes.map(([path, label, Icon]) =>
             <NavLink key={path} to={path}><Icon size={17}/>{label}</NavLink>)}
         </nav>
-        <AccountMenu client={supabase.auth} email={user.email} name={profile.name}/>
+        <div className="flex items-center gap-1 sm:gap-3">
+          <ThemeToggle/>
+          <AccountMenu client={supabase.auth} email={user.email} name={profile.name}/>
+        </div>
       </div>
     </header>
     <main className="wrap py-6 md:py-10">
@@ -78,9 +82,9 @@ function DashboardLayout({ supabase, user }) {
         <Route path="/profile" element={<Profile profile={profile} email={user.email}/>}/>
         {routes.map(([path, label, , Page]) =>
           <Route key={path} path={path} element={<>
-            <div className="flex items-center justify-between mb-5">
+            {path !== '/' && <div className="mb-6">
               <h1 className="text-2xl md:text-3xl font-bold tracking-tight">{label}</h1>
-            </div>
+            </div>}
             <Page name={profile.name} supabase={supabase} userId={user.id}/>
           </>}/>)}
         <Route path="*" element={<Navigate to={destination} replace/>}/>
