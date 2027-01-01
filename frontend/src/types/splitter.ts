@@ -49,7 +49,7 @@ export interface GroupMemberResponse {
     userId: string;
     name: string;
     email: string;
-    upiId: string;
+    upiId: string | null;
     role: GroupRole;
     joinedAt: string;
 }
@@ -63,7 +63,7 @@ export interface GroupDetailResponse {
     members: GroupMemberResponse[];
 }
 
-export type SplitType = 'EQUAL' | 'EXACT' | 'PERCENT' | string;
+export type SplitType = 'EQUAL' | 'EXACT' | 'PERCENTAGE' | string;
 
 export interface SplitItemRequest {
     userid: string;
@@ -97,16 +97,6 @@ export interface CreateExpenseResponse {
     splittype: SplitType;
     settlement: boolean;
     splits: ExpenseSplitResponse[];
-}
-
-export interface MemberBalanceReport {
-    userID: string;
-    username: string;
-    owedPaise: number;
-    paidPaise: number;
-    settlementPaidPaise: number ;
-    settlementReceivedPaise: number ;
-    netBalancePaise: number;
 }
 
 export interface CreateSettlementRequest {

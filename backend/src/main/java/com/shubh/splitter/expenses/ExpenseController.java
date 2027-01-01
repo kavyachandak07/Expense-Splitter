@@ -5,7 +5,6 @@ import com.shubh.splitter.expenses.dto.CreateExpenseRequest;
 import com.shubh.splitter.expenses.dto.CreateExpenseResponse;
 import com.shubh.splitter.expenses.dto.MemberBalanceReport;
 import com.shubh.splitter.users.User;
-import jakarta.persistence.GeneratedValue;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;

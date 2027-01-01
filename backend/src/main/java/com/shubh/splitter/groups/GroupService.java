@@ -1,5 +1,7 @@
 package com.shubh.splitter.groups;
 
+import com.shubh.splitter.expenses.Expense;
+import com.shubh.splitter.expenses.ExpenseRepository;
 import com.shubh.splitter.groups.dto.*;
 import com.shubh.splitter.users.User;
 import com.shubh.splitter.users.UserRepository;
@@ -16,18 +18,21 @@ import java.util.UUID;
 @Service
 public class GroupService {
 
-    private GroupRepository groupRepository;
-    private GroupMemberRepository groupMemberRepository;
-    private GroupSecurityService groupSecurityService;
-    private UserRepository userRepository;
+    private final GroupRepository groupRepository;
+    private final GroupMemberRepository groupMemberRepository;
+    private final GroupSecurityService groupSecurityService;
+    private final UserRepository userRepository;
+    private final ExpenseRepository expenseRepository;
     public GroupService (GroupRepository groupRepository,GroupMemberRepository groupMemberRepository,
                           GroupSecurityService groupSecurityService ,
-                          UserRepository userRepository)
+                          UserRepository userRepository,
+                          ExpenseRepository expenseRepository)
     {
         this.groupRepository = groupRepository;
         this.groupMemberRepository = groupMemberRepository;
         this.groupSecurityService = groupSecurityService;
         this.userRepository = userRepository;
+        this.expenseRepository = expenseRepository;
     }
 
     @Transactional
@@ -148,6 +153,23 @@ public class GroupService {
                 GroupRole.MEMBER,
                 savedmember.getJoinedAt()
         );
+    }
+
+    @Transactional
+    public void deleteGroup(UUID groupid, User currentUser) {
+        GroupMember currentMember = groupSecurityService.assertMember(groupid, currentUser.getId());
+        if (currentMember.getRole() != GroupRole.ADMIN) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a group admin can delete this group");
+        }
+
+        List<Expense> expenses = expenseRepository.findByGroup_Id(groupid);
+        expenseRepository.deleteAll(expenses);
+        expenseRepository.flush();
+
+        groupMemberRepository.deleteByGroup_Id(groupid);
+        groupMemberRepository.flush();
+
+        groupRepository.deleteById(groupid);
     }
 
 }

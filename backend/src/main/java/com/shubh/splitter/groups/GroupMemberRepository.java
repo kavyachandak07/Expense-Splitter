@@ -14,6 +14,8 @@ public interface GroupMemberRepository extends JpaRepository<GroupMember, UUID> 
     List<GroupMember> findByUser_Id(UUID userId);
 
     List<GroupMember> findByGroup_Id(UUID groupId);
+
+    void deleteByGroup_Id(UUID groupId);
 }
 // spring automatically understands what query we want to do by reading the function names
 // like findByGroupId  will find by group id

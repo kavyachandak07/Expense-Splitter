@@ -52,4 +52,13 @@ public class GroupController {
           GroupMemberResponse added = groupService.addMember(groupid,request,currentUser);
           return ResponseEntity.status(HttpStatus.CREATED).body(added);
       }
+
+      @DeleteMapping("/{id}")
+      public ResponseEntity<Void> deleteGroup(
+              @PathVariable("id") UUID groupid,
+              @AuthenticationPrincipal User currentUser)
+      {
+          groupService.deleteGroup(groupid, currentUser);
+          return ResponseEntity.noContent().build();
+      }
 }

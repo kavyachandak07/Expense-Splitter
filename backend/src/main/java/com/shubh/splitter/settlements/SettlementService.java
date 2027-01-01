@@ -44,6 +44,9 @@ public class SettlementService {
     @Transactional(readOnly = true)
     public SettlementPlanResponse buildPlan(UUID groupId, User currentUser)
     {
+        GroupMember currentMember = groupSecurityService.assertMember(groupId, currentUser.getId());
+        boolean isAdmin = currentMember.getRole() == GroupRole.ADMIN;
+
         List<MemberBalanceReport> balances = expensesService.getGroupBalance(groupId,currentUser);
 
         Comparator<Party> order = Comparator
@@ -66,7 +69,6 @@ public class SettlementService {
         }
 
         List<SettlementResponse> Transfers = new ArrayList<>();
-        long totalPaise= 0;
 
         while(!creditors.isEmpty()&& !debtors.isEmpty())
         {
@@ -77,7 +79,6 @@ public class SettlementService {
             Transfers.add(new SettlementResponse(
                     debitor.userId,creditor.userId,debitor.name,creditor.name,transfer
             ));
-           totalPaise += transfer;
 
            long remainingDebt = debitor.amountPaise- transfer;
            long remainingCredit = creditor.amountPaise - transfer;
@@ -91,18 +92,29 @@ public class SettlementService {
                debtors.add(new Party(debitor.userId, debitor.name(),remainingDebt));
            }
         }
+        UUID currentUserId = currentUser.getId();
+        List<SettlementResponse> visibleTransfers = isAdmin
+                ? Transfers
+                : Transfers.stream()
+                        .filter(t -> t.fromUserId().equals(currentUserId) || t.toUserId().equals(currentUserId))
+                        .toList();
+        long visibleTotalPaise = visibleTransfers.stream()
+                .mapToLong(SettlementResponse::amountPaise)
+                .sum();
+
         return new SettlementPlanResponse(
                 groupId,
-                totalPaise,
-                Transfers.size(),
-                Transfers
+                visibleTotalPaise,
+                visibleTransfers.size(),
+                visibleTransfers
         );
     }
 
     @Transactional
     public SettlementRecordResponse recordSettlement(UUID groupId, User currentUser, CreateSettlementRequest request)
     {
-        groupSecurityService.assertMember(groupId,currentUser.getId());
+        GroupMember currentMember = groupSecurityService.assertMember(groupId,currentUser.getId());
+        boolean isAdmin = currentMember.getRole() == GroupRole.ADMIN;
 
         if (request==null || request.fromUserId()==null || request.toUserId()==null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "fromUserId and toUserId are required");
@@ -110,8 +122,8 @@ public class SettlementService {
         if (request.fromUserId().equals(request.toUserId())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot settle with yourself");
         }
-        if (!currentUser.getId().equals(request.fromUserId())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the payer can record this settlement");
+        if (!isAdmin && !currentUser.getId().equals(request.fromUserId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the payer or a group admin can record this settlement");
         }
         if (!groupMemberRepository.existsByGroup_IdAndUser_Id(groupId, request.fromUserId())
                 || !groupMemberRepository.existsByGroup_IdAndUser_Id(groupId, request.toUserId())) {
