@@ -1,15 +1,45 @@
 import ThemeToggle from './ThemeToggle'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
-import { ChevronDown, LogOut } from 'lucide-react'
+import { ChevronDown, Eye, EyeOff, LogOut } from 'lucide-react'
 import Campus from './Campus'
 
 export function AuthPage({ client, signup = false }) {
   const { state } = useLocation()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [visible, setVisible] = useState(false)
   const [sent, setSent] = useState(false)
   const action = signup ? 'Create account' : 'Log in'
+
+  const [googleEnabled, setGoogleEnabled] = useState(false)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    import('./services/supabase')
+      .then(({ isGoogleEnabled }) => isGoogleEnabled(controller.signal))
+      .then(setGoogleEnabled)
+      .catch(() => setGoogleEnabled(false))
+    return () => controller.abort()
+  }, [])
+
+  async function continueWithGoogle() {
+    if (busy) return
+    setBusy(true)
+    setVisible(false)
+    setError('')
+    try {
+      const { error } = await client.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: window.location.origin + '/' },
+      })
+      if (error) throw error
+    } catch {
+      setError('Could not start Google sign-in. Try again or use your email.')
+    } finally {
+      setBusy(false)
+    }
+  }
 
   async function submit(event) {
     event.preventDefault()
@@ -18,6 +48,7 @@ export function AuthPage({ client, signup = false }) {
     const fields = new FormData(form)
     const email = fields.get('email').trim()
     const password = fields.get('password')
+    setVisible(false)
     setBusy(true)
     setError('')
     try {
@@ -28,7 +59,11 @@ export function AuthPage({ client, signup = false }) {
           })
         : await client.signInWithPassword({ email, password })
       if (result.error) {
-        setError(result.error.message)
+        const emailLimited = result.error.code === 'over_email_send_rate_limit' ||
+          /email rate limit exceeded/i.test(result.error.message)
+        setError(emailLimited
+          ? 'The app has reached its email limit. Check your inbox and spam folder before trying again in an hour.'
+          : result.error.message)
       } else if (signup && !result.data.session) {
         form.reset()
         setSent(true)
@@ -55,13 +90,31 @@ export function AuthPage({ client, signup = false }) {
         </div>
         {sent ? <p role="status">Follow the confirmation link in your email to finish signing up. Already registered? Log in below.</p> :
           <form onSubmit={submit} className="grid gap-5">
+            {googleEnabled && <>
+              <button type="button" onClick={continueWithGoogle} disabled={busy}
+                className="cursor-pointer rounded-md border border-rule p-3 font-semibold hover:bg-sand disabled:opacity-60">
+                Continue with Google
+              </button>
+              <span className="text-center text-sm text-muted">or use your email</span>
+            </>}
             <label>Email address
               <input className="auth-input" type="email" name="email" autoComplete="email" required/>
             </label>
-            <label>Password
-              <input className="auth-input" type="password" name="password" required
-                autoComplete={signup ? 'new-password' : 'current-password'}/>
-            </label>
+            <div>
+              <label htmlFor="password">Password</label>
+              <div className="password-field">
+                <input id="password" type={visible ? 'text' : 'password'} name="password" required
+                  autoComplete={signup ? 'new-password' : 'current-password'}
+                  autoCapitalize="none" spellCheck={false}/>
+                <button type="button" aria-controls="password" disabled={busy}
+                  aria-label={visible ? 'Hide password' : 'Show password'}
+                  title={visible ? 'Hide password' : 'Show password'}
+                  onMouseDown={event => event.preventDefault()}
+                  onClick={() => setVisible(current => !current)}>
+                  {visible ? <EyeOff size={19} aria-hidden="true"/> : <Eye size={19} aria-hidden="true"/>}
+                </button>
+              </div>
+            </div>
             {error && <p className="text-sm text-danger" role="alert">{error}</p>}
             <button disabled={busy} className="cursor-pointer rounded-md bg-accent p-3 font-semibold text-paper hover:bg-accent-hover disabled:opacity-60">
               {busy ? 'Please wait…' : action}

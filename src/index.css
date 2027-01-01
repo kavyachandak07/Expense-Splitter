@@ -96,3 +96,10 @@ details[open] > .expense-line::after { transform: rotate(180deg); }
   .totals { column-gap: 1.25rem; }
   .ledger-heading h2 { font-size: 1.3rem; }
 }
+
+.password-field {
+  @apply mt-1 flex items-center rounded-md border border-rule bg-surface;
+}
+.password-field input { @apply min-w-0 flex-1 rounded-md bg-transparent px-3 py-2.5; }
+.password-field button { @apply grid size-11 shrink-0 place-items-center rounded-md text-accent hover:bg-sand; }
+.password-field input::-ms-reveal { display: none; }
