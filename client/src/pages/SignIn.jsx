@@ -2,9 +2,11 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import AuthCard from "../components/AuthCard.jsx";
 import { signIn } from "../api/auth.js";
+import { useAuth } from "../hooks/useAuth.js";
 
 export default function SignIn() {
   const navigate = useNavigate();
+  const { setUser } = useAuth();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -19,7 +21,7 @@ export default function SignIn() {
     setError("");
     setSubmitting(true);
     try {
-      await signIn({ identifier: identifier.trim(), password });
+      setUser(await signIn({ identifier: identifier.trim(), password }));
       navigate("/home");
     } catch (err) {
       setError(err.message || "Could not sign in");
