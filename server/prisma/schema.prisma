@@ -35,6 +35,7 @@ model User {
   paidExpenses    Expense[]      @relation("ExpensePayer")
   createdExpenses Expense[]      @relation("ExpenseCreator")
   expenseSplits   ExpenseSplit[]
+  expenseApprovals ExpenseApproval[]
 
   sentSettlements     Settlement[] @relation("SettlementPayer")
   receivedSettlements Settlement[] @relation("SettlementReceiver")
@@ -103,6 +104,8 @@ model Expense {
   createdBy User  @relation("ExpenseCreator", fields: [createdById], references: [id], onDelete: Restrict)
 
   splits ExpenseSplit[]
+  status    ExpenseStatus @default(PENDING_APPROVAL)
+  approvals ExpenseApproval[]
 
   expenseDate DateTime  @default(now())
   archivedAt  DateTime?
@@ -130,6 +133,12 @@ model ExpenseSplit {
   @@index([userId])
 }
 
+enum SettlementStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
+}
+
 model Settlement {
   id String @id @default(uuid()) @db.Uuid
 
@@ -147,7 +156,8 @@ model Settlement {
   amount Int
   note   String? @db.VarChar(200)
 
-  settledAt DateTime @default(now())
+  status    SettlementStatus @default(PENDING)
+  settledAt DateTime?
   createdAt DateTime @default(now())
 
   @@index([groupId, settledAt])
@@ -159,6 +169,7 @@ enum ExpenseAuditAction {
   CREATED
   UPDATED
   ARCHIVED
+  APPROVAL_DECIDED
 }
 
 model ExpenseAuditLog {
@@ -207,4 +218,32 @@ model EmailVerificationToken {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+enum ExpenseStatus {
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+}
+
+enum ExpenseApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model ExpenseApproval {
+  id        String @id @default(uuid()) @db.Uuid
+  expenseId String @db.Uuid
+  userId    String @db.Uuid
+
+  expense Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  status    ExpenseApprovalStatus @default(PENDING)
+  decidedAt DateTime?
+  createdAt DateTime @default(now())
+
+  @@unique([expenseId, userId])
+  @@index([userId, status])
 }
