@@ -34,7 +34,7 @@ The app will use a settle-up algorithm to reduce the number of payments needed b
 
 - [x] **Week 1 (12–18 Dec) — Setup, Database & Login:** Set up the project with React, FastAPI and PostgreSQL. Create the main database tables, implement signup and login, and add the option to create a group and save it in the database.
 
-- [ ] **Week 2 (19–25 Dec) — Expenses & Splitting:** Create the Add Expense form with Equal, Exact and Percentage split options using paise. Add expense history, edit and delete features, and show the live balance of each group member.
+- [x] **Week 2 (19–25 Dec) — Expenses & Splitting:** Create the Add Expense form with Equal, Exact and Percentage split options using paise. Add expense history, edit and delete features, and show the live balance of each group member.
 
 - [ ] **Week 3 (26 Dec – 1 Jan) — Settle-Up & UI:** Implement the settle-up algorithm to reduce the number of payments. Add the Record Settlement feature and make the app responsive so it works properly on mobile and desktop.
 

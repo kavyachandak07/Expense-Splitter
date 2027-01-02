@@ -55,3 +55,9 @@
 - **2026-12-31 (Week 2 — Group Balances & SQL CTEs):**
   - Aggregated `paid` (`expenses`) and `owed` (`splits` joined with `expenses`) in two separate CTEs before `LEFT JOIN`ing onto `group_members` + `users` — joining `expenses` and `splits` directly in one `SELECT` causes row fan-out that multiplies `SUM(expenses.amount_paise)` by the number of splits.
   - Cast `SUM(...)::BIGINT` so PostgreSQL returns integer paise instead of `NUMERIC`/`Decimal`, used `COALESCE(..., 0)` so members with no expenses appear with `0 / 0 / 0`, ordered by `net_balance_paise DESC, u.id ASC`, and logged an error if the zero-sum invariant (`sum(net_balance_paise) == 0`) is ever violated.
+
+- **2027-01-02 (Week 2 — React Group Detail, Expenses & Safe Money Parsing):**
+  - Parsed rupee (`₹`) and percentage (`%`) text inputs into integer paise/basis points via regex + string splitting in `frontend/src/money.js` instead of `Math.round(parseFloat(x) * 100)` to avoid floating-point rounding bugs.
+  - Used a React `key` prop (`edit-${id}` / `new-${nonce}`) on `<ExpenseForm />` so switching between Add and Edit cleanly initializes state without `useEffect` + `setState` syncing bugs.
+  - Since PostgreSQL stores computed `splits.amount_paise` (not original percentage bps), editing a `percentage` expense pre-fills its saved rupee shares under `Exact` with a clear hint rather than guessing percentages.
+  - Loaded `members`, `expenses`, and `balances` in parallel with `Promise.all` and a `cancelled` cleanup guard, refreshed data from FastAPI after mutations so server-computed splits and balances remain the source of truth, and wrapped `handleLogout`/`handleUnauthorized` in `useCallback` so `GroupDetailView`'s effect deps stay stable.

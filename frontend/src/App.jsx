@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { getGroups, getMe } from './api'
 import AuthForm from './AuthForm'
+import GroupDetailView from './GroupDetailView'
 import GroupsView from './GroupsView'
 import './App.css'
 
@@ -46,6 +47,7 @@ function App() {
   const [token, setToken] = useState(() => readStoredToken())
   const [user, setUser] = useState(null)
   const [groups, setGroups] = useState([])
+  const [selectedGroup, setSelectedGroup] = useState(null)
   const [loadingSession, setLoadingSession] = useState(() => Boolean(token))
   const [sessionError, setSessionError] = useState('')
   const [authNotice, setAuthNotice] = useState('')
@@ -56,6 +58,7 @@ function App() {
     setToken(null)
     setUser(null)
     setGroups([])
+    setSelectedGroup(null)
     setSessionError('')
     setAuthNotice(notice)
     setLoadingSession(false)
@@ -72,13 +75,13 @@ function App() {
     setToken(accessToken)
   }
 
-  function handleLogout() {
+  const handleLogout = useCallback(() => {
     clearSession()
-  }
+  }, [clearSession])
 
-  function handleUnauthorized() {
+  const handleUnauthorized = useCallback(() => {
     clearSession('Session expired. Please log in again.')
-  }
+  }, [clearSession])
 
   function handleGroupCreated(createdGroup) {
     setGroups((prev) => [createdGroup, ...prev])
@@ -133,6 +136,17 @@ function App() {
         onLoginSuccess={handleLoginSuccess}
       />
     )
+  } else if (user && selectedGroup) {
+    content = (
+      <GroupDetailView
+        group={selectedGroup}
+        user={user}
+        token={token}
+        onBack={() => setSelectedGroup(null)}
+        onLogout={handleLogout}
+        onUnauthorized={handleUnauthorized}
+      />
+    )
   } else if (user) {
     content = (
       <GroupsView
@@ -141,6 +155,7 @@ function App() {
         groups={groups}
         error={sessionError}
         onGroupCreated={handleGroupCreated}
+        onSelectGroup={setSelectedGroup}
         onLogout={handleLogout}
         onUnauthorized={handleUnauthorized}
       />

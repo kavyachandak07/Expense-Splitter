@@ -7,6 +7,7 @@ export default function GroupsView({
   groups,
   error,
   onGroupCreated,
+  onSelectGroup,
   onLogout,
   onUnauthorized,
 }) {
@@ -93,8 +94,15 @@ export default function GroupsView({
         ) : (
           <ul className="group-list">
             {groups.map((group) => (
-              <li key={group.id} className="group-item">
-                {group.name}
+              <li key={group.id}>
+                <button
+                  type="button"
+                  className="group-btn"
+                  onClick={() => onSelectGroup(group)}
+                >
+                  <span>{group.name}</span>
+                  <span className="hint">Open →</span>
+                </button>
               </li>
             ))}
           </ul>

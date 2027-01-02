@@ -103,3 +103,56 @@ export function createGroup(name, token) {
     token,
   )
 }
+
+export function getGroupMembers(groupId, token) {
+  return apiFetch(`/groups/${groupId}/members`, { method: 'GET' }, token)
+}
+
+export function addGroupMember(groupId, email, token) {
+  return apiFetch(
+    `/groups/${groupId}/members`,
+    {
+      method: 'POST',
+      body: { email },
+    },
+    token,
+  )
+}
+
+export function getExpenses(groupId, token) {
+  return apiFetch(`/groups/${groupId}/expenses`, { method: 'GET' }, token)
+}
+
+export function createExpense(groupId, payload, token) {
+  return apiFetch(
+    `/groups/${groupId}/expenses`,
+    {
+      method: 'POST',
+      body: payload,
+    },
+    token,
+  )
+}
+
+export function updateExpense(groupId, expenseId, payload, token) {
+  return apiFetch(
+    `/groups/${groupId}/expenses/${expenseId}`,
+    {
+      method: 'PUT',
+      body: payload,
+    },
+    token,
+  )
+}
+
+export function deleteExpense(groupId, expenseId, token) {
+  return apiFetch(
+    `/groups/${groupId}/expenses/${expenseId}`,
+    { method: 'DELETE' },
+    token,
+  )
+}
+
+export function getBalances(groupId, token) {
+  return apiFetch(`/groups/${groupId}/balances`, { method: 'GET' }, token)
+}
