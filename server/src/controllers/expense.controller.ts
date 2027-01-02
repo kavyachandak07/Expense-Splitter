@@ -7,11 +7,9 @@ import {
     getGroupBalances,
     updateExpense,
     archiveExpense,
+    decideExpenseApproval,
 } from "../services/expense.service.js";
-import {
-    simplifyDebts,
-    createSettlement,
-} from "../services/settlement.service.js";
+
 
 export async function createExpenseController(
     req: AuthenticatedRequest,
@@ -119,72 +117,68 @@ export async function getGroupBalancesController(
     }
 }
 
-export async function getSettlementSuggestionsController(
+
+export async function updateExpenseController(
     req: AuthenticatedRequest,
     res: Response,
     next: NextFunction,
 ): Promise<void> {
     try {
-        const suggestions = await simplifyDebts(
+        const expense = await updateExpense(
             req.params.groupId as string,
-            req.userId!,
-        );
-
-        res.status(200).json({
-            success: true,
-            message: "Settlement suggestions generated successfully",
-            data: suggestions,
-        });
-    } catch (error) {
-        if (
-            error instanceof Error &&
-            error.message === "You are not a member of this group"
-        ) {
-            res.status(403).json({
-                success: false,
-                message: error.message,
-            });
-            return;
-        }
-
-        next(error);
-    }
-}
-
-export async function createSettlementController(
-    req: AuthenticatedRequest,
-    res: Response,
-    next: NextFunction,
-): Promise<void> {
-    try {
-        const settlement = await createSettlement(
-            req.params.groupId as string,
+            req.params.expenseId as string,
             req.userId!,
             req.body,
         );
 
-        res.status(201).json({
+        res.status(200).json({
             success: true,
-            message: "Settlement recorded successfully",
-            data: settlement,
+            message: "Expense updated successfully",
+            data: expense,
         });
     } catch (error) {
         if (error instanceof Error) {
             if (
-                error.message === "You are not a member of this group" ||
-                error.message === "Receiver must be a group member"
+                error.message === "You are not a member of this group"
             ) {
-                res.status(403).json({ success: false, message: error.message });
+                res.status(403).json({
+                    success: false,
+                    message: error.message,
+                });
                 return;
             }
 
-            if (error.message === "You cannot settle a payment with yourself") {
-                res.status(400).json({ success: false, message: error.message });
+            if (
+                error.message === "Expense not found"
+            ) {
+                res.status(404).json({
+                    success: false,
+                    message: error.message,
+                });
                 return;
             }
+
             if (
-                error.message === "No outstanding debt exists between these users" ||
-                error.message.startsWith("Settlement exceeds the allowed amount")
+                error.message === "Only the expense creator or group admin can edit it"
+            ) {
+                res.status(403).json({
+                    success: false,
+                    message: error.message,
+                });
+                return;
+            }
+
+            const validationErrors = [
+                "Payer and all participants must belong to the group",
+                "Duplicate participants are not allowed",
+                "Exact amounts must equal the total expense",
+                "Each participant must have an exact amount",
+                "Percentages must add up to 100%",
+                "Each participant must have a percentage",
+            ];
+
+            if (
+                validationErrors.includes(error.message)
             ) {
                 res.status(400).json({
                     success: false,
@@ -198,139 +192,137 @@ export async function createSettlementController(
     }
 }
 
-
-export async function updateExpenseController(
-  req: AuthenticatedRequest,
-  res: Response,
-  next: NextFunction,
+export async function archiveExpenseController(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
 ): Promise<void> {
-  try {
-    const expense = await updateExpense(
-      req.params.groupId as string,
-      req.params.expenseId as string,
-      req.userId!,
-      req.body,
-    );
+    try {
+        const expense = await archiveExpense(
+            req.params.groupId as string,
+            req.params.expenseId as string,
+            req.userId!,
+        );
 
-    res.status(200).json({
-      success: true,
-      message: "Expense updated successfully",
-      data: expense,
-    });
-  } catch (error) {
-    if (error instanceof Error) {
-      if (
-        error.message === "You are not a member of this group"
-      ) {
-        res.status(403).json({
-          success: false,
-          message: error.message,
+        res.status(200).json({
+            success: true,
+            message: "Expense archived successfully",
+            data: expense,
         });
-        return;
-      }
+    } catch (error) {
+        if (error instanceof Error) {
+            if (error.message === "You are not a member of this group") {
+                res.status(403).json({
+                    success: false,
+                    message: error.message,
+                });
+                return;
+            }
 
-      if (
-        error.message === "Expense not found"
-      ) {
-        res.status(404).json({
-          success: false,
-          message: error.message,
-        });
-        return;
-      }
+            if (error.message === "Expense not found") {
+                res.status(404).json({
+                    success: false,
+                    message: error.message,
+                });
+                return;
+            }
 
-      if (
-        error.message === "Only the expense creator or group admin can edit it"
-      ) {
-        res.status(403).json({
-          success: false,
-          message: error.message,
-        });
-        return;
-      }
+            if (
+                error.message ===
+                "Only the expense creator or group admin can archive it"
+            ) {
+                res.status(403).json({
+                    success: false,
+                    message: error.message,
+                });
+                return;
+            }
 
-      const validationErrors = [
-        "Payer and all participants must belong to the group",
-        "Duplicate participants are not allowed",
-        "Exact amounts must equal the total expense",
-        "Each participant must have an exact amount",
-        "Percentages must add up to 100%",
-        "Each participant must have a percentage",
-      ];
+            if (
+                error.message ===
+                "Expenses cannot be archived after settlements have been recorded"
+            ) {
+                res.status(409).json({
+                    success: false,
+                    message: error.message,
+                });
+                return;
+            }
+        }
 
-      if (
-        validationErrors.includes(error.message)
-      ) {
-        res.status(400).json({
-          success: false,
-          message: error.message,
-        });
-        return;
-      }
+        next(error);
     }
-
-    next(error);
-  }
 }
 
-export async function archiveExpenseController(
-  req: AuthenticatedRequest,
-  res: Response,
-  next: NextFunction,
+
+export async function decideExpenseApprovalController(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
 ): Promise<void> {
-  try {
-    const expense = await archiveExpense(
-      req.params.groupId as string,
-      req.params.expenseId as string,
-      req.userId!,
-    );
+    try {
+        const { decision } = req.body;
 
-    res.status(200).json({
-      success: true,
-      message: "Expense archived successfully",
-      data: expense,
-    });
-  } catch (error) {
-    if (error instanceof Error) {
-      if (error.message === "You are not a member of this group") {
-        res.status(403).json({
-          success: false,
-          message: error.message,
-        });
-        return;
-      }
+        if (decision !== "APPROVED" && decision !== "REJECTED") {
+            res.status(400).json({
+                success: false,
+                message: "Decision must be APPROVED or REJECTED",
+            });
+            return;
+        }
 
-      if (error.message === "Expense not found") {
-        res.status(404).json({
-          success: false,
-          message: error.message,
-        });
-        return;
-      }
+        const expense = await decideExpenseApproval(
+            req.params.groupId as string,
+            req.params.expenseId as string,
+            req.userId!,
+            decision,
+        );
 
-      if (
-        error.message ===
-        "Only the expense creator or group admin can archive it"
-      ) {
-        res.status(403).json({
-          success: false,
-          message: error.message,
+        res.status(200).json({
+            success: true,
+            message:
+                decision === "APPROVED"
+                    ? "Expense approval recorded successfully"
+                    : "Expense rejected successfully",
+            data: expense,
         });
-        return;
-      }
+    } catch (error) {
+        if (error instanceof Error) {
+            if (error.message === "Expense not found") {
+                res.status(404).json({
+                    success: false,
+                    message: error.message,
+                });
+                return;
+            }
 
-      if (
-        error.message ===
-        "Expenses cannot be archived after settlements have been recorded"
-      ) {
-        res.status(409).json({
-          success: false,
-          message: error.message,
-        });
-        return;
-      }
+            const forbiddenErrors = [
+                "You are not eligible to approve this expense",
+                "You are not a member of this group",
+            ];
+
+            if (forbiddenErrors.includes(error.message)) {
+                res.status(403).json({
+                    success: false,
+                    message: error.message,
+                });
+                return;
+            }
+
+            const conflictErrors = [
+                "This expense is no longer awaiting approval",
+                "You have already decided on this expense",
+            ];
+
+            if (conflictErrors.includes(error.message)) {
+                res.status(409).json({
+                    success: false,
+                    message: error.message,
+                });
+                return;
+            }
+        }
+
+        next(error);
     }
-
-    next(error);
-  }
 }

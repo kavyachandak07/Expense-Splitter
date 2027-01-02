@@ -1,6 +1,7 @@
 
 import prisma from "../lib/prisma.js";
 import { calculateShares } from "../utils/expense-calculator.js";
+import { buildExpenseApprovalPlan } from "../utils/expense-approval.js";
 
 interface CreateExpenseInput {
     description: string;
@@ -14,6 +15,7 @@ interface CreateExpenseInput {
     }[];
 }
 type UpdateExpenseInput = CreateExpenseInput;
+
 
 export async function createExpense(
     groupId: string,
@@ -51,7 +53,7 @@ export async function createExpense(
     // 3. Calculate each member's share.
     const shares = calculateShares(data);
 
-    // 4. Ensure every participant belongs to the group.
+    // 4. Validate participants.
     const participantIds = shares.map((share) => share.userId);
 
     if (new Set(participantIds).size !== participantIds.length) {
@@ -69,8 +71,27 @@ export async function createExpense(
         throw new Error("All participants must belong to the group");
     }
 
-    // 5. Save expense and its splits atomically.
+    // 5. Generate approval records using the shared approval utility.
+    const approvalPlan = buildExpenseApprovalPlan(shares, creatorId);
+
+    const approvalRecords = approvalPlan.approvals.map((approval) => ({
+        ...approval,
+        decidedAt: approval.status === "APPROVED" ? new Date() : null,
+    }));
+
+    const expenseStatus = approvalPlan.expenseStatus;
+
+    // 6. Create expense, splits, approvals, and audit log atomically.
     return prisma.$transaction(async (tx) => {
+        // Lock the group row to serialize expense creation
+        // with settlement creation and confirmation.
+        await tx.$queryRaw`
+        SELECT "id"
+        FROM "Group"
+        WHERE "id" = ${groupId}::uuid
+        FOR UPDATE
+    `;
+
         const expense = await tx.expense.create({
             data: {
                 description: data.description,
@@ -79,8 +100,12 @@ export async function createExpense(
                 groupId,
                 paidById: data.paidById,
                 createdById: creatorId,
+                status: expenseStatus,
                 splits: {
                     create: shares,
+                },
+                approvals: {
+                    create: approvalRecords,
                 },
             },
             include: {
@@ -94,6 +119,7 @@ export async function createExpense(
                         },
                     },
                 },
+                approvals: true,
             },
         });
 
@@ -107,7 +133,9 @@ export async function createExpense(
                     totalAmount: expense.totalAmount,
                     splitType: expense.splitType,
                     paidById: expense.paidById,
+                    status: expense.status,
                     splits: shares,
+                    approvals: approvalRecords,
                 },
             },
         });
@@ -115,6 +143,7 @@ export async function createExpense(
         return expense;
     });
 }
+
 
 
 export async function updateExpense(
@@ -157,6 +186,15 @@ export async function updateExpense(
 
     // 4. Update the expense and audit log atomically.
     return prisma.$transaction(async (tx) => {
+        // Lock the group row to serialize expense updates
+        // with settlement creation and confirmation.
+        await tx.$queryRaw`
+        SELECT "id"
+        FROM "Group"
+        WHERE "id" = ${groupId}::uuid
+        FOR UPDATE
+    `;
+
         const existingExpense = await tx.expense.findFirst({
             where: {
                 id: expenseId,
@@ -180,13 +218,50 @@ export async function updateExpense(
             throw new Error("Only the expense creator or group admin can edit it");
         }
 
+        // Prevent edits while member approvals are still pending.
+        if (existingExpense.status === "PENDING_APPROVAL") {
+            throw new Error(
+                "Expenses cannot be edited while approval is pending",
+            );
+        }
+
+        // Prevent expense changes after settlements have been recorded.
+        const settlementCount = await tx.settlement.count({
+            where: {
+                groupId,
+                status: {
+                    in: ["PENDING", "CONFIRMED"],
+                },
+            },
+        });
+
+        if (settlementCount > 0) {
+            throw new Error(
+                "Expenses cannot be edited after settlements have been recorded",
+            );
+        }
+
         const previousData = {
             description: existingExpense.description,
             totalAmount: existingExpense.totalAmount,
             splitType: existingExpense.splitType,
             paidById: existingExpense.paidById,
             splits: existingExpense.splits,
+            status: existingExpense.status,
         };
+
+        // Rebuild approvals using the shared approval utility.
+        const approvalPlan = buildExpenseApprovalPlan(
+            shares,
+            existingExpense.createdById,
+        );
+
+        const approvalRecords = approvalPlan.approvals.map((approval) => ({
+            ...approval,
+            decidedAt: approval.status === "APPROVED" ? new Date() : null,
+        }));
+
+        const expenseStatus = approvalPlan.expenseStatus;
 
         const updatedExpense = await tx.expense.update({
             where: { id: expenseId },
@@ -195,9 +270,14 @@ export async function updateExpense(
                 totalAmount: data.totalAmount,
                 splitType: data.splitType,
                 paidById: data.paidById,
+                status: expenseStatus,
                 splits: {
                     deleteMany: {},
                     create: shares,
+                },
+                approvals: {
+                    deleteMany: {},
+                    create: approvalRecords,
                 },
             },
             include: {
@@ -205,6 +285,13 @@ export async function updateExpense(
                     select: { id: true, name: true, email: true },
                 },
                 splits: {
+                    include: {
+                        user: {
+                            select: { id: true, name: true, email: true },
+                        },
+                    },
+                },
+                approvals: {
                     include: {
                         user: {
                             select: { id: true, name: true, email: true },
@@ -225,7 +312,9 @@ export async function updateExpense(
                     totalAmount: updatedExpense.totalAmount,
                     splitType: updatedExpense.splitType,
                     paidById: updatedExpense.paidById,
+                    status: updatedExpense.status,
                     splits: shares,
+                    approvals: updatedExpense.approvals,
                 },
             },
         });
@@ -240,6 +329,15 @@ export async function archiveExpense(
     actorId: string,
 ) {
     return prisma.$transaction(async (tx) => {
+        // Lock the group row to serialize archiving
+        // with settlement creation and confirmation.
+        await tx.$queryRaw`
+            SELECT "id"
+            FROM "Group"
+            WHERE "id" = ${groupId}::uuid
+            FOR UPDATE
+        `;
+
         // 1. Verify group membership.
         const membership = await tx.groupMember.findUnique({
             where: {
@@ -277,6 +375,13 @@ export async function archiveExpense(
         ) {
             throw new Error(
                 "Only the expense creator or group admin can archive it",
+            );
+        }
+
+        // Prevent archiving while member approvals are still pending.
+        if (expense.status === "PENDING_APPROVAL") {
+            throw new Error(
+                "Expenses cannot be archived while approval is pending",
             );
         }
 
@@ -367,6 +472,17 @@ export async function getGroupExpenses(
                     },
                 },
             },
+            approvals: {
+                include: {
+                    user: {
+                        select: {
+                            id: true,
+                            name: true,
+                            email: true,
+                        },
+                    },
+                },
+            },
         },
     });
 }
@@ -394,6 +510,7 @@ export async function getGroupBalances(
         where: {
             groupId,
             archivedAt: null,
+            status: "APPROVED",
         },
         include: {
             splits: true,
@@ -401,7 +518,10 @@ export async function getGroupBalances(
     });
 
     const settlements = await prisma.settlement.findMany({
-        where: { groupId },
+        where: {
+            groupId,
+            status: "CONFIRMED",
+        },
     });
 
     // 3. Initialize balances for every group member.
@@ -467,4 +587,137 @@ export async function getGroupBalances(
     }
 
     return Array.from(balances.values());
+}
+
+export async function decideExpenseApproval(
+    groupId: string,
+    expenseId: string,
+    userId: string,
+    decision: "APPROVED" | "REJECTED",
+) {
+    return prisma.$transaction(async (tx) => {
+        // Lock the group row to serialize approval decisions
+        // with other financial operations in this group.
+        await tx.$queryRaw`
+        SELECT "id"
+        FROM "Group"
+        WHERE "id" = ${groupId}::uuid
+        FOR UPDATE
+    `;
+
+        // 1. Find the expense and verify its current status.
+        const expense = await tx.expense.findFirst({
+            where: {
+                id: expenseId,
+                groupId,
+            },
+        });
+
+        if (!expense) {
+            throw new Error("Expense not found");
+        }
+
+        if (expense.status !== "PENDING_APPROVAL") {
+            throw new Error("This expense is no longer awaiting approval");
+        }
+
+        // 2. Verify that the approver belongs to the group.
+        const membership = await tx.groupMember.findUnique({
+            where: {
+                groupId_userId: {
+                    groupId: expense.groupId,
+                    userId,
+                },
+            },
+        });
+
+        if (!membership) {
+            throw new Error("You are not a member of this group");
+        }
+
+        // 3. Find this user's approval record.
+        const approval = await tx.expenseApproval.findUnique({
+            where: {
+                expenseId_userId: {
+                    expenseId,
+                    userId,
+                },
+            },
+        });
+
+        if (!approval) {
+            throw new Error("You are not eligible to approve this expense");
+        }
+
+        if (approval.status !== "PENDING") {
+            throw new Error("You have already decided on this expense");
+        }
+
+        // 4. Record the user's decision.
+        await tx.expenseApproval.update({
+            where: {
+                expenseId_userId: {
+                    expenseId,
+                    userId,
+                },
+            },
+            data: {
+                status: decision,
+                decidedAt: new Date(),
+            },
+        });
+
+        // 5. Determine the final expense status.
+        let finalExpenseStatus: "APPROVED" | "REJECTED" | "PENDING_APPROVAL";
+
+        if (decision === "REJECTED") {
+            // One rejection rejects the entire expense.
+            finalExpenseStatus = "REJECTED";
+        } else {
+            const pendingCount = await tx.expenseApproval.count({
+                where: {
+                    expenseId,
+                    status: "PENDING",
+                },
+            });
+
+            // Approve only when every eligible member has approved.
+            finalExpenseStatus =
+                pendingCount === 0 ? "APPROVED" : "PENDING_APPROVAL";
+        }
+
+        // 6. Update the expense with its final status.
+        const updatedExpense = await tx.expense.update({
+            where: { id: expenseId },
+            data: {
+                status: finalExpenseStatus,
+            },
+        });
+
+        // 7. Record the decision with the actual resulting status.
+        await tx.expenseAuditLog.create({
+            data: {
+                expenseId,
+                actorId: userId,
+                action: "APPROVAL_DECIDED",
+                previousData: {
+                    approvalStatus: approval.status,
+                    expenseStatus: expense.status,
+                },
+                newData: {
+                    approvalStatus: decision,
+                    expenseStatus: finalExpenseStatus,
+                },
+            },
+        });
+
+        // 8. Return the updated expense and its related records.
+        return tx.expense.findUnique({
+            where: { id: updatedExpense.id },
+            include: {
+                approvals: true,
+                splits: true,
+            },
+        });
+    });
 }

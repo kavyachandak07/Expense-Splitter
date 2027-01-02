@@ -7,6 +7,7 @@ import {
   generateVerificationToken,
   hashVerificationToken,
 } from "../utils/verification-token.js";
+import { AppError } from "../errors/AppError.js";
 
 interface RegisterInput {
   name: string;
@@ -76,7 +77,7 @@ export async function loginUser(input: {
 
   // Use the same error for unknown email and incorrect password.
   if (!user || !(await verifyPassword(input.password, user.passwordHash))) {
-    throw new Error("Invalid email or password.");
+    throw new AppError("Invalid email or password.", 401);
   }
 
   if (!user.emailVerifiedAt) {
