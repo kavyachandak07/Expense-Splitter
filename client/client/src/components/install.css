@@ -1,0 +1,65 @@
+.kc-install {
+  display: flex;
+  align-items: center;
+  width: min(100%, 420px);
+  margin: 0 auto;
+  background: var(--a-tint, var(--g-soft));
+  color: var(--a-ink, var(--text));
+  border: 1px solid var(--a-line, var(--border));
+  border-radius: 18px;
+}
+.kc-install button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border: none;
+  background: transparent;
+}
+.kc-install .kc-install-action {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  padding: 12px;
+  font-size: .91rem;
+  font-weight: 700;
+}
+.kc-install-action svg { flex: none; color: var(--a-brand, var(--brand)); }
+.kc-install-action small { display: block; margin-top: 3px; font-weight: 400; }
+.kc-install-action span:last-child { margin-left: auto; font-size: 1.4rem; }
+.kc-install .kc-install-close {
+  width: 44px;
+  height: 44px;
+  font-size: 1.4rem;
+  border-left: 1px solid var(--a-line, var(--border));
+}
+.kc-install dialog {
+  color: inherit;
+  background: var(--a-field, var(--card));
+  width: min(92vw, 380px);
+  padding: 24px;
+  border-radius: 24px;
+  border: 0;
+  margin: auto;
+  text-align: center;
+  box-shadow: 0 16px 48px #17133d33;
+}
+.kc-install dialog::backdrop { background: #100b32a8; }
+.kc-install dialog img { border-radius: 16px; }
+.kc-install dialog h2 { font-size: 1.25rem; margin: 10px 0 18px; }
+.kc-install dialog ol { text-align: left; padding-left: 22px; line-height: 1.5; }
+.kc-install li { margin-bottom: 12px; padding-left: 4px; }
+.kc-install.kc-compact { background: transparent; border: 0; width: fit-content; }
+.kc-compact .kc-install-action { font-size: .82rem; padding: 8px; }
+.kc-compact .kc-install-action small, .kc-compact .kc-install-action span:last-child { display: none; }
+.kc-compact .kc-install-action svg { width: 16px; }
+.kc-install dialog button {
+  margin-top: 10px;
+  border-radius: 12px;
+  background: #5b3fd0;
+  color: white;
+  font-weight: 700;
+  width: 100%;
+  padding: 13px;
+}

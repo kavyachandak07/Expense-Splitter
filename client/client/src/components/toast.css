@@ -1,0 +1,44 @@
+.toast-stack {
+  position: fixed; top: 84px; right: 20px; z-index: 1000; display: flex; flex-direction: column; gap: 10px;
+  width: min(380px, calc(100vw - 32px)); pointer-events: none;
+}
+.toast-stack[popover] { margin: 0; inset: auto; top: 84px; right: 20px; border: 0; padding: 0; background: transparent; overflow: visible; color: inherit; }
+.toast {
+  --t-accent: #7357e8; --t-bg: #ffffff; --t-ink: #1f1a4d; --t-line: #e3dcf8;
+  position: relative; overflow: hidden; pointer-events: auto; display: flex; align-items: flex-start; gap: 12px;
+  padding: 14px 12px 16px 16px; border-radius: 16px; background: var(--t-bg); color: var(--t-ink);
+  border: 1px solid var(--t-line); border-left: 5px solid var(--t-accent);
+  box-shadow: 0 18px 40px -16px rgba(31, 26, 77, .45), 0 2px 6px rgba(31, 26, 77, .08);
+  animation: toast-in .28s cubic-bezier(.2, .9, .3, 1.1) both;
+}
+.toast.error { --t-accent: #e5484d; }
+.toast.success { --t-accent: #1fa36a; }
+.toast.info { --t-accent: #7357e8; }
+.toast-ico { flex: none; width: 22px; height: 22px; margin-top: 1px; color: var(--t-accent); }
+.toast-msg { flex: 1; min-width: 0; margin: 0; font: 500 .95rem/1.4 Inter, system-ui, sans-serif; overflow-wrap: anywhere; }
+.toast-x {
+  flex: none; width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 8px;
+  background: transparent; color: #6f6a94; cursor: pointer; padding: 0; box-shadow: none; min-height: 0;
+}
+.toast-x:hover { background: rgba(115, 87, 232, .12); }
+.toast-x svg { width: 16px; height: 16px; }
+.toast-bar {
+  position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--t-accent); opacity: .55;
+  transform-origin: left; animation-name: toast-bar; animation-timing-function: linear; animation-fill-mode: forwards;
+}
+@keyframes toast-in { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+@keyframes toast-bar { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .toast { --t-bg: #221c47; --t-ink: #f1eeff; --t-line: #3a3266; }
+  :root:not([data-theme="light"]) .toast.error { --t-accent: #ff6b70; }
+  :root:not([data-theme="light"]) .toast.success { --t-accent: #38c88a; }
+  :root:not([data-theme="light"]) .toast.info { --t-accent: #a28cf5; }
+}
+:root[data-theme="dark"] .toast { --t-bg: #221c47; --t-ink: #f1eeff; --t-line: #3a3266; }
+:root[data-theme="dark"] .toast.error { --t-accent: #ff6b70; }
+:root[data-theme="dark"] .toast.success { --t-accent: #38c88a; }
+:root[data-theme="dark"] .toast.info { --t-accent: #a28cf5; }
+
+@media (max-width: 600px) { .toast-stack, .toast-stack[popover] { top: 72px; right: 16px; left: 16px; width: auto; } }
+@media (prefers-reduced-motion: reduce) { .toast { animation: none; } .toast-bar { animation: none; display: none; } }
