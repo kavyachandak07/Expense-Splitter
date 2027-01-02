@@ -5,6 +5,7 @@ import {
   bpsToInputString,
   deriveBpsFromSplits,
   formatPaise,
+  getAmountValidationError,
   paiseToInputString,
   parseRupeesToPaise,
   previewSplits,
@@ -44,10 +45,13 @@ export default function ExpenseModal({
   members,
   currentUserId,
   expense = null,
+  isDuplicate = false,
   onClose,
   onSaved,
 }) {
-  const isEdit = Boolean(expense);
+  const isEdit = Boolean(expense) && !isDuplicate;
+  const duplicatedFromPercentage =
+    isDuplicate && expense?.split_type === "percentage";
 
   const initialSplitMap = useMemo(() => {
     const map = {};
@@ -59,30 +63,37 @@ export default function ExpenseModal({
     return map;
   }, [expense]);
 
+  const initialSplitType = duplicatedFromPercentage
+    ? "exact"
+    : expense?.split_type || "equal";
+
   const [description, setDescription] = useState(expense?.description || "");
   const [amountInput, setAmountInput] = useState(
     expense ? paiseToInputString(expense.amount_paise) : ""
   );
   const [dateInput, setDateInput] = useState(
-    expense ? isoToDateString(expense.expense_date) : getTodayDateString()
+    isEdit ? isoToDateString(expense.expense_date) : getTodayDateString()
   );
 
   const payerIsCurrentMember = members.some(
     (m) => m.id === (expense?.paid_by_user_id ?? currentUserId)
   );
+  const fallbackPayerId = members.some((m) => m.id === currentUserId)
+    ? currentUserId
+    : members[0]?.id || "";
   const defaultPayerId =
-    expense?.paid_by_user_id ??
-    (members.some((m) => m.id === currentUserId)
-      ? currentUserId
-      : members[0]?.id || "");
+    expense && (payerIsCurrentMember || isEdit)
+      ? expense.paid_by_user_id
+      : fallbackPayerId;
+
   const [paidById, setPaidById] = useState(defaultPayerId);
-  const [splitType, setSplitType] = useState(expense?.split_type || "equal");
+  const [splitType, setSplitType] = useState(initialSplitType);
 
   const [rows, setRows] = useState(() => {
     const memberIds = members.map((m) => m.id);
     const evenPct = splitEvenBps(memberIds);
     const editPct =
-      expense?.split_type === "percentage"
+      !duplicatedFromPercentage && expense?.split_type === "percentage"
         ? deriveBpsFromSplits(expense.amount_paise, expense.splits)
         : evenPct;
 
@@ -91,13 +102,13 @@ export default function ExpenseModal({
       name: member.name,
       included: expense ? Boolean(initialSplitMap[member.id]) : true,
       amountInput:
-        expense?.split_type === "exact"
+        initialSplitType === "exact"
           ? initialSplitMap[member.id]
             ? paiseToInputString(initialSplitMap[member.id])
             : "0.00"
           : "",
       percentageInput:
-        expense?.split_type === "percentage"
+        initialSplitType === "percentage"
           ? editPct[member.id] || "0"
           : evenPct[member.id] || "",
     }));
@@ -106,6 +117,7 @@ export default function ExpenseModal({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
+  const amountError = getAmountValidationError(amountInput);
   const totalPaise = parseRupeesToPaise(amountInput);
   const preview = useMemo(
     () => previewSplits(totalPaise, splitType, rows),
@@ -146,7 +158,9 @@ export default function ExpenseModal({
       return;
     }
     if (totalPaise === null) {
-      setError("Enter a valid positive amount (up to 2 decimal places).");
+      setError(
+        amountError || "Enter a valid positive amount (up to 2 decimal places)."
+      );
       return;
     }
     if (!preview.valid) {
@@ -208,6 +222,12 @@ export default function ExpenseModal({
     });
   }
 
+  const modalTitle = isEdit
+    ? "Edit expense"
+    : isDuplicate
+      ? "Duplicate expense"
+      : "Add expense";
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4 py-6 overflow-y-auto"
@@ -221,7 +241,7 @@ export default function ExpenseModal({
             id="expense-modal-title"
             className="text-lg font-semibold text-slate-900"
           >
-            {isEdit ? "Edit expense" : "Add expense"}
+            {modalTitle}
           </h2>
           <button
             type="button"
@@ -232,6 +252,12 @@ export default function ExpenseModal({
             <X className="w-5 h-5" />
           </button>
         </div>
+
+        {duplicatedFromPercentage && (
+          <div className="mb-4 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+            Percentage shares copied as exact rupee amounts.
+          </div>
+        )}
 
         {error && (
           <div
@@ -280,10 +306,8 @@ export default function ExpenseModal({
                 placeholder="0.00"
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600"
               />
-              {amountInput.trim() && totalPaise === null && (
-                <p className="text-xs text-rose-600 mt-1">
-                  Enter a positive amount with up to 2 decimals.
-                </p>
+              {amountError && (
+                <p className="text-xs text-rose-600 mt-1">{amountError}</p>
               )}
             </div>
 
@@ -471,7 +495,6 @@ export default function ExpenseModal({
               })}
             </div>
 
-            {/* Live validation footer */}
             {preview.error && (
               <p className="text-xs text-rose-600">{preview.error}</p>
             )}

@@ -108,10 +108,17 @@ class Expense(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utc_now, nullable=False
     )
+    updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    updated_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), nullable=True
+    )
 
     group: Mapped["Group"] = relationship(back_populates="expenses")
     payer: Mapped["User"] = relationship(foreign_keys=[paid_by_user_id])
     creator: Mapped["User"] = relationship(foreign_keys=[created_by])
+    editor: Mapped["User | None"] = relationship(foreign_keys=[updated_by])
     splits: Mapped[list["ExpenseSplit"]] = relationship(
         back_populates="expense", cascade="all, delete-orphan"
     )

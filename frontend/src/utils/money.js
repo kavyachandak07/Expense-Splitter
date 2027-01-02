@@ -1,7 +1,8 @@
 const INR_INT_FORMATTER = new Intl.NumberFormat("en-IN");
 const DECIMAL_INPUT_REGEX = /^\d+(\.\d{1,2})?$/;
+export const MAX_EXPENSE_PAISE = 100_000_000;
 
-export function parseRupeesToPaise(input, { allowZero = false } = {}) {
+function parseRawPaise(input) {
   const trimmed = String(input ?? "").trim();
   if (!trimmed || !DECIMAL_INPUT_REGEX.test(trimmed)) {
     return null;
@@ -10,14 +11,33 @@ export function parseRupeesToPaise(input, { allowZero = false } = {}) {
   const whole = Number(wholeStr);
   const frac = Number(fracStr.padEnd(2, "0"));
   const paise = whole * 100 + frac;
+  return Number.isSafeInteger(paise) ? paise : null;
+}
 
-  if (!Number.isSafeInteger(paise)) {
+export function parseRupeesToPaise(input, { allowZero = false } = {}) {
+  const paise = parseRawPaise(input);
+  if (paise === null || paise > MAX_EXPENSE_PAISE) {
     return null;
   }
   if (!allowZero && paise <= 0) {
     return null;
   }
   return paise;
+}
+
+export function getAmountValidationError(input) {
+  const trimmed = String(input ?? "").trim();
+  if (!trimmed) {
+    return "";
+  }
+  const paise = parseRawPaise(trimmed);
+  if (paise === null || paise <= 0) {
+    return "Enter a positive amount with up to 2 decimals.";
+  }
+  if (paise > MAX_EXPENSE_PAISE) {
+    return "Amount cannot exceed ₹10,00,000.00";
+  }
+  return "";
 }
 
 export function paiseToInputString(paise) {

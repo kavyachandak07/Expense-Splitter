@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -6,15 +6,17 @@ import {
   ChevronDown,
   ChevronUp,
   Copy,
+  Download,
   Link2,
   Pencil,
   Plus,
   Receipt,
   RefreshCw,
+  Search,
   Trash2,
   UserPlus,
 } from "lucide-react";
-import { apiRequest } from "../api/client";
+import { apiDownload, apiRequest } from "../api/client";
 import ExpenseModal from "../components/ExpenseModal";
 import Navbar from "../components/Navbar";
 import { useAuth } from "../context/AuthContext";
@@ -34,6 +36,28 @@ function formatExpenseDate(isoString) {
   return date.toLocaleDateString("en-IN", {
     day: "numeric",
     month: "short",
+    year: "numeric",
+  });
+}
+
+function getMonthKey(isoString) {
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) {
+    return "0000-00";
+  }
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  return `${y}-${m}`;
+}
+
+function formatMonthHeading(monthKey) {
+  const [yStr, mStr] = monthKey.split("-");
+  const date = new Date(Number(yStr), Number(mStr) - 1, 1);
+  if (Number.isNaN(date.getTime())) {
+    return monthKey;
+  }
+  return date.toLocaleDateString("en-IN", {
+    month: "long",
     year: "numeric",
   });
 }
@@ -70,9 +94,17 @@ export default function GroupDetailPage() {
   const [addSuccess, setAddSuccess] = useState("");
 
   const [expenseModalOpen, setExpenseModalOpen] = useState(false);
-  const [editingExpense, setEditingExpense] = useState(null);
+  const [modalExpense, setModalExpense] = useState(null);
+  const [modalDuplicate, setModalDuplicate] = useState(false);
   const [expandedExpenseId, setExpandedExpenseId] = useState(null);
   const [deletingExpenseId, setDeletingExpenseId] = useState(null);
+
+  const [exportingCsv, setExportingCsv] = useState(false);
+  const [exportError, setExportError] = useState("");
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const [payerFilter, setPayerFilter] = useState("all");
+  const [splitFilter, setSplitFilter] = useState("all");
 
   const refreshExpensesAndBalances = useCallback(async () => {
     const [expenseList, balancePayload] = await Promise.all([
@@ -126,6 +158,64 @@ export default function GroupDetailPage() {
       }
     };
   }, []);
+
+  const payerOptions = useMemo(() => {
+    const map = new Map();
+    expenses.forEach((exp) => {
+      if (!map.has(exp.paid_by.id)) {
+        map.set(exp.paid_by.id, exp.paid_by.name);
+      }
+    });
+    return Array.from(map.entries())
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [expenses]);
+
+  const filteredExpenses = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return expenses.filter((exp) => {
+      if (query && !exp.description.toLowerCase().includes(query)) {
+        return false;
+      }
+      if (
+        payerFilter !== "all" &&
+        exp.paid_by_user_id !== Number(payerFilter)
+      ) {
+        return false;
+      }
+      if (splitFilter !== "all" && exp.split_type !== splitFilter) {
+        return false;
+      }
+      return true;
+    });
+  }, [expenses, searchQuery, payerFilter, splitFilter]);
+
+  const groupedByMonth = useMemo(() => {
+    const groupsMap = new Map();
+    filteredExpenses.forEach((exp) => {
+      const key = getMonthKey(exp.expense_date);
+      if (!groupsMap.has(key)) {
+        groupsMap.set(key, { key, subtotalPaise: 0, items: [] });
+      }
+      const bucket = groupsMap.get(key);
+      bucket.subtotalPaise += exp.amount_paise;
+      bucket.items.push(exp);
+    });
+    return Array.from(groupsMap.values()).sort((a, b) =>
+      b.key.localeCompare(a.key)
+    );
+  }, [filteredExpenses]);
+
+  const hasActiveFilters =
+    searchQuery.trim() !== "" ||
+    payerFilter !== "all" ||
+    splitFilter !== "all";
+
+  function clearFilters() {
+    setSearchQuery("");
+    setPayerFilter("all");
+    setSplitFilter("all");
+  }
 
   async function handleCopyInviteCode() {
     if (!group?.invite_code) {
@@ -251,6 +341,31 @@ export default function GroupDetailPage() {
       setActionError(err.message);
     } finally {
       setDeletingExpenseId(null);
+    }
+  }
+
+  async function handleExportCsv() {
+    setExportError("");
+    setExportingCsv(true);
+    let objectUrl = null;
+    try {
+      const { blob, filename } = await apiDownload(
+        `/groups/${groupId}/expenses/export`
+      );
+      objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+    } catch (err) {
+      setExportError(err.message || "Failed to export CSV.");
+    } finally {
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+      }
+      setExportingCsv(false);
     }
   }
 
@@ -430,7 +545,8 @@ export default function GroupDetailPage() {
                 <button
                   type="button"
                   onClick={() => {
-                    setEditingExpense(null);
+                    setModalExpense(null);
+                    setModalDuplicate(false);
                     setExpenseModalOpen(true);
                   }}
                   className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-4 py-3 text-sm transition cursor-pointer"
@@ -445,15 +561,72 @@ export default function GroupDetailPage() {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
               {/* Left 2 Columns: Expenses List */}
               <section className="lg:col-span-2 bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-base font-semibold text-slate-900">
-                    Expenses
-                  </h2>
-                  <span className="text-xs font-medium text-slate-500 tabular-nums">
-                    {expenses.length}{" "}
-                    {expenses.length === 1 ? "entry" : "entries"}
-                  </span>
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <h2 className="text-base font-semibold text-slate-900">
+                      Expenses
+                    </h2>
+                    <span className="text-xs font-medium text-slate-500 tabular-nums">
+                      ({filteredExpenses.length})
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={expenses.length === 0 || exportingCsv}
+                    onClick={handleExportCsv}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed px-3 py-1.5 text-xs font-medium text-slate-700 transition cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5 text-slate-500" />
+                    <span>{exportingCsv ? "Exporting..." : "Export CSV"}</span>
+                  </button>
                 </div>
+
+                {exportError && (
+                  <p role="alert" className="text-xs text-rose-600">
+                    {exportError}
+                  </p>
+                )}
+
+                {expenses.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                    <div className="relative sm:col-span-6">
+                      <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Search description..."
+                        aria-label="Search description"
+                        className="w-full rounded-lg border border-slate-200 pl-9 pr-3 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600"
+                      />
+                    </div>
+                    <select
+                      value={payerFilter}
+                      onChange={(e) => setPayerFilter(e.target.value)}
+                      aria-label="Filter by payer"
+                      className="sm:col-span-3 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600"
+                    >
+                      <option value="all">All payers</option>
+                      {payerOptions.map((p) => (
+                        <option key={p.id} value={String(p.id)}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={splitFilter}
+                      onChange={(e) => setSplitFilter(e.target.value)}
+                      aria-label="Filter by split type"
+                      className="sm:col-span-3 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:border-emerald-600"
+                    >
+                      <option value="all">All splits</option>
+                      <option value="equal">Equal</option>
+                      <option value="exact">Exact</option>
+                      <option value="percentage">Percentage</option>
+                    </select>
+                  </div>
+                )}
 
                 {expenses.length === 0 ? (
                   <div className="rounded-xl border border-dashed border-slate-300 p-8 text-center">
@@ -465,141 +638,217 @@ export default function GroupDetailPage() {
                       Log a shared bill with Equal, Exact, or Percentage splits.
                     </p>
                   </div>
+                ) : filteredExpenses.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-slate-300 p-8 text-center space-y-2">
+                    <p className="text-sm font-medium text-slate-700">
+                      No expenses match your filters.
+                    </p>
+                    {hasActiveFilters && (
+                      <button
+                        type="button"
+                        onClick={clearFilters}
+                        className="inline-flex items-center rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 cursor-pointer"
+                      >
+                        Clear filters
+                      </button>
+                    )}
+                  </div>
                 ) : (
-                  <ul className="divide-y divide-slate-100">
-                    {expenses.map((expense) => {
-                      const isExpanded = expandedExpenseId === expense.id;
-                      const myOwed =
-                        expense.splits.find((s) => s.user_id === user?.id)
-                          ?.owed_paise ?? 0;
+                  <div className="space-y-5">
+                    {groupedByMonth.map((monthGroup) => (
+                      <div key={monthGroup.key} className="space-y-2">
+                        <div className="flex items-center justify-between border-b border-slate-200 pb-1.5">
+                          <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                            {formatMonthHeading(monthGroup.key)} —{" "}
+                            <span className="tabular-nums text-slate-700">
+                              {formatPaise(monthGroup.subtotalPaise)}
+                            </span>
+                          </h3>
+                        </div>
 
-                      let involvementText = "Not involved";
-                      let involvementClass = "text-slate-500";
-                      if (expense.paid_by_user_id === user?.id) {
-                        const netForExpense = expense.amount_paise - myOwed;
-                        if (netForExpense > 0) {
-                          involvementText = `You get ${formatPaise(
-                            netForExpense
-                          )}`;
-                          involvementClass = "text-emerald-600";
-                        } else {
-                          involvementText = "Settled";
-                          involvementClass = "text-slate-500";
-                        }
-                      } else if (myOwed > 0) {
-                        involvementText = `You owe ${formatPaise(myOwed)}`;
-                        involvementClass = "text-rose-600";
-                      }
+                        <ul className="divide-y divide-slate-100">
+                          {monthGroup.items.map((expense) => {
+                            const isExpanded = expandedExpenseId === expense.id;
+                            const myOwed =
+                              expense.splits.find((s) => s.user_id === user?.id)
+                                ?.owed_paise ?? 0;
 
-                      return (
-                        <li key={expense.id} className="py-3 first:pt-0 last:pb-0">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setExpandedExpenseId(
-                                isExpanded ? null : expense.id
-                              )
+                            let involvementText = "Not involved";
+                            let involvementClass = "text-slate-500";
+                            if (expense.paid_by_user_id === user?.id) {
+                              const netForExpense =
+                                expense.amount_paise - myOwed;
+                              if (netForExpense > 0) {
+                                involvementText = `You get ${formatPaise(
+                                  netForExpense
+                                )}`;
+                                involvementClass = "text-emerald-600";
+                              } else {
+                                involvementText = "Settled";
+                                involvementClass = "text-slate-500";
+                              }
+                            } else if (myOwed > 0) {
+                              involvementText = `You owe ${formatPaise(myOwed)}`;
+                              involvementClass = "text-rose-600";
                             }
-                            className="w-full text-left flex items-start justify-between gap-3 rounded-lg p-2 -mx-2 hover:bg-slate-50 transition cursor-pointer"
-                          >
-                            <div className="min-w-0 space-y-1">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="text-sm font-semibold text-slate-900 truncate">
-                                  {expense.description}
-                                </span>
-                                <span className="rounded-md bg-slate-100 border border-slate-200 px-2 py-0.5 text-[11px] font-medium text-slate-600">
-                                  {SPLIT_LABELS[expense.split_type] ||
-                                    expense.split_type}
-                                </span>
-                              </div>
-                              <p className="text-xs text-slate-500 tabular-nums">
-                                {formatExpenseDate(expense.expense_date)} · Paid
-                                by{" "}
-                                <span className="font-medium text-slate-700">
-                                  {expense.paid_by.id === user?.id
-                                    ? "you"
-                                    : expense.paid_by.name}
-                                </span>
-                              </p>
-                            </div>
 
-                            <div className="flex items-center gap-2.5 shrink-0">
-                              <div className="text-right">
-                                <p className="text-sm font-semibold text-slate-900 tabular-nums">
-                                  {formatPaise(expense.amount_paise)}
-                                </p>
-                                <p
-                                  className={`text-xs font-medium tabular-nums ${involvementClass}`}
-                                >
-                                  {involvementText}
-                                </p>
-                              </div>
-                              {isExpanded ? (
-                                <ChevronUp className="w-4 h-4 text-slate-400" />
-                              ) : (
-                                <ChevronDown className="w-4 h-4 text-slate-400" />
-                              )}
-                            </div>
-                          </button>
+                            const equalRemainder =
+                              expense.split_type === "equal" &&
+                              expense.splits.length > 0
+                                ? expense.amount_paise % expense.splits.length
+                                : 0;
 
-                          {isExpanded && (
-                            <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-3.5 space-y-3">
-                              <div className="space-y-1.5">
-                                <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
-                                  Split breakdown
-                                </p>
-                                <ul className="space-y-1">
-                                  {expense.splits.map((split) => (
-                                    <li
-                                      key={split.id}
-                                      className="flex items-center justify-between text-xs text-slate-700"
-                                    >
-                                      <span>
-                                        {split.name}
-                                        {split.user_id === user?.id
-                                          ? " (You)"
-                                          : ""}
-                                      </span>
-                                      <span className="font-medium tabular-nums">
-                                        {formatPaise(split.owed_paise)}
-                                      </span>
-                                    </li>
-                                  ))}
-                                </ul>
-                              </div>
-
-                              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
+                            return (
+                              <li
+                                key={expense.id}
+                                className="py-3 first:pt-1 last:pb-0"
+                              >
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    setEditingExpense(expense);
-                                    setExpenseModalOpen(true);
-                                  }}
-                                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700 cursor-pointer"
+                                  onClick={() =>
+                                    setExpandedExpenseId(
+                                      isExpanded ? null : expense.id
+                                    )
+                                  }
+                                  className="w-full text-left flex items-start justify-between gap-3 rounded-lg p-2 -mx-2 hover:bg-slate-50 transition cursor-pointer"
                                 >
-                                  <Pencil className="w-3.5 h-3.5" />
-                                  <span>Edit</span>
+                                  <div className="min-w-0 space-y-1">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <span className="text-sm font-semibold text-slate-900 truncate">
+                                        {expense.description}
+                                      </span>
+                                      <span className="rounded-md bg-slate-100 border border-slate-200 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                                        {SPLIT_LABELS[expense.split_type] ||
+                                          expense.split_type}
+                                      </span>
+                                    </div>
+                                    <p className="text-xs text-slate-500 tabular-nums">
+                                      {formatExpenseDate(expense.expense_date)}{" "}
+                                      · Paid by{" "}
+                                      <span className="font-medium text-slate-700">
+                                        {expense.paid_by.id === user?.id
+                                          ? "you"
+                                          : expense.paid_by.name}
+                                      </span>
+                                    </p>
+                                  </div>
+
+                                  <div className="flex items-center gap-2.5 shrink-0">
+                                    <div className="text-right">
+                                      <p className="text-sm font-semibold text-slate-900 tabular-nums">
+                                        {formatPaise(expense.amount_paise)}
+                                      </p>
+                                      <p
+                                        className={`text-xs font-medium tabular-nums ${involvementClass}`}
+                                      >
+                                        {involvementText}
+                                      </p>
+                                    </div>
+                                    {isExpanded ? (
+                                      <ChevronUp className="w-4 h-4 text-slate-400" />
+                                    ) : (
+                                      <ChevronDown className="w-4 h-4 text-slate-400" />
+                                    )}
+                                  </div>
                                 </button>
-                                <button
-                                  type="button"
-                                  disabled={deletingExpenseId === expense.id}
-                                  onClick={() => handleDeleteExpense(expense)}
-                                  className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 disabled:opacity-60 px-3 py-1.5 text-xs font-medium text-rose-600 cursor-pointer"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                  <span>
-                                    {deletingExpenseId === expense.id
-                                      ? "Deleting..."
-                                      : "Delete"}
-                                  </span>
-                                </button>
-                              </div>
-                            </div>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
+
+                                {isExpanded && (
+                                  <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-3.5 space-y-3">
+                                    <div className="space-y-1.5">
+                                      <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                                        Split breakdown
+                                      </p>
+                                      <ul className="space-y-1">
+                                        {expense.splits.map((split) => (
+                                          <li
+                                            key={split.id}
+                                            className="flex items-center justify-between text-xs text-slate-700"
+                                          >
+                                            <span>
+                                              {split.name}
+                                              {split.user_id === user?.id
+                                                ? " (You)"
+                                                : ""}
+                                            </span>
+                                            <span className="font-medium tabular-nums">
+                                              {formatPaise(split.owed_paise)}
+                                            </span>
+                                          </li>
+                                        ))}
+                                      </ul>
+
+                                      {equalRemainder > 0 && (
+                                        <p className="text-[11px] text-slate-500 pt-1 tabular-nums">
+                                          {formatPaise(equalRemainder)} remainder
+                                          assigned deterministically so shares
+                                          match the total.
+                                        </p>
+                                      )}
+
+                                      {expense.updated_at && (
+                                        <p className="text-[11px] text-slate-500 pt-0.5 tabular-nums">
+                                          Edited by{" "}
+                                          {expense.updated_by_name || "member"}{" "}
+                                          on{" "}
+                                          {formatExpenseDate(
+                                            expense.updated_at
+                                          )}
+                                        </p>
+                                      )}
+                                    </div>
+
+                                    <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-200">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setModalExpense(expense);
+                                          setModalDuplicate(true);
+                                          setExpenseModalOpen(true);
+                                        }}
+                                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700 cursor-pointer"
+                                      >
+                                        <Copy className="w-3.5 h-3.5" />
+                                        <span>Duplicate</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setModalExpense(expense);
+                                          setModalDuplicate(false);
+                                          setExpenseModalOpen(true);
+                                        }}
+                                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700 cursor-pointer"
+                                      >
+                                        <Pencil className="w-3.5 h-3.5" />
+                                        <span>Edit</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={
+                                          deletingExpenseId === expense.id
+                                        }
+                                        onClick={() =>
+                                          handleDeleteExpense(expense)
+                                        }
+                                        className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 disabled:opacity-60 px-3 py-1.5 text-xs font-medium text-rose-600 cursor-pointer"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                        <span>
+                                          {deletingExpenseId === expense.id
+                                            ? "Deleting..."
+                                            : "Delete"}
+                                        </span>
+                                      </button>
+                                    </div>
+                                  </div>
+                                )}
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
+                    ))}
+                  </div>
                 )}
               </section>
 
@@ -761,10 +1010,12 @@ export default function GroupDetailPage() {
           groupId={group.id}
           members={group.members}
           currentUserId={user?.id}
-          expense={editingExpense}
+          expense={modalExpense}
+          isDuplicate={modalDuplicate}
           onClose={() => {
             setExpenseModalOpen(false);
-            setEditingExpense(null);
+            setModalExpense(null);
+            setModalDuplicate(false);
           }}
           onSaved={handleExpenseSaved}
         />

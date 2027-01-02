@@ -1,6 +1,10 @@
+import csv
+import io
+import re
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
@@ -14,9 +18,44 @@ from app.schemas import (
     ExpenseUpdate,
 )
 from app.security import get_current_user
+from app.services.balances import format_inr
 from app.services.splits import compute_splits
 
 router = APIRouter(prefix="/groups/{group_id}/expenses", tags=["Expenses"])
+
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _sanitize_csv_cell(value: str) -> str:
+    # Neutralize spreadsheet formula injection when CSV is opened in Excel/Sheets.
+    if value.startswith(_FORMULA_PREFIXES):
+        return f"'{value}"
+    return value
+
+
+def _slugify_filename(name: str) -> str:
+    slug = re.sub(r"[^a-zA-Z0-9]+", "-", name.strip().lower()).strip("-")
+    return slug or "group"
+
+
+def _format_paise_plain(paise: int) -> str:
+    abs_p = abs(paise)
+    sign = "-" if paise < 0 else ""
+    return f"{sign}{abs_p // 100}.{abs_p % 100:02d}"
+
+
+def _fetch_group_expenses(db: Session, group_id: int) -> list[Expense]:
+    return (
+        db.query(Expense)
+        .options(
+            joinedload(Expense.payer),
+            joinedload(Expense.editor),
+            joinedload(Expense.splits).joinedload(ExpenseSplit.user),
+        )
+        .filter(Expense.group_id == group_id)
+        .order_by(Expense.expense_date.desc(), Expense.id.desc())
+        .all()
+    )
 
 
 def _validate_group_users(
@@ -41,6 +80,7 @@ def _load_expense(db: Session, group_id: int, expense_id: int) -> Expense:
         db.query(Expense)
         .options(
             joinedload(Expense.payer),
+            joinedload(Expense.editor),
             joinedload(Expense.splits).joinedload(ExpenseSplit.user),
         )
         .filter(Expense.id == expense_id, Expense.group_id == group_id)
@@ -79,6 +119,9 @@ def _serialize_expense(expense: Expense) -> ExpenseDetailOut:
         expense_date=expense.expense_date,
         created_by=expense.created_by,
         created_at=expense.created_at,
+        updated_at=expense.updated_at,
+        updated_by=expense.updated_by,
+        updated_by_name=expense.editor.name if expense.editor else None,
         splits=splits,
     )
 
@@ -135,17 +178,60 @@ def list_expenses(
     current_user: User = Depends(get_current_user),
 ):
     get_group_for_member(db, group_id, current_user.id)
-    expenses = (
-        db.query(Expense)
-        .options(
-            joinedload(Expense.payer),
-            joinedload(Expense.splits).joinedload(ExpenseSplit.user),
-        )
-        .filter(Expense.group_id == group_id)
-        .order_by(Expense.expense_date.desc(), Expense.id.desc())
-        .all()
-    )
+    expenses = _fetch_group_expenses(db, group_id)
     return [_serialize_expense(exp) for exp in expenses]
+
+
+# Register /export before /{expense_id} so "export" is not parsed as an int ID.
+@router.get("/export")
+def export_expenses_csv(
+    group_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    group = get_group_for_member(db, group_id, current_user.id)
+    expenses = _fetch_group_expenses(db, group_id)
+
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(
+        [
+            "Date",
+            "Description",
+            "Paid By",
+            "Split Type",
+            "Total (INR)",
+            "Participant Shares",
+            "Last Edited By",
+        ]
+    )
+
+    for exp in expenses:
+        shares = "; ".join(
+            f"{split.user.name}: {format_inr(split.owed_paise)}"
+            for split in sorted(exp.splits, key=lambda s: s.user_id)
+        )
+        last_editor = exp.editor.name if exp.editor else ""
+        writer.writerow(
+            [
+                _sanitize_csv_cell(exp.expense_date.strftime("%Y-%m-%d")),
+                _sanitize_csv_cell(exp.description),
+                _sanitize_csv_cell(exp.payer.name),
+                _sanitize_csv_cell(exp.split_type.capitalize()),
+                _format_paise_plain(exp.amount_paise),
+                _sanitize_csv_cell(shares),
+                _sanitize_csv_cell(last_editor),
+            ]
+        )
+
+    slug = _slugify_filename(group.name)
+    return StreamingResponse(
+        iter([buffer.getvalue()]),
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{slug}-expenses.csv"'
+        },
+    )
 
 
 @router.get("/{expense_id}", response_model=ExpenseDetailOut)
@@ -238,6 +324,9 @@ def update_expense(
             )
     else:
         _validate_group_users(group, new_payer_id, [])
+
+    expense.updated_at = datetime.now(timezone.utc)
+    expense.updated_by = current_user.id
 
     db.commit()
     db.expire(expense)

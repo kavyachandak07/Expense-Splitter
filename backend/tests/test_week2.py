@@ -1,5 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+import csv
+import io
 
 import pytest
 from fastapi.testclient import TestClient
@@ -10,7 +12,7 @@ from app.database import Base, get_db
 from app.main import app
 from app.models import Expense, ExpenseSplit, Group
 from app.services.balances import format_inr
-from app.services.splits import compute_splits
+from app.services.splits import MAX_EXPENSE_PAISE, compute_splits
 from seed import seed_data
 
 
@@ -678,3 +680,150 @@ def test_seed_script_is_idempotent_with_realistic_expenses(SessionLocalTest):
                 s.owed_paise for e in group.expenses for s in e.splits
             )
             assert total_exp == total_splits > 0
+
+
+# --- Week 2 Polish Tests ---
+
+
+def test_expense_updated_tracking_and_max_cap(client: TestClient):
+    grp, aarav, ananya, _, _ = _setup_group_with_three_members(client)
+    gid = grp["id"]
+    a_id = aarav["user"]["id"]
+    an_id = ananya["user"]["id"]
+
+    # Exceeding MAX_EXPENSE_PAISE rejected in pure compute_splits and POST/PATCH
+    with pytest.raises(ValueError, match="Rs 10,00,000.00"):
+        compute_splits(MAX_EXPENSE_PAISE + 1, "equal", [{"user_id": a_id}])
+
+    over_post = client.post(
+        f"/groups/{gid}/expenses",
+        json={
+            "paid_by_user_id": a_id,
+            "description": "Too expensive",
+            "amount_paise": MAX_EXPENSE_PAISE + 1,
+            "split_type": "equal",
+            "participants": [{"user_id": a_id}],
+        },
+        headers=_hdr(aarav["access_token"]),
+    )
+    assert over_post.status_code == 422
+    assert "Amount cannot exceed Rs 10,00,000.00" in str(over_post.json())
+
+    created = client.post(
+        f"/groups/{gid}/expenses",
+        json={
+            "paid_by_user_id": a_id,
+            "description": "Mess bill",
+            "amount_paise": 5000,
+            "split_type": "equal",
+            "participants": [{"user_id": a_id}, {"user_id": an_id}],
+        },
+        headers=_hdr(aarav["access_token"]),
+    )
+    assert created.status_code == 201
+    exp = created.json()
+    assert exp["updated_at"] is None
+    assert exp["updated_by"] is None
+    assert exp["updated_by_name"] is None
+
+    over_patch = client.patch(
+        f"/groups/{gid}/expenses/{exp['id']}",
+        json={"amount_paise": MAX_EXPENSE_PAISE + 1},
+        headers=_hdr(ananya["access_token"]),
+    )
+    assert over_patch.status_code == 422
+
+    edited = client.patch(
+        f"/groups/{gid}/expenses/{exp['id']}",
+        json={"description": "Mess bill edited"},
+        headers=_hdr(ananya["access_token"]),
+    )
+    assert edited.status_code == 200
+    edited_json = edited.json()
+    assert edited_json["updated_at"] is not None
+    assert edited_json["updated_by"] == an_id
+    assert edited_json["updated_by_name"] == "Ananya"
+
+
+def test_csv_export_headers_formula_guard_and_permissions(client: TestClient):
+    grp, aarav, ananya, rohan, outsider = _setup_group_with_three_members(client)
+    gid = grp["id"]
+    a_id = aarav["user"]["id"]
+    an_id = ananya["user"]["id"]
+    r_id = rohan["user"]["id"]
+
+    # Non-member gets 403; missing group gets 404
+    assert (
+        client.get(
+            f"/groups/{gid}/expenses/export",
+            headers=_hdr(outsider["access_token"]),
+        ).status_code
+        == 403
+    )
+    assert (
+        client.get(
+            "/groups/99999/expenses/export",
+            headers=_hdr(aarav["access_token"]),
+        ).status_code
+        == 404
+    )
+
+    exp = client.post(
+        f"/groups/{gid}/expenses",
+        json={
+            "paid_by_user_id": a_id,
+            "description": "=SUM(A1:A2)",
+            "amount_paise": 10000,
+            "split_type": "equal",
+            "participants": [{"user_id": a_id}, {"user_id": an_id}, {"user_id": r_id}],
+        },
+        headers=_hdr(aarav["access_token"]),
+    ).json()
+
+    client.patch(
+        f"/groups/{gid}/expenses/{exp['id']}",
+        json={"description": "=SUM(A1:A2)"},
+        headers=_hdr(ananya["access_token"]),
+    )
+
+    client.post(
+        f"/groups/{gid}/expenses",
+        json={
+            "paid_by_user_id": r_id,
+            "description": "+cmd|calc",
+            "amount_paise": 2550,
+            "split_type": "exact",
+            "participants": [{"user_id": r_id, "amount_paise": 2550}],
+        },
+        headers=_hdr(rohan["access_token"]),
+    )
+
+    res = client.get(
+        f"/groups/{gid}/expenses/export",
+        headers=_hdr(aarav["access_token"]),
+    )
+    assert res.status_code == 200
+    assert res.headers["content-type"].startswith("text/csv")
+    assert (
+        res.headers["content-disposition"]
+        == 'attachment; filename="wing-2-mess-expenses.csv"'
+    )
+
+    rows = list(csv.reader(io.StringIO(res.text)))
+    assert rows[0] == [
+        "Date",
+        "Description",
+        "Paid By",
+        "Split Type",
+        "Total (INR)",
+        "Participant Shares",
+        "Last Edited By",
+    ]
+    descriptions = {row[1] for row in rows[1:]}
+    assert "'=SUM(A1:A2)" in descriptions
+    assert "'+cmd|calc" in descriptions
+
+    sum_row = next(row for row in rows[1:] if row[1] == "'=SUM(A1:A2)")
+    assert sum_row[4] == "100.00"
+    assert "Rs 33.34" in sum_row[5]
+    assert sum_row[6] == "Ananya"

@@ -2,6 +2,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 VALID_SPLIT_TYPES = ("equal", "exact", "percentage")
+MAX_EXPENSE_PAISE = 100_000_000
 
 
 def _get_attr(item: Any, key: str) -> Any:
@@ -42,6 +43,8 @@ def compute_splits(
     """Compute deterministic (user_id, share_paise) pairs without floating-point math."""
     if not _is_int(amount_paise) or amount_paise <= 0:
         raise ValueError("amount_paise must be a positive integer")
+    if amount_paise > MAX_EXPENSE_PAISE:
+        raise ValueError("Amount cannot exceed Rs 10,00,000.00")
     if split_type not in VALID_SPLIT_TYPES:
         raise ValueError("split_type must be 'equal', 'exact', or 'percentage'")
     if not participants:

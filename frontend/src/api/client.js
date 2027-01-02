@@ -28,6 +28,35 @@ function extractErrorMessage(data, fallbackStatus) {
   return `Request failed with status ${fallbackStatus}`;
 }
 
+function handleUnauthorizedIfNeeded(response, path) {
+  if (response.status === 401 && path !== "/auth/login") {
+    // Clear expired or tampered tokens globally and send the user back to /login.
+    clearStoredToken();
+    window.dispatchEvent(new Event("auth:unauthorized"));
+    if (
+      window.location.pathname !== "/login" &&
+      window.location.pathname !== "/signup"
+    ) {
+      window.location.assign("/login");
+    }
+  }
+}
+
+async function parseErrorResponse(response) {
+  const text = await response.text();
+  let data = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = null;
+    }
+  }
+  const error = new Error(extractErrorMessage(data, response.status));
+  error.status = response.status;
+  return error;
+}
+
 export async function apiRequest(path, options = {}) {
   const token = getStoredToken();
   const headers = {
@@ -44,33 +73,40 @@ export async function apiRequest(path, options = {}) {
     headers,
   });
 
-  const text = await response.text();
-  let data = null;
-  if (text) {
-    try {
-      data = JSON.parse(text);
-    } catch {
-      data = null;
-    }
-  }
-
-  if (response.status === 401 && path !== "/auth/login") {
-    // Clear expired or tampered tokens globally and send the user back to /login.
-    clearStoredToken();
-    window.dispatchEvent(new Event("auth:unauthorized"));
-    if (
-      window.location.pathname !== "/login" &&
-      window.location.pathname !== "/signup"
-    ) {
-      window.location.assign("/login");
-    }
-  }
+  handleUnauthorizedIfNeeded(response, path);
 
   if (!response.ok) {
-    const error = new Error(extractErrorMessage(data, response.status));
-    error.status = response.status;
-    throw error;
+    throw await parseErrorResponse(response);
   }
 
-  return data;
+  const text = await response.text();
+  if (!text) {
+    return null;
+  }
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+export async function apiDownload(path) {
+  const token = getStoredToken();
+  const headers = {};
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  const response = await fetch(`${API_BASE_URL}${path}`, { headers });
+  handleUnauthorizedIfNeeded(response, path);
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  const disposition = response.headers.get("content-disposition") || "";
+  const match = disposition.match(/filename="([^"]+)"/i);
+  const filename = match ? match[1] : "expenses.csv";
+  const blob = await response.blob();
+  return { blob, filename };
 }

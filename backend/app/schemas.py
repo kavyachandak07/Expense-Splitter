@@ -5,6 +5,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
+from app.services.splits import MAX_EXPENSE_PAISE
+
 UPI_ID_REGEX = re.compile(r"^[a-zA-Z0-9._-]{2,256}@[a-zA-Z0-9]{2,64}$")
 GroupCategory = Literal["Room", "Mess / Canteen", "Trip", "Club", "Other"]
 SplitType = Literal["equal", "exact", "percentage"]
@@ -229,6 +231,13 @@ class ExpenseCreate(BaseModel):
     def validate_description(cls, v: str) -> str:
         return _require_non_blank(v, "Description")
 
+    @field_validator("amount_paise")
+    @classmethod
+    def validate_amount_cap(cls, v: int) -> int:
+        if v > MAX_EXPENSE_PAISE:
+            raise ValueError("Amount cannot exceed Rs 10,00,000.00")
+        return v
+
 
 class ExpenseUpdate(BaseModel):
     paid_by_user_id: int | None = Field(default=None, gt=0)
@@ -244,6 +253,13 @@ class ExpenseUpdate(BaseModel):
         if v is None:
             return None
         return _require_non_blank(v, "Description")
+
+    @field_validator("amount_paise")
+    @classmethod
+    def validate_amount_cap(cls, v: int | None) -> int | None:
+        if v is not None and v > MAX_EXPENSE_PAISE:
+            raise ValueError("Amount cannot exceed Rs 10,00,000.00")
+        return v
 
 
 class ExpensePayerOut(BaseModel):
@@ -270,6 +286,9 @@ class ExpenseDetailOut(BaseModel):
     expense_date: datetime
     created_by: int
     created_at: datetime
+    updated_at: datetime | None = None
+    updated_by: int | None = None
+    updated_by_name: str | None = None
     splits: list[ExpenseSplitDetailOut]
 
 
