@@ -9,7 +9,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.math.BigInteger;
 import java.time.Instant;
 import java.util.*;
 import java.util.function.Function;
@@ -40,7 +39,8 @@ public class ExpensesService {
 
     @Transactional
     public CreateExpenseResponse createExpense(UUID groupId, CreateExpenseRequest request, User currentUser) {
-        groupSecurityService.assertMember(groupId, currentUser.getId());
+        GroupMember currentMember = groupSecurityService.assertMember(groupId, currentUser.getId());
+        boolean isAdmin = currentMember.getRole() == GroupRole.ADMIN;
 
         if (request == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "request cannot be null");
@@ -51,11 +51,16 @@ public class ExpensesService {
         if (request.paidByUserid() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "request Userid cannot be null");
         }
+        if (!isAdmin && !request.paidByUserid().equals(currentUser.getId())) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN, "Only a group admin can create an expense paid by another member");
+        }
         if (request.totalAmount() == null || request.totalAmount() <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "request total amount is invalid");
         }
-        if (request.splittype() == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "splittype should be mentioned cannot be null");
+        if (request.splittype() == null || request.splittype() == Splittype.SETTLEMENT) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "splitType must be EQUAL, EXACT, or PERCENTAGE");
         }
         if (request.splits() == null || request.splits().isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "At least one split item is required");
@@ -166,8 +171,13 @@ public class ExpensesService {
             long sum = 0L;
             for (int i=0;i<n;i++)
             {
-                sum = Math.addExact(sum,sortedsplits.get(i).amountOwed());
-                owedmoney.put(sortedsplits.get(i).userid(),sortedsplits.get(i).amountOwed());
+                Long amountOwed = sortedsplits.get(i).amountOwed();
+                if (amountOwed == null || amountOwed < 0) {
+                    throw new ResponseStatusException(
+                            HttpStatus.BAD_REQUEST, "amountOwed must be non-negative for EXACT split");
+                }
+                sum = Math.addExact(sum, amountOwed);
+                owedmoney.put(sortedsplits.get(i).userid(), amountOwed);
             }
             if(sum!=totalAmount)
             {
@@ -317,11 +327,14 @@ public class ExpensesService {
     @Transactional
     public void deleteExpense(UUID groupId ,UUID expenseId,User curentUser)
     {
+        GroupMember currentMember = groupSecurityService.assertMember(groupId, curentUser.getId());
         Expense expense = justacheck(groupId,expenseId,curentUser);
 
-        if (!expense.getPaidby().getId().equals(curentUser.getId())) {
+        boolean isPayer = expense.getPaidby().getId().equals(curentUser.getId());
+        boolean isAdmin = currentMember.getRole() == GroupRole.ADMIN;
+        if (!isPayer && !isAdmin) {
             throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN, "Only the payer can delete this expense");
+                    HttpStatus.FORBIDDEN, "Only the payer or a group admin can delete this expense");
         }
         expense.setDeletedAt(Instant.now());
         expenseRepository.save(expense);
@@ -336,7 +349,7 @@ public class ExpensesService {
         if (request.Description() == null || request.Description().isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Description is required");
         }
-        if (request.totalAmount() <= 0) {
+        if (request.totalAmount() == null || request.totalAmount() <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "totalAmountPaise must be positive");
         }
         if (request.splittype() == null || request.splittype() == Splittype.SETTLEMENT) {
@@ -349,13 +362,24 @@ public class ExpensesService {
         if (request.splits() == null || request.splits().isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "At least one split item is required");
         }
+        GroupMember currentMember = groupSecurityService.assertMember(groupId, currentUser.getId());
         Expense expense = justacheck(groupId,expenseId,currentUser);
-        if (!expense.getPaidby().getId().equals(currentUser.getId())) {
+
+        boolean isAdmin = currentMember.getRole() == GroupRole.ADMIN;
+        boolean isPayer = expense.getPaidby().getId().equals(currentUser.getId());
+        if (!isPayer && !isAdmin) {
             throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN, "Only the payer can update this expense");
+                    HttpStatus.FORBIDDEN, "Only the payer or a group admin can update this expense");
+        }
+        if (!isAdmin && !request.paidByUserid().equals(currentUser.getId())) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN, "Only a group admin can reassign the payer");
         }
         User paidby = userRepository.findById(request.paidByUserid())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,"payer not found"));
+        if (!groupMemberRepository.existsByGroup_IdAndUser_Id(groupId, paidby.getId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "payer is not group member");
+        }
 
         List<SplitItemRequest> sortedspit = request.splits().stream()
                 .filter(item -> item!=null && item.userid()!=null)
@@ -365,6 +389,17 @@ public class ExpensesService {
         if(sortedspit.size()!=request.splits().size())
         {
             throw  new ResponseStatusException(HttpStatus.CONFLICT,"each split must have a valid user id");
+        }
+
+        Set<UUID> uniqueUserIds = new LinkedHashSet<>();
+        for (SplitItemRequest item : sortedspit) {
+            if (!uniqueUserIds.add(item.userid())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Duplicate userId in splits: " + item.userid());
+            }
+            if (!groupMemberRepository.existsByGroup_IdAndUser_Id(groupId, item.userid())) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST, "User " + item.userid() + " is not a member of this group");
+            }
         }
 
         List<UUID> userid = sortedspit.stream().map(SplitItemRequest::userid).toList();

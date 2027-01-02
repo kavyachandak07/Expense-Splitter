@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { formatPaise } from '../lib/money';
 import type {
     GroupDetailResponse,
@@ -29,6 +30,19 @@ export function BalancesTab({
                                 onRecordSettlement,
                             }: BalancesTabProps) {
     const memberById = new Map(members.map((m) => [m.userId, m]));
+    const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+    async function handleCopyUpi(key: string, upiId: string) {
+        try {
+            await navigator.clipboard.writeText(upiId);
+            setCopiedKey(key);
+            window.setTimeout(() => {
+                setCopiedKey((prev) => (prev === key ? null : prev));
+            }, 1500);
+        } catch {
+            setCopiedKey(null);
+        }
+    }
 
     const visibleTransfers = plan
         ? isAdmin
@@ -125,12 +139,13 @@ export function BalancesTab({
                     ) : (
                         <div style={{ display: 'grid', gap: 10 }}>
                             {visibleTransfers.map((t, idx) => {
-                                const receiverUpi = memberById.get(t.toUserId)?.upiId;
+                                const rowKey = `${t.fromUserId}-${t.toUserId}-${idx}`;
+                                const receiverUpi = memberById.get(t.toUserId)?.upiId?.trim() || '';
                                 const canRecord = isAdmin || t.fromUserId === currentUserId;
 
                                 return (
                                     <div
-                                        key={`${t.fromUserId}-${t.toUserId}-${idx}`}
+                                        key={rowKey}
                                         style={{
                                             display: 'flex',
                                             justifyContent: 'space-between',
@@ -143,13 +158,44 @@ export function BalancesTab({
                                         }}
                                     >
                                         <div>
-                                            <strong>{t.fromUserName}</strong> pays <strong>{t.toUserName}</strong> ·{' '}
-                                            <strong>{formatPaise(t.amountPaise)}</strong>
-                                            {receiverUpi && (
-                                                <div style={{ fontSize: 12, color: 'var(--blue-muted)' }}>
-                                                    UPI: {receiverUpi}
-                                                </div>
-                                            )}
+                                            <div>
+                                                <strong>{t.fromUserName}</strong> pays <strong>{t.toUserName}</strong> ·{' '}
+                                                <strong>{formatPaise(t.amountPaise)}</strong>
+                                            </div>
+                                            <div
+                                                style={{
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    gap: 8,
+                                                    marginTop: 4,
+                                                    fontSize: 12,
+                                                    color: 'var(--blue-muted)',
+                                                    flexWrap: 'wrap',
+                                                }}
+                                            >
+                                                <span>UPI: {receiverUpi || 'Not set'}</span>
+                                                {receiverUpi && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleCopyUpi(rowKey, receiverUpi)}
+                                                        style={{
+                                                            padding: '2px 8px',
+                                                            fontSize: 11,
+                                                            fontWeight: 600,
+                                                            borderRadius: 6,
+                                                            border: '1px solid var(--border-light)',
+                                                            background: 'var(--bg-surface)',
+                                                            color:
+                                                                copiedKey === rowKey
+                                                                    ? 'var(--positive)'
+                                                                    : 'var(--blue-deep)',
+                                                            cursor: 'pointer',
+                                                        }}
+                                                    >
+                                                        {copiedKey === rowKey ? 'Copied!' : 'Copy'}
+                                                    </button>
+                                                )}
+                                            </div>
                                         </div>
                                         {canRecord && (
                                             <button

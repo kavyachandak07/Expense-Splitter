@@ -46,6 +46,10 @@ export function ExpensesTab({
     const [paidByUserid, setPaidByUserid] = useState(
         isAdmin ? defaultPayerId ?? members[0]?.userId ?? '' : currentUserId ?? ''
     );
+    const currentPayerName =
+        members.find((m) => m.userId === paidByUserid)?.name ??
+        payerOptions[0]?.name ??
+        'You';
     const [splittype, setSplittype] = useState<SplitType>('EQUAL');
     const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>(
         members.map((m) => m.userId)
@@ -116,9 +120,7 @@ export function ExpensesTab({
         setLoading(true);
         try {
             const totalAmount = rupeesToPaise(expenseRupees);
-            const participants = selectedMemberIds.length
-                ? selectedMemberIds
-                : members.map((m) => m.userId);
+            const participants = selectedMemberIds;
 
             if (participants.length === 0) {
                 throw new Error('Select at least one member to split with.');
@@ -128,7 +130,7 @@ export function ExpensesTab({
                 if (splittype === 'EXACT') {
                     return { userid, amountOwed: rupeesToPaise(exactRupeesByUser[userid] ?? '0') };
                 }
-                if (splittype === 'PERCENT') {
+                if (splittype === 'PERCENTAGE') {
                     const pct = Number(percentByUser[userid] ?? '0');
                     return { userid, shareBps: Math.round(pct * 100) };
                 }
@@ -216,18 +218,34 @@ export function ExpensesTab({
                         placeholder="Amount (₹)"
                         style={{ padding: 9, borderRadius: 8, border: '1px solid var(--border-light)' }}
                     />
-                    <select
-                        value={paidByUserid}
-                        disabled={!isAdmin && payerOptions.length <= 1}
-                        onChange={(e) => setPaidByUserid(e.target.value)}
-                        style={{ padding: 9, borderRadius: 8, border: '1px solid var(--border-light)' }}
-                    >
-                        {payerOptions.map((m) => (
-                            <option key={m.userId} value={m.userId}>
-                                Paid by {m.name}
-                            </option>
-                        ))}
-                    </select>
+                    {isAdmin ? (
+                        <select
+                            value={paidByUserid}
+                            onChange={(e) => setPaidByUserid(e.target.value)}
+                            style={{ padding: 9, borderRadius: 8, border: '1px solid var(--border-light)' }}
+                        >
+                            {payerOptions.map((m) => (
+                                <option key={m.userId} value={m.userId}>
+                                    Paid by {m.name}
+                                </option>
+                            ))}
+                        </select>
+                    ) : (
+                        <div
+                            style={{
+                                padding: 9,
+                                borderRadius: 8,
+                                border: '1px solid var(--border-light)',
+                                background: 'var(--bg-subtle)',
+                                color: 'var(--blue-deep)',
+                                fontSize: 13,
+                                display: 'flex',
+                                alignItems: 'center',
+                            }}
+                        >
+                            Paid by {currentPayerName}
+                        </div>
+                    )}
                     <select
                         value={splittype}
                         onChange={(e) => setSplittype(e.target.value)}
@@ -235,7 +253,7 @@ export function ExpensesTab({
                     >
                         <option value="EQUAL">EQUAL</option>
                         <option value="EXACT">EXACT</option>
-                        <option value="PERCENT">PERCENT</option>
+                        <option value="PERCENTAGE">PERCENTAGE</option>
                     </select>
                 </div>
 
@@ -272,7 +290,7 @@ export function ExpensesTab({
                                         style={{ width: 120, padding: 6, borderRadius: 6, border: '1px solid var(--border-light)' }}
                                     />
                                 )}
-                                {checked && splittype === 'PERCENT' && (
+                                {checked && splittype === 'PERCENTAGE' && (
                                     <input
                                         type="text"
                                         placeholder="% share"

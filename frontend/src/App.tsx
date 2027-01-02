@@ -108,6 +108,28 @@ export default function App() {
         }
     }
 
+    async function handleDeleteGroup() {
+        if (!selectedGroupId || !groupDetail || !isAdmin) return;
+        const confirmed = window.confirm(
+            `Delete "${groupDetail.name}"? This will permanently remove all members, expenses, and settlements in this group.`
+        );
+        if (!confirmed) return;
+        setError('');
+        setNotice('');
+        setLoading(true);
+        try {
+            await apiFetch<void>(`/groups/${selectedGroupId}`, { method: 'DELETE' });
+            const deletedName = groupDetail.name;
+            setActiveTab('balances');
+            await fetchGroups();
+            setNotice(`Deleted "${deletedName}".`);
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Could not delete group');
+        } finally {
+            setLoading(false);
+        }
+    }
+
     function handleLogout() {
         clearSession();
         setAuthToken(null);
@@ -266,34 +288,51 @@ export default function App() {
                                 </div>
 
                                 {isAdmin ? (
-                                    <form onSubmit={handleAddMember} style={{ display: 'flex', gap: 8 }}>
-                                        <input
-                                            type="email"
-                                            required
-                                            value={newMemberEmail}
-                                            onChange={(e) => setNewMemberEmail(e.target.value)}
-                                            placeholder="Invite member by email"
-                                            style={{
-                                                padding: '8px 12px',
-                                                borderRadius: 8,
-                                                border: '1px solid var(--border-light)',
-                                            }}
-                                        />
+                                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                                        <form onSubmit={handleAddMember} style={{ display: 'flex', gap: 8 }}>
+                                            <input
+                                                type="email"
+                                                required
+                                                value={newMemberEmail}
+                                                onChange={(e) => setNewMemberEmail(e.target.value)}
+                                                placeholder="Invite member by email"
+                                                style={{
+                                                    padding: '8px 12px',
+                                                    borderRadius: 8,
+                                                    border: '1px solid var(--border-light)',
+                                                }}
+                                            />
+                                            <button
+                                                type="submit"
+                                                disabled={loading}
+                                                style={{
+                                                    padding: '8px 14px',
+                                                    borderRadius: 8,
+                                                    border: 'none',
+                                                    background: 'var(--blue-primary)',
+                                                    color: '#fff',
+                                                    fontWeight: 600,
+                                                }}
+                                            >
+                                                Invite
+                                            </button>
+                                        </form>
                                         <button
-                                            type="submit"
+                                            type="button"
                                             disabled={loading}
+                                            onClick={handleDeleteGroup}
                                             style={{
                                                 padding: '8px 14px',
                                                 borderRadius: 8,
                                                 border: 'none',
-                                                background: 'var(--blue-primary)',
+                                                background: 'var(--negative)',
                                                 color: '#fff',
                                                 fontWeight: 600,
                                             }}
                                         >
-                                            Invite
+                                            Delete group
                                         </button>
-                                    </form>
+                                    </div>
                                 ) : (
                                     <span style={{ fontSize: 12, color: 'var(--blue-muted)' }}>Admin only</span>
                                 )}
@@ -356,6 +395,8 @@ export default function App() {
                                     groupId={groupDetail.id}
                                     members={groupDetail.members}
                                     defaultFromUserId={currentUser?.userID}
+                                    currentUserId={currentUser?.userID}
+                                    isAdmin={isAdmin}
                                     settlements={settlements}
                                     loading={loading}
                                     setLoading={setLoading}

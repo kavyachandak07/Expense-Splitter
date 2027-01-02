@@ -9,6 +9,8 @@ import java.util.UUID;
 
 public interface ExpenseRepository extends JpaRepository<Expense, UUID> {
 
+      List<Expense> findByGroup_Id(UUID groupId);
+
       @Query("""
               SELECT DISTINCT e FROM Expense e 
               LEFT JOIN FETCH e.splits s

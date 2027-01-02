@@ -37,15 +37,15 @@ public class AuthService {
           }
 
           User user = new User();
-          user.setName(resquest.name());
-          user.setEmail(resquest.email());  // future add verification for email is real or not similarly for upi id
+          user.setName(resquest.name().trim());
+          user.setEmail(normalizedemail);  // future add verification for email is real or not similarly for upi id
           user.setUpiId(resquest.upiId() != null ? resquest.upiId().trim() : null);  // upi id is optional
           user.setPasswordHash(passwordEncoder.encode(resquest.password()));
 
           User saveuser = userRepository.save(user);
           String token = jwtService.generateToken(saveuser.getId(),normalizedemail);
 
-          return new AuthResponse(token,saveuser.getId(),resquest.name(), resquest.email());
+          return new AuthResponse(token,saveuser.getId(),saveuser.getName(), normalizedemail);
       }
       public AuthResponse Login(Login request)
       {
