@@ -115,9 +115,11 @@ function expenseItem(expense) {
 // Fetch balances and expenses again and redraw them.
 async function refreshMoney() {
   const id = group.id;
-  const [balances, expenses] = await Promise.all([
+  const [balances, expenses, plan, payments] = await Promise.all([
     api(`/api/groups/${id}/balances`),
     api(`/api/groups/${id}/expenses`),
+    api(`/api/groups/${id}/settle-plan`),
+    api(`/api/groups/${id}/settlements`),
   ]);
   if (group.id !== id) return; // another group was opened meanwhile
 
@@ -128,8 +130,11 @@ async function refreshMoney() {
     let text = `${b.name} is settled up`;
     if (b.net > 0) text = `${b.name} gets back ${rupees(b.net)}`;
     if (b.net < 0) text = `${b.name} owes ${rupees(-b.net)}`;
-    return listItem(text);
+    const item = listItem(text);
+    if (b.net !== 0) item.className = b.net > 0 ? "gets" : "owes";
+    return item;
   }));
+  drawSettleUp(plan, payments);
   byId("expense-list").replaceChildren(...expenses.map(expenseItem));
   byId("no-expenses").hidden = expenses.length > 0;
 }
@@ -140,6 +145,11 @@ async function showMoney(openedGroup, userId) {
   myId = userId;
   byId("balance-list").replaceChildren();
   byId("expense-list").replaceChildren();
+  byId("plan-list").replaceChildren();
+  byId("payment-list").replaceChildren();
+  byId("all-settled").hidden = true;
+  byId("no-expenses").hidden = true;
+  byId("no-payments").hidden = true;
   byId("payer").replaceChildren(...group.members.map((m) => new Option(m.name, m.id)));
   resetExpenseForm();
   await refreshMoney();

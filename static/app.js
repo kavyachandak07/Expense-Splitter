@@ -120,6 +120,8 @@ document.getElementById("logout").addEventListener("click", async () => {
     byId("member-list").replaceChildren();
     byId("balance-list").replaceChildren();
     byId("expense-list").replaceChildren();
+    byId("plan-list").replaceChildren();
+    byId("payment-list").replaceChildren();
     show(null);
   } catch (error) {
     message.textContent = error.message;

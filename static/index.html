@@ -56,6 +56,10 @@
       <h3>Balances</h3>
       <ul id="balance-list"></ul>
 
+      <h3>Settle up</h3>
+      <p id="all-settled" hidden>Everyone is settled up.</p>
+      <ul id="plan-list"></ul>
+
       <form id="expense-form">
         <h3 id="expense-title">Add an expense</h3>
         <label>Description <input name="description" required maxlength="100"></label>
@@ -76,10 +80,15 @@
       <h3>Expenses</h3>
       <p id="no-expenses" hidden>No expenses yet.</p>
       <ul id="expense-list"></ul>
+
+      <h3>Payments</h3>
+      <p id="no-payments" hidden>No payments recorded yet.</p>
+      <ul id="payment-list"></ul>
     </div>
   </section>
 
   <script src="/static/app.js"></script>
   <script src="/static/expenses.js"></script>
+  <script src="/static/settle.js"></script>
 </body>
 </html>

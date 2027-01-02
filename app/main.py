@@ -7,7 +7,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
-from app import auth, expenses, groups, models  # noqa: F401  (importing models registers the tables)
+from app import auth, expenses, groups, models, settle  # noqa: F401  (importing models registers the tables)
 from app.db import Base, check_database, engine
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
@@ -28,6 +28,19 @@ app.add_middleware(SessionMiddleware, secret_key=SECRET_KEY, https_only=DEPLOYED
 app.include_router(auth.router)
 app.include_router(groups.router)
 app.include_router(expenses.router)
+app.include_router(settle.router)
+
+
+@app.middleware("http")
+async def check_for_new_files(request, call_next):
+    """Tell browsers to ask for a fresh copy of the page and scripts, so an
+    update is seen at once. Unchanged files are still not downloaded again."""
+    response = await call_next(request)
+    if request.url.path == "/" or request.url.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
