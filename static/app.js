@@ -1,8 +1,10 @@
 // Send a request to our server. Returns the reply, or throws its error message.
-async function api(path, data) {
-  const options = data
-    ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) }
-    : {};
+async function api(path, data, method = data ? "POST" : "GET") {
+  const options = { method };
+  if (data) {
+    options.headers = { "Content-Type": "application/json" };
+    options.body = JSON.stringify(data);
+  }
   const response = await fetch(path, options);
   const reply = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -15,6 +17,7 @@ async function api(path, data) {
 
 const byId = (id) => document.getElementById(id);
 const message = byId("message");
+let currentUser = null;
 
 // The page address says what to show: "#group/3" is group 3, nothing is the list.
 function groupIdFromAddress() {
@@ -41,6 +44,7 @@ async function showPage() {
       byId("member-list").replaceChildren(
         ...group.members.map((m) => listItem(`${m.name} (@${m.username})`)));
       byId("group-view").hidden = false;
+      await showMoney(group, currentUser.id);
     } else {
       const groups = await api("/api/groups");
       byId("group-list").replaceChildren(...groups.map((g) => {
@@ -64,6 +68,7 @@ window.addEventListener("hashchange", () => {
 
 // Show either the login forms (user is null) or the logged-in view.
 function show(user) {
+  currentUser = user;
   message.textContent = "";
   document.getElementById("logged-out").hidden = Boolean(user);
   document.getElementById("logged-in").hidden = !user;
@@ -113,6 +118,8 @@ document.getElementById("logout").addEventListener("click", async () => {
     history.replaceState(null, "", location.pathname);
     byId("group-list").replaceChildren();
     byId("member-list").replaceChildren();
+    byId("balance-list").replaceChildren();
+    byId("expense-list").replaceChildren();
     show(null);
   } catch (error) {
     message.textContent = error.message;
@@ -127,4 +134,5 @@ async function start() {
     if (error.status !== 401) message.textContent = "Cannot reach the server.";
   }
 }
-start();
+// Start once every script has loaded (expenses.js comes after this one).
+window.addEventListener("DOMContentLoaded", start);

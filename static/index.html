@@ -52,9 +52,34 @@
       <p>Invite code: <strong id="invite-code"></strong></p>
       <h3>Members</h3>
       <ul id="member-list"></ul>
+
+      <h3>Balances</h3>
+      <ul id="balance-list"></ul>
+
+      <form id="expense-form">
+        <h3 id="expense-title">Add an expense</h3>
+        <label>Description <input name="description" required maxlength="100"></label>
+        <label>Amount (₹) <input name="amount" required inputmode="decimal"></label>
+        <label>Paid by <select id="payer" name="payer_id"></select></label>
+        <label>Split
+          <select name="split_type">
+            <option value="equal">Equally</option>
+            <option value="exact">By exact amounts</option>
+            <option value="percent">By percentage</option>
+          </select>
+        </label>
+        <div id="split-rows"></div>
+        <button id="save-expense">Add expense</button>
+        <button id="cancel-edit" type="button" hidden>Cancel</button>
+      </form>
+
+      <h3>Expenses</h3>
+      <p id="no-expenses" hidden>No expenses yet.</p>
+      <ul id="expense-list"></ul>
     </div>
   </section>
 
   <script src="/static/app.js"></script>
+  <script src="/static/expenses.js"></script>
 </body>
 </html>

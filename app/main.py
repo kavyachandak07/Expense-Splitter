@@ -7,7 +7,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
-from app import auth, groups, models  # noqa: F401  (importing models registers the tables)
+from app import auth, expenses, groups, models  # noqa: F401  (importing models registers the tables)
 from app.db import Base, check_database, engine
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
@@ -27,6 +27,7 @@ app = FastAPI(title="Expense Splitter")
 app.add_middleware(SessionMiddleware, secret_key=SECRET_KEY, https_only=DEPLOYED)
 app.include_router(auth.router)
 app.include_router(groups.router)
+app.include_router(expenses.router)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
