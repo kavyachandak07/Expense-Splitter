@@ -49,8 +49,8 @@ export function BalanceStatus({ balances }) {
 
 export function MemberBalance({ amount }) {
   if (amount === undefined) return null
-  if (amount === 0n) return <span className="block text-slate-600">Settled up</span>
-  return <span className={amount > 0n ? 'block text-emerald-800' : 'block text-amber-900'}>
+  if (amount === 0n) return <span className="block text-muted">Settled up</span>
+  return <span className={amount > 0n ? 'block text-accent' : 'block text-clay'}>
     {amount > 0n ? 'To receive' : 'To pay'} {rupees(amount)}
   </span>
 }

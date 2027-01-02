@@ -4,6 +4,15 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Expense Splitter · IITR Hostel Edition</title>
+    <script>
+      try {
+        if (localStorage.getItem('expense-theme') === 'dark') {
+          document.documentElement.dataset.theme = 'dark'
+        }
+      } catch {
+        // Use the default light theme when storage is blocked.
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
