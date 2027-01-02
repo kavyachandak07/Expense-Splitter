@@ -61,3 +61,7 @@
   - Used a React `key` prop (`edit-${id}` / `new-${nonce}`) on `<ExpenseForm />` so switching between Add and Edit cleanly initializes state without `useEffect` + `setState` syncing bugs.
   - Since PostgreSQL stores computed `splits.amount_paise` (not original percentage bps), editing a `percentage` expense pre-fills its saved rupee shares under `Exact` with a clear hint rather than guessing percentages.
   - Loaded `members`, `expenses`, and `balances` in parallel with `Promise.all` and a `cancelled` cleanup guard, refreshed data from FastAPI after mutations so server-computed splits and balances remain the source of truth, and wrapped `handleLogout`/`handleUnauthorized` in `useCallback` so `GroupDetailView`'s effect deps stay stable.
+
+- **2027-01-02 (Week 3 — Settle-Up Greedy Algorithm):**
+  - Modeled debtors (`< 0`) and creditors (`> 0`) with two Python `heapq` min-heaps storing `(-magnitude, user_id)` so the largest debtor always matches the largest creditor in `O(n log n)` time, with ties broken deterministically by smaller `user_id`.
+  - Validated strict integer `user_id`s/balances (rejecting `bool`) and the zero-sum invariant (`sum == 0`) up front. Each step settles at least one person completely, guaranteeing at most `k - 1` transfers for `k` non-zero members. (Note: greedy is fast and practical for hostel groups, though finding the absolute global minimum for arbitrary subset-zero cases is NP-hard.)

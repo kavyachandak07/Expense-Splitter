@@ -2,9 +2,9 @@
 
 - **Current Date:** 2027-01-02
 - **Deadline:** 10 January 2027 (8 calendar days remaining; 6 full working days from 3 Jan before 9–10 Jan buffer)
-- **Current Week:** Week 2 complete (PRs `#140`, `#159`, `#168`, `#189` merged; Task 5 React UI ready to commit) — moving directly into Week 3 (Settle-Up & Polish)
-- **Current Branch:** `week2-expenses-and-splits` (PRs target `upstream/jaydeeppatel-ai`, NEVER `main`)
-- **Last Commit:** `e145fa4` (2026-12-31) — `add group balances endpoint` *(PR #189 merged on 2027-01-01; Week 2 React UI changes ready to commit)*
+- **Current Week:** Week 3 (Settle-Up & Polish) — *Week 2 complete (PR `#201` open for Task 5 React UI); Week 3 Step 1 (`settle_up.py` + `pytest`) ready to commit*
+- **Current Branch:** `week2-expenses-and-splits` *(PR `#201` still open — commit Step 1 on a fresh `week3-settle-up-and-ui` branch; PRs target `upstream/jaydeeppatel-ai`, NEVER `main`)*
+- **Last Commit:** `b05ae1c` (2027-01-02) — `add React group detail, expenses, and balances UI` *(PR `#201` open)*
 
 ## Done
 - [x] Forked `kavyachandak07/Expense-Splitter` and cloned locally
@@ -26,13 +26,15 @@
 - [x] Week 2, Task 2: Added `require_group_member` helper, `GroupMemberAddRequest`/`GroupMemberResponse` schemas (+ tightened spacing/newline nits in `backend/schemas.py`), `GET /groups/{group_id}/members` and `POST /groups/{group_id}/members` in `backend/main.py`, and mocked route tests in `backend/tests/test_group_members.py`; merged via PR `#159`
 - [x] Week 2, Task 3: Added `ExpenseSplitInput`, `ExpenseWriteRequest`, `ExpenseSplitResponse`, `ExpenseResponse` schemas in `backend/schemas.py`, `compute_splits`/`require_members_in_group`/`insert_splits` helpers, `POST`/`GET`/`PUT`/`DELETE /groups/{group_id}/expenses` with atomic SQL transactions + `PUT`/`DELETE` CORS in `backend/main.py`, and mocked route tests in `backend/tests/test_expenses.py`; merged via PR `#168`
 - [x] Week 2, Task 4: Added `MemberBalanceResponse` schema in `backend/schemas.py`, `GET /groups/{group_id}/balances` (CTE-based paid/owed aggregation + zero-sum log guard) in `backend/main.py`, and mocked route tests in `backend/tests/test_balances.py`; merged via PR `#189`
-- [x] Week 2, Task 5: Built Week 2 React UI (`frontend/src/money.js`, `ExpenseForm.jsx`, `GroupDetailView.jsx`, updated `api.js`, `GroupsView.jsx`, `App.jsx`, `App.css`) for group members, Add/Edit/Delete expenses (`equal`/`exact`/`percentage`), expense history, and live balances; checked off Week 2 in `README.md`
+- [x] Week 2, Task 5: Built Week 2 React UI (`frontend/src/money.js`, `ExpenseForm.jsx`, `GroupDetailView.jsx`, updated `api.js`, `GroupsView.jsx`, `App.jsx`, `App.css`) for group members, Add/Edit/Delete expenses (`equal`/`exact`/`percentage`), expense history, and live balances; checked off Week 2 in `README.md` (PR `#201` open)
+- [x] Week 3, Step 1: Added `backend/settle_up.py` (greedy two-heap settle-up algorithm in integer paise with deterministic `user_id` tie-breaking and zero-sum validation) and `backend/tests/test_settle_up.py`
 
 ## Next
-- [ ] Commit, push & open PR for Week 2 Task 5 (React Group Detail, Expenses & Balances UI)
-- [ ] Live E2E browser smoke test across signup → group → add member → add/edit/delete expenses → balances (and diagnose slow Supabase latency ~15–25s per request + add `psycopg_pool`)
-- [ ] Week 3: Settle-Up algorithm + `pytest` tests, Record Settlement endpoint/UI, responsive mobile polish
-- [ ] Week 4: Real hostel expense testing, optional CSV export / UPI links if time allows, deploy (Vercel + Render + Supabase) & 2-min demo video before 9–10 Jan buffer
+- [ ] Commit & push Week 3 Step 1 on a fresh `week3-settle-up-and-ui` branch (keep PR `#201` focused on Week 2 UI)
+- [ ] Week 3, Step 2: Live E2E smoke test against Supabase + diagnose slow Supabase latency (~15–25s per request) and add `psycopg_pool` if needed
+- [ ] Week 3, Step 3: Add `settlements` table + `GET /groups/{id}/settle-up`, `POST /groups/{id}/settlements`, `GET /groups/{id}/settlements`, and update balances CTE to account for recorded settlements
+- [ ] Week 3, Step 4: Settle-Up Plan card, Record Settlement UI, Settlement History, and mobile-responsive CSS polish
+- [ ] Week 4: Deploy (Render + Vercel + Supabase), real hostel expense testing, optional CSV export / UPI links, and 2-min demo video before 9–10 Jan buffer
 
 ## Blockers / Pending Setup
 - Slow Supabase latency (~15–25s per request) logged in `NOTES.md` for diagnosis alongside live E2E testing
